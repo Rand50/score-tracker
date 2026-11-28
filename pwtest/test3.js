@@ -113,7 +113,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     radius: getComputedStyle(document.querySelector('.f7-row')).borderRadius, meta: document.querySelector('meta[name=theme-color]').content }));
   check('flip7: teal gradient bg, cream cards, indigo ink, Barlow Condensed, generic board + navy header hidden',
     /82, 198, 192/.test(f7look.bg) && /58, 169, 166/.test(f7look.bg) && f7look.card === 'rgb(241, 236, 224)' && f7look.ink === 'rgb(34, 50, 102)' && /Barlow Condensed/.test(f7look.font) && f7look.gen === 'none' && f7look.hdr === 'none' && f7look.radius === '12px', f7look);
-  check('flip7: top bar (undo, options, 200 PTS pill, + player) + date/round + sort', await page.isVisible('#f7-undo') && await page.isVisible('#f7-options') && await page.isVisible('#f7-add-player')
+  check('flip7: top bar (labeled Undo pill, 200 PTS pill, + player; no gear button) + date/round + sort', await page.isVisible('#f7-undo') && (await page.textContent('#f7-undo')).trim() === 'Undo' && (await page.$('#f7-options')) === null && await page.isVisible('#f7-add-player')
     && /^200\s*PTS$/.test((await page.textContent('#f7-target')).trim()) && /^[A-Z]{3} \d{1,2}, \d{4} · RD 1$/.test(await page.textContent('#f7-date')) && /TOP SCORE/i.test(await page.textContent('#f7-sort')));
   check('flip7: 3 player cards with progress bars, undo disabled', (await page.$$eval('#f7-board .f7-row .f7-bar i', (e) => e.length)) === 3 && await page.isDisabled('#f7-undo'));
   check('flip7: nav is floating aqua pill (Tracker active, v24.2 Play tab shown on every game)', await page.evaluate(() => { const n = getComputedStyle(document.querySelector('.bottom-nav')), a = document.getElementById('nav-active');
@@ -178,7 +178,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   // touch-action / no-select on every Flip 7 tile
   await page.click(f7row('Rand'));
   const ta7 = await page.evaluate(() => { const g = (sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).touchAction + '/' + getComputedStyle(e).userSelect);
-    return { keys: g('#f7-cards .f7-key'), head: g('#f7-cancel, #f7-mode, #f7-bust, #f7-confirm'), rows: g('.f7-row'), top: g('#f7-undo, #f7-options, #f7-target, #f7-add-player, #f7-sort'), nav: g('.bottom-nav button') }; });
+    return { keys: g('#f7-cards .f7-key'), head: g('#f7-cancel, #f7-mode, #f7-bust, #f7-confirm'), rows: g('.f7-row'), top: g('#f7-undo, #f7-target, #f7-add-player, #f7-sort'), nav: g('.bottom-nav button') }; });
   await page.click('#f7-mode');
   ta7.nums = await page.$$eval('#f7-numpad .f7-num', (e) => e.map((x) => getComputedStyle(x).touchAction + '/' + getComputedStyle(x).userSelect));
   check('flip7 no-zoom: touch-action manipulation + no select on all keypad tiles, numpad, header, rows, top bar, nav',
@@ -186,8 +186,8 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   await page.click('#f7-cancel');
   check('flip7: ✕ closes drawer without scoring', !(await page.isVisible('#f7-drawer .f7-pad')) && (await active()).rounds.length === 2);
   // Options: target + add player
-  await page.click('#f7-options');
-  check('flip7: options sheet (150/200/300, finish, reset)', await page.isVisible('#f7-tgt-150') && await page.isVisible('#f7-opt-finish') && await page.isVisible('#f7-opt-reset'));
+  await page.click('#f7-target');
+  check('flip7: the 200 PTS pill opens the sheet: targets 150/200/300 + reset; no duplicate Finish (Log does that)', await page.isVisible('#f7-tgt-150') && (await page.$('#f7-opt-finish')) === null && await page.isVisible('#f7-opt-reset'));
   await page.click('#f7-tgt-150');
   check('flip7: target → 150', (await active()).target === 150 && /^150\s*PTS$/.test((await page.textContent('#f7-target')).trim()));
   await page.click('#f7-sheet', { position: { x: 5, y: 5 } });
@@ -1839,7 +1839,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     const meta20 = await (async () => { const c = await mkCtx(); const p = await c.newPage(); await p.goto(U20, { waitUntil: 'domcontentloaded' });
       const m = await p.evaluate(() => ({ build: document.querySelector('meta[name="score-tracker-build"]').content, capable: !!document.querySelector('meta[name="apple-mobile-web-app-capable"][content="yes"]'), vp: document.querySelector('meta[name="viewport"]').content,
         apis: !!(window.TallyItBackend && window.TallyItVariations && window.TallyItV20), statuses: window.TallyItBackend && window.TallyItBackend.REQUEST_STATUSES })); await c.close(); return m; })();
-    check('v26.2 build meta = v26.2-uniform-controls-bottom-2026-11-28', meta20.build === 'v26.2-uniform-controls-bottom-2026-11-28', meta20.build);
+    check('v26.2 build meta = v26.2-dock-c-2026-11-28', meta20.build === 'v26.2-dock-c-2026-11-28', meta20.build);
     check('v20 shell: apple-mobile-web-app-capable + viewport-fit=cover', meta20.capable && /viewport-fit=cover/.test(meta20.vp), meta20);
     check('v20 modules loaded: TallyItBackend + TallyItVariations + TallyItV20', meta20.apis);
     check('v20 REQUEST_STATUSES = new/reviewing/planned/built/declined', JSON.stringify(meta20.statuses) === JSON.stringify(['new', 'reviewing', 'planned', 'built', 'declined']), meta20.statuses);
@@ -2195,7 +2195,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     // ---- 6. EVERY game: renders + scores, then backs out cleanly to the Play tab (auto-pause), resume restores exactly, Save & Finish works
     const THEME = { catan: 'theme-catan', '7wonders': 'theme-seven-wonders', flip7: 'theme-flip7', carcassonne: 'theme-carcassonne', rummikub: 'theme-rummikub', nertz: 'theme-nertz', hearts: 'theme-hearts', ohhell: 'theme-ohhell', other: '' };
     const BOARD = { catan: '#catan-board', '7wonders': '#sw-shell', flip7: '#flip7-board', carcassonne: '#carc-board', rummikub: '#rk-shell', nertz: '#nz-shell', hearts: '#ht-shell', ohhell: '#oh-shell', other: '#generic-board' };
-    const FIN = { catan: '#v262-log', '7wonders': '#v262-log', flip7: '#f7-options', carcassonne: '#v262-log', rummikub: '#v262-log', nertz: '#v262-log', hearts: '#v262-log', ohhell: '#v262-log', other: '#v262-log' };
+    const FIN = { catan: '#v262-log', '7wonders': '#v262-log', flip7: '#v262-log', carcassonne: '#v262-log', rummikub: '#v262-log', nertz: '#v262-log', hearts: '#v262-log', ohhell: '#v262-log', other: '#v262-log' };
     const score = {
       catan: async () => { await P.click('#leaderboard .cg-row >> nth=0'); await P.click('#catan-plus'); await P.click('#catan-plus'); },
       '7wonders': async () => { await P.evaluate(() => window.swSetVal(1, 4)); },
@@ -2227,7 +2227,6 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
       check(`v21 ${g}: resume restores the exact snapshot + theme`, g2 && g2.id === id && JSON.stringify(g2) === snap && (await themeCls()) === THEME[g]);
       h0 = await hist();
       await P.click(FIN[g]); await w(200);
-      if (g === 'flip7') { await P.click('#f7-opt-finish'); await w(200); }
       await P.click('#btn-v21-end-save'); await w(400);
       check(`v21 ${g}: Finish -> universal sheet -> Save & Finish records to History + leaves In Progress`, (await hist()) === h0 + 1 && !(await open()).some((s) => s.id === id) && (await P.evaluate(() => window.ScoreTracker.getState().history[0].type)) === g);
     }

@@ -77,7 +77,7 @@ body.theme-ohhell .oh-ledger-frame {
 /* Decorative corner suit pips */
 body.theme-ohhell .oh-corner-pips {
   position: absolute;
-  top: 42px;
+  top: 52px;
   width: 32px;
   height: 38px;
   pointer-events: none;

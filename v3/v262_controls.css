@@ -2,50 +2,62 @@
    --tt-sat / --tt-sab are the ONE source for status-bar and home-indicator clearance (build.py rewrites every
    env(safe-area-inset-*) in the shipped CSS to these). --tt-sat-c is the same value for content that sits under the status bar. */
 :root {
-  --tt-sat: max(env(safe-area-inset-top, 0px), var(--tt-sat-fb, 0px));
+  --tt-sat: env(safe-area-inset-top, 0px);
   --tt-sab: max(env(safe-area-inset-bottom, 0px), var(--tt-sab-fb, 0px));
   --tt-sat-c: var(--tt-sat);
   --v262-dock-h: 0px;
   --v262-lift: 0px;
 }
-/* bottom dock: --v262-dock-h is the dock height while it shows (0 otherwise). Pinned game controls add it to their bottom offset and the page gets matching bottom padding */
-/* --v262-dock-stack = distance from the viewport bottom to the TOP of the dock's button row zone: tallest themed nav (Carcassonne, 81px) + home-indicator inset. Every game's dock top edge and buttons sit at this same y; games with a shorter nav get the dock background carried down to their nav */
-html.v262-ctl-on { --v262-dock-h: 62px; --v262-dock-stack: calc(82px + var(--tt-sab)); --v262-lift: calc(var(--v262-dock-stack) + var(--v262-dock-h) - 68px - var(--tt-sab)); }
-html.v262-ctl-on body { padding-bottom: calc(var(--v262-dock-h) + var(--v262-dock-stack) - 8px) !important; }
+/* ===== v26.2 bottom dock, option C "themed tray" (Rand's pick, 2026-11-28) =====
+   One tray, 340px max (the width of Flip 7's nav pill), centered, three equal segments: Leave | Log | Delete.
+   Same geometry, radius set (tray 16px, segments 12px), 2px frame and type (15px/600 system stack, same as the Undo pill) in every game;
+   only colour and material change per game (body.theme-<game> rules below).
+   --v262-dock-stack = distance from the viewport bottom to the top of the tallest themed nav (Carcassonne, 81px) + home-indicator inset.
+   The tray's bottom edge sits 6px above that line in every game, so its position never changes from game to game.
+   --v262-dock-h = 78px = tray 56px + 6px above the nav line + 8px clear of the last scoring control + 8px; the page bottom padding and the
+   Catan toast lift are derived from it. */
+html.v262-ctl-on { --v262-dock-h: 78px; --v262-dock-stack: calc(82px + var(--tt-sab)); --v262-lift: calc(var(--v262-dock-stack) + var(--v262-dock-h) - 68px - var(--tt-sab)); }
+.v262-ctl-body { padding-bottom: calc(var(--v262-dock-h) + var(--v262-dock-stack) - 8px) !important; }
 
 #v262-ctl {
-  --v262-bg: #0c0d10; --v262-fg: #f2f3f5; --v262-line: rgba(255,255,255,0.14); --v262-acc: #d4a853; --v262-acc-ink: #14161b; --v262-danger: #ff8f86;
-  position: fixed; left: 0; right: 0; bottom: var(--v262-nav-off, calc(64px + var(--tt-sab))); z-index: 45; box-sizing: border-box; width: 100%;
-  height: calc(var(--v262-dock-h) + var(--v262-dock-stack) - var(--v262-nav-off, var(--v262-dock-stack))); background: var(--v262-bg); color: var(--v262-fg); border-top: 1px solid var(--v262-line);
-  padding: 8px 12px 0;
+  --v262-surf: #14161b; --v262-fg: #f2f3f5; --v262-frame: rgba(255,255,255,0.22); --v262-acc: #d4a853; --v262-acc-ink: #14161b; --v262-acc-frame: transparent; --v262-danger: #ff8f86; --v262-mat: none;
+  position: fixed; left: 0; right: 0; bottom: calc(var(--v262-dock-stack, calc(82px + var(--tt-sab))) + 6px); z-index: 45; box-sizing: border-box; width: auto; height: auto;
+  display: flex; justify-content: center; padding: 0; margin: 0; background: none; border: 0; pointer-events: none;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
 }
 #v262-ctl[hidden] { display: none !important; }
-#v262-ctl .v262-ctl-in { max-width: 520px; height: 44px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+#v262-ctl .v262-ctl-in {
+  pointer-events: auto; box-sizing: border-box; display: flex; align-items: stretch; gap: 4px; flex: 0 0 auto;
+  width: min(calc(100% - 28px), 340px); height: 56px; margin: 0; padding: 4px;
+  background-color: var(--v262-surf); background-image: var(--v262-mat); background-position: center; background-size: 600px auto;
+  border: 2px solid var(--v262-frame); border-radius: 16px;
+}
 #v262-ctl .v262-btn {
   appearance: none; -webkit-appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  flex: 1 1 0; min-width: 0; height: 44px; padding: 0 10px; margin: 0; border-radius: 12px; cursor: pointer; white-space: nowrap;
+  flex: 1 1 0; min-width: 0; height: 44px; padding: 0 8px; margin: 0; border-radius: 12px; cursor: pointer; white-space: nowrap;
   font: 600 15px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; letter-spacing: 0; text-transform: none;
-  color: var(--v262-fg); background: transparent; border: 1.5px solid var(--v262-line); box-shadow: none; text-shadow: none;
+  color: var(--v262-fg); background: transparent; border: 2px solid transparent; box-shadow: none; text-shadow: none;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-#v262-ctl .v262-btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
-#v262-ctl .v262-log { background: var(--v262-acc); color: var(--v262-acc-ink); border-color: var(--v262-acc); }
-#v262-ctl .v262-delete { color: var(--v262-danger); border-color: color-mix(in srgb, var(--v262-danger) 55%, transparent); }
-#v262-ctl .v262-btn:active { transform: scale(0.97); }
-#v262-ctl .v262-btn:focus-visible { outline: 2px solid var(--v262-acc); outline-offset: 2px; }
+#v262-ctl .v262-ico { width: 16px; height: 16px; flex: 0 0 auto; stroke-width: 1.75px; }
+#v262-ctl .v262-log { background: var(--v262-acc); color: var(--v262-acc-ink); border-color: var(--v262-acc-frame); }
+#v262-ctl .v262-delete { color: var(--v262-danger); }
+#v262-ctl .v262-btn:active { opacity: 0.8; }
+#v262-ctl .v262-btn:focus-visible { outline: 2px solid var(--v262-fg); outline-offset: 2px; }
 
-/* per-game theme colors (same bar, same layout, same size - only the colors change) */
-body.theme-flip7 #v262-ctl { --v262-bg: #50c3be; --v262-fg: #223266; --v262-line: rgba(34,50,102,0.32); --v262-acc: #ffc815; --v262-acc-ink: #223266; --v262-danger: #a3175f; }
-body.theme-seven-wonders #v262-ctl { --v262-bg: #f1e6cc; --v262-fg: #382515; --v262-line: rgba(56,37,21,0.28); --v262-acc: #8e3a1e; --v262-acc-ink: #fbf3e1; --v262-danger: #8e2a1c; }
-body.theme-carcassonne #v262-ctl { --v262-bg: #2a1a0c; --v262-fg: #faf3e0; --v262-line: rgba(250,243,224,0.22); --v262-acc: #3f8a38; --v262-acc-ink: #ffffff; --v262-danger: #ff9a8c; }
-body.theme-catan #v262-ctl { --v262-bg: #1c0f07; --v262-fg: #f0cf7a; --v262-line: rgba(201,154,62,0.45); --v262-acc: #c99a3e; --v262-acc-ink: #2b1a0d; --v262-danger: #ff9a86; }
-body.theme-ohhell #v262-ctl, body.theme-hearts #v262-ctl { --v262-bg: #f5f0e6; --v262-fg: #1f1c18; --v262-line: rgba(31,28,24,0.28); --v262-acc: #a82a22; --v262-acc-ink: #ffffff; --v262-danger: #a82a22; }
-body.theme-nertz #v262-ctl { --v262-bg: #071222; --v262-fg: #e6c677; --v262-line: rgba(230,198,119,0.38); --v262-acc: #e6c677; --v262-acc-ink: #071222; --v262-danger: #ff9a8c; }
-body.theme-rummikub #v262-ctl { --v262-bg: #0b2f69; --v262-fg: #faf6ec; --v262-line: rgba(250,246,236,0.3); --v262-acc: #faf6ec; --v262-acc-ink: #0b2f69; --v262-danger: #ffb0a6; }
-body.theme-qwirkle #v262-ctl { --v262-bg: #fbf7ee; --v262-fg: #0e1a3a; --v262-line: rgba(14,26,58,0.24); --v262-acc: #2457c5; --v262-acc-ink: #ffffff; --v262-danger: #b3261e; }
-body.theme-spoons #v262-ctl { --v262-bg: #fbf3e4; --v262-fg: #4a2c14; --v262-line: rgba(74,44,20,0.3); --v262-acc: #7a4a22; --v262-acc-ink: #fff9ee; --v262-danger: #a02a24; }
+/* per-game colour and material (same tray, same size, same type: only these values change).
+   Surfaces are each game's own card or nav colour; the only texture is Catan's, the nav's own wood under a 92% flat wash. */
+body.theme-flip7 #v262-ctl { --v262-surf: #f1ece0; --v262-fg: #223266; --v262-frame: #223266; --v262-acc: #ffc815; --v262-acc-ink: #223266; --v262-acc-frame: #223266; --v262-danger: #a3175f; }
+body.theme-hearts #v262-ctl { --v262-surf: #fcf9f3; --v262-fg: #1f1c18; --v262-frame: rgba(154,27,34,0.45); --v262-acc: #9a1b22; --v262-acc-ink: #ffffff; --v262-danger: #9a1b22; }
+body.theme-ohhell #v262-ctl { --v262-surf: #fcf9f3; --v262-fg: #1f1c18; --v262-frame: rgba(17,85,57,0.44); --v262-acc: #115539; --v262-acc-ink: #ffffff; --v262-danger: #9a1b22; }
+body.theme-catan #v262-ctl { --v262-surf: #1c0f07; --v262-mat: linear-gradient(rgba(28,15,7,0.92), rgba(28,15,7,0.92)), url('./assets/catan/wood-bg.svg'); --v262-fg: #f0cf7a; --v262-frame: #b8893a; --v262-acc: #c99a3e; --v262-acc-ink: #2b1a0d; --v262-danger: #ff9a86; }
+body.theme-nertz #v262-ctl { --v262-surf: #081529; --v262-fg: #e6c677; --v262-frame: rgba(214,179,101,0.62); --v262-acc: #e6c677; --v262-acc-ink: #071222; --v262-danger: #ff9a8c; }
+body.theme-carcassonne #v262-ctl { --v262-surf: #eedcb4; --v262-fg: #23160a; --v262-frame: rgba(102,70,30,0.68); --v262-acc: #357a2f; --v262-acc-ink: #ffffff; --v262-danger: #8e2a1c; }
+body.theme-seven-wonders #v262-ctl { --v262-surf: #f8f0df; --v262-fg: #382515; --v262-frame: rgba(110,76,42,0.52); --v262-acc: #9e4822; --v262-acc-ink: #fbf3e1; --v262-danger: #8e2a1c; }
+body.theme-rummikub #v262-ctl { --v262-surf: #faf6ec; --v262-fg: #0f1f3d; --v262-frame: #dfd5be; --v262-acc: #0b2f69; --v262-acc-ink: #faf6ec; --v262-danger: #b3261e; }
+body.theme-qwirkle #v262-ctl { --v262-surf: #ffffff; --v262-fg: #0e1a3a; --v262-frame: rgba(14,26,58,0.24); --v262-acc: #2457c5; --v262-acc-ink: #ffffff; --v262-danger: #b3261e; }
+body.theme-spoons #v262-ctl { --v262-surf: #fff9ee; --v262-fg: #4a2c14; --v262-frame: rgba(110,69,32,0.5); --v262-acc: #7a4a22; --v262-acc-ink: #fff9ee; --v262-danger: #a02a24; }
 
 /* the old per-game leave / finish / end buttons are replaced by the bar above (their ids and handlers stay in the DOM) */
 html.v262-ctl-on #oh-btn-home, html.v262-ctl-on #oh-btn-end, html.v262-ctl-on #ht-btn-home, html.v262-ctl-on #ht-btn-end,
@@ -65,5 +77,38 @@ html.v262-ctl-on #gen-leave { display: none !important; }
 .v262-del-actions { display: flex; gap: 10px; }
 .v262-del-btn { flex: 1; height: 46px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: transparent; color: #f2f3f5; font: 600 15px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
 .v262-del-danger { background: #d6453b; border-color: #d6453b; color: #ffffff; }
-html.v262-sheet-open body { overflow: hidden; }
+.v262-sheet-lock { overflow: hidden; }
 @media (min-width: 700px) { .v262-del-modal { align-items: center; } }
+
+/* v26.2: uniform labeled Undo pill (counter-clockwise rotate icon + the word "Undo") on every game's top bar.
+   Same size/type/shape everywhere (!important beats each theme's own button rules); only the colours stay themed. */
+#app-shell .tt-undo {
+  display: inline-flex !important; align-items: center !important; justify-content: center !important; gap: 6px !important; box-sizing: border-box !important;
+  width: auto !important; height: 44px !important; min-height: 44px !important; min-width: 44px !important; padding: 0 16px 0 12px !important; margin: 0 !important;
+  border-radius: 999px !important; white-space: nowrap !important; cursor: pointer;
+  font: 600 15px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important;
+}
+#app-shell .tt-undo .tt-undo-ico { width: 18px !important; height: 18px !important; flex: 0 0 auto !important; stroke-width: 1.75px !important; }
+#app-shell .tt-undo .tt-undo-lbl { font: inherit !important; letter-spacing: 0 !important; text-transform: none !important; }
+#app-shell .tt-undo:disabled { opacity: .45 !important; cursor: default !important; }
+
+/* iOS 26/27 Home Screen top edge (v26.2): the app no longer runs under a black-translucent status bar. This empty, fixed, full-width,
+   11px strip at the top edge (first child of body) carries the body's page colour, so WebKit tints the status bar with it instead of
+   drawing its scroll-edge blur over our content. It paints nothing (background-clip: text on an empty box); it only declares a colour.
+   Shown only in a standalone iOS web app (display-mode media query, or data-standalone set in <head> from navigator.standalone). */
+.tt-edge-strip { display: none; }
+html[data-standalone="1"] .tt-edge-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 11px; z-index: 2147483647; pointer-events: none;
+  background-color: inherit; -webkit-background-clip: text; background-clip: text; }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    .tt-edge-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 11px; z-index: 2147483647; pointer-events: none;
+      background-color: inherit; -webkit-background-clip: text; background-clip: text; }
+  }
+}
+/* the colour iOS gives the status bar = the colour at the very top of each game's page (body background-color where the page top is a gradient or photo) */
+body.theme-flip7 .tt-edge-strip { background-color: #52c6c0; }
+body.theme-seven-wonders .tt-edge-strip { background-color: #f8f0de; }
+body.theme-carcassonne .tt-edge-strip { background-color: #5e97cc; }
+body.theme-hearts .tt-edge-strip, body.theme-ohhell .tt-edge-strip { background-color: #f8f4ec; }
+body.theme-rummikub .tt-edge-strip { background-color: #0f3f87; }
+body.theme-spoons .tt-edge-strip { background-color: #c9955a; }

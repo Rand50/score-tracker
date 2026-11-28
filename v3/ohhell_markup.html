@@ -35,12 +35,8 @@
         <span>Play</span>
       </button>
       <div class="oh-top-actions">
-        <button type="button" id="oh-btn-undo" class="oh-top-btn" onclick="window.OhHellUI && window.OhHellUI.undoRound()" aria-label="Undo last round" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 14 4 9l5-5"/>
-            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
-          </svg>
-          <span>Undo</span>
+        <button type="button" id="oh-btn-undo" class="oh-top-btn tt-undo" onclick="window.OhHellUI && window.OhHellUI.undoRound()" aria-label="Undo last round" disabled>
+          <svg class="tt-undo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="tt-undo-lbl">Undo</span>
         </button>
         <button type="button" id="oh-btn-end" class="oh-top-btn oh-top-btn-end" onclick="window.openEndGameModal && openEndGameModal()" aria-label="End or pause game">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

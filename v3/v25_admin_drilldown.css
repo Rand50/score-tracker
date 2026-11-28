@@ -42,8 +42,8 @@
   position: absolute;
   inset: 0;
   background: rgba(5, 6, 8, 0.72);
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* ---------- Panel: full-screen sheet on phones, centered panel on wide screens ---------- */
