@@ -127,7 +127,14 @@
     byId('v27-cb-eyebrow').textContent = 'Catan  ·  ' + (ctx.players ? ctx.players + (ctx.players === 1 ? ' player' : ' players') + '  ·  ' : '') + sizeLabel(size) + ' board';
     doc.querySelectorAll('#v27-cb-sheet .v27-cb-seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === state.mode)));
     byId('v27-cb-help').textContent = HELP[state.mode];
+    const hint = byId('v27-cb-size-hint');
+    if (hint) {
+      // Scoring's sizeFor: a known version wins, so Base + 5 players still gets the 3-4 board
+      const isBase = /base/i.test(ctx.version || '');
+      hint.hidden = !(isBase && ctx.players >= 5 && size === '34');
+    }
     const cv = byId('v27-cb-code-v'), cd = byId('v27-cb-code');
+    // display board.code as Scoring produced it; this UI has no typed-code field and no alphabet of its own
     if (state.board && valid(state.board)) { wrap.innerHTML = renderSVG(state.board); err.hidden = true; if (cv) cv.textContent = state.board.code; if (cd) cd.hidden = false; }
     else { wrap.innerHTML = ''; err.hidden = false; if (cd) cd.hidden = true; }
   }

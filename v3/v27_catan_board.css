@@ -20,6 +20,8 @@
 .v27-cb-head-tx { min-width: 0; }
 .v27-cb-eyebrow { font: 700 12px/1.25 var(--v27-cb-caps); letter-spacing: 1.4px; text-transform: uppercase; color: var(--v27-cb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v27-cb-title { margin: 2px 0 0; font: 700 20px/1.15 var(--v27-cb-caps); letter-spacing: 1.4px; text-transform: uppercase; color: var(--v27-cb-cream); }
+.v27-cb-size-hint { margin: 8px 0 0; font: 400 14px/1.35 var(--v27-cb-body); color: var(--v27-cb-soft); max-width: 28em; }
+.v27-cb-size-hint[hidden] { display: none; }
 .v27-cb-x {
   appearance: none; -webkit-appearance: none; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; margin: 0;
   border-radius: 12px; border: 1px solid rgba(201,154,62,.45); background: transparent; color: #f0cf7a; cursor: pointer; -webkit-tap-highlight-color: transparent;
