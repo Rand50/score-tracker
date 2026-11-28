@@ -83,15 +83,47 @@ let server;
       check(T(`${g}: control bar visible with Leave / Log / Delete`), info.barVis && info.allVis && info.txt.join(',') === 'Leave,Log,Delete', info);
       check(T(`${g}: all three buttons are tappable (nothing covers them)`), info.hit.every(Boolean), info);
       check(T(`${g}: old per-game leave/finish/end buttons are gone from view`), info.legacyVisible.length === 0, info.legacyVisible);
-      check(T(`${g}: Leave button clears the status bar inset (${info.leaveTopGap}px >= ${vp.top} + 8)`), info.leaveTopGap >= vp.top + 8 - 0.5, info);
+      const geo = await P.evaluate(([sat, sab]) => {
+        const H = document.documentElement.clientHeight, dock = document.getElementById('v262-ctl').getBoundingClientRect(), nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+        const btns = ['v262-leave', 'v262-log', 'v262-delete'].map((id) => document.getElementById(id).getBoundingClientRect());
+        const inDock = (e) => e.closest('#v262-ctl, .bottom-nav, #v262-del-modal, #v21-end-game-modal');
+        const visible = (e) => { const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05 && cs.pointerEvents !== 'none' && r.width > 3 && r.height > 3; };
+        const sel = '#view-active button, #view-active a, #view-active input, #view-active select, #view-active textarea, #view-active [onclick], #view-active h1, #view-active h2, #view-active h3, #view-active p, #view-active span, #view-active label, #view-active div';
+        const leafy = (e) => /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.hasAttribute('onclick') || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        let minTop = 9999; const offenders = [], pinned = [];
+        for (const e of document.querySelectorAll(sel)) {
+          if (inDock(e) || !visible(e) || !leafy(e)) continue;
+          const r = e.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < H) minTop = Math.min(minTop, r.top);
+          const cs = getComputedStyle(e);
+          let isPinned = cs.position === 'fixed'; if (cs.position === 'sticky') { const t0 = r.top; e.style.position = 'static'; const t1 = e.getBoundingClientRect().top; e.style.position = ''; isPinned = Math.abs(t0 - t1) > 1; }
+          if (isPinned && r.bottom > dock.top + 1 && r.top < dock.bottom - 1) pinned.push(e.tagName + '#' + e.id + '.' + (e.className + '').slice(0, 24));
+        }
+        return { H, dockTop: dock.top, dockBottom: dock.bottom, navTop: nav.top, minTop, btnH: btns.map((r) => r.height), btnTop: btns.map((r) => Math.round(r.top * 10) / 10), pinned: pinned.slice(0, 5), sab };
+      }, [vp.top, vp.bottom]);
+      check(T(`${g}: dock sits flush above the bottom nav (dock bottom ${Math.round(geo.dockBottom)} <= nav top ${Math.round(geo.navTop)}) and above the ${vp.bottom}px home-indicator inset`), geo.dockBottom <= geo.navTop + 1 && geo.dockBottom <= geo.H - vp.bottom + 1, geo);
+      check(T(`${g}: dock buttons are >= 44px tall (${geo.btnH.join('/')})`), geo.btnH.every((h) => h >= 44), geo);
+      check(T(`${g}: topmost content clears the status bar by >= 8px (${Math.round(geo.minTop)}px vs inset ${vp.top})`), geo.minTop >= vp.top + 8 - 0.5, geo);
+      check(T(`${g}: no pinned (fixed/sticky) game control sits under the dock at scroll 0`), geo.pinned.length === 0, geo);
       check(T(`${g}: no sideways scroll`), info.sw <= info.W, info);
       sig[g] = info;
       await probeTop('score-' + g); await probeLayout('score-' + g);
       await shot('score_' + g);
       if (g === 'flip7') await P.screenshot({ path: `${OUT}/${vp.n}_FLIP7_controls.png` });
       // sticky: scroll and make sure the bar holds the top
-      const stick = await P.evaluate(async () => { window.scrollTo(0, 400); await new Promise((r) => setTimeout(r, 150)); const b = document.getElementById('v262-ctl').getBoundingClientRect(); const sy = scrollY; window.scrollTo(0, 0); return { top: b.top, sy }; });
-      check(T(`${g}: bar stays pinned to the top while scrolling (top=${stick.top}, scrollY=${stick.sy})`), stick.sy === 0 || Math.abs(stick.top) < 1, stick);
+      const r0 = info.barRect;
+      const stick = await P.evaluate(async () => { window.scrollTo(0, 999999); await new Promise((r) => setTimeout(r, 250)); const dock = document.getElementById('v262-ctl').getBoundingClientRect(), H = document.documentElement.clientHeight; const sy = scrollY;
+        const inDock = (e) => e.closest('#v262-ctl, .bottom-nav, #v262-del-modal, #v21-end-game-modal');
+        const visible = (e) => { const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05 && cs.pointerEvents !== 'none' && r.width > 3 && r.height > 3; };
+        const leafy = (e) => /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.hasAttribute('onclick') || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        const nav = document.querySelector('.bottom-nav').getBoundingClientRect(); const hid = [];
+        for (const e of document.querySelectorAll('#view-active button, #view-active a, #view-active input, #view-active select, #view-active textarea, #view-active [onclick], #view-active h1, #view-active h2, #view-active h3, #view-active p, #view-active span, #view-active label, #view-active div')) {
+          if (inDock(e) || !visible(e) || !leafy(e)) continue; const r = e.getBoundingClientRect(); if (r.height > 400) continue;
+          if (r.bottom > dock.top + 1 && r.top < H && r.top < nav.bottom) hid.push(e.tagName + '#' + e.id + '.' + (e.className + '').slice(0, 24) + '@' + Math.round(r.top) + '-' + Math.round(r.bottom));
+        }
+        window.scrollTo(0, 0); return { top: dock.top, bottom: dock.bottom, sy, hid: hid.slice(0, 6), dockTop: dock.top }; });
+      check(T(`${g}: dock does not move while scrolling (fixed; top ${Math.round(stick.top)} vs ${Math.round(r0[1])})`), Math.abs(stick.top - r0[1]) < 1.5, { stick, r0 });
+      check(T(`${g}: scrolled to the very bottom nothing is hidden behind the dock or nav`), stick.hid.length === 0, stick);
       if (FULLFLOW(vp.n)) {
         // Leave keeps the game in progress
         await P.click('#v262-leave'); await L.sleep(500);
@@ -138,8 +170,8 @@ let server;
     }
     // identical bar across games (same position/size/typography; only colors differ)
     const ref = sig['flip7'];
-    const same = GAMES.every((g) => JSON.stringify(sig[g].rects) === JSON.stringify(ref.rects) && JSON.stringify(sig[g].sty) === JSON.stringify(ref.sty) && JSON.stringify(sig[g].barRect) === JSON.stringify(ref.barRect));
-    check(T('control bar identical in all 11 games: same rects, same size/type/radius'), same, GAMES.map((g) => [g, sig[g].rects.join(';'), sig[g].barRect.join(',')]));
+    const same = GAMES.every((g) => JSON.stringify(sig[g].rects) === JSON.stringify(ref.rects) && JSON.stringify(sig[g].sty) === JSON.stringify(ref.sty) && JSON.stringify(sig[g].barRect.slice(0, 3)) === JSON.stringify(ref.barRect.slice(0, 3)));
+    check(T('dock identical in all 11 games: same top edge, width, button rects, size/type/radius'), same, GAMES.map((g) => [g, sig[g].rects.join(';'), sig[g].barRect.join(',')]));
     const colors = new Set(GAMES.map((g) => sig[g].barBg));
     check(T(`control bar keeps each game's theme color (${colors.size} distinct backgrounds)`), colors.size >= 9, [...colors]);
     // Play with a game started then left: still safe

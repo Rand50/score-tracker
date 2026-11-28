@@ -49,7 +49,7 @@ body.theme-ohhell #oh-shell {
   width: 100%;
   max-width: 440px;
   margin: 0 auto;
-  padding: 10px 10px calc(86px + env(safe-area-inset-bottom, 0px));
+  padding: calc(12px + var(--tt-sat-c)) 10px calc(86px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   overflow-x: hidden;
 }

@@ -35,7 +35,7 @@ body.theme-nertz #carc-board { display: none; }
 body.theme-nertz #nz-shell { display: block; }
 body.theme-nertz #view-active {
   max-width: 470px;
-  padding: calc(10px + var(--tt-sat-c)) 12px 1rem;
+  padding: calc(12px + var(--tt-sat-c)) 12px 1rem;
 }
 body.theme-nertz #nz-shell button,
 body.theme-nertz #nz-shell [role="button"],

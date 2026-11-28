@@ -948,7 +948,7 @@ body.theme-seven-wonders .app-header {
 body.theme-seven-wonders #view-active {
   max-width: 470px;
   margin: 0 auto;
-  padding: calc(6px + var(--tt-sat-c)) 0 calc(76px + env(safe-area-inset-bottom, 0px));
+  padding: calc(12px + var(--tt-sat-c)) 0 calc(76px + env(safe-area-inset-bottom, 0px));
 }
 
 body.theme-seven-wonders #sw-shell button,

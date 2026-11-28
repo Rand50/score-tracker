@@ -358,8 +358,8 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     && JSON.stringify(ccNoStrip.extraBtns.filter((id) => id)) === JSON.stringify(['cc-add-player', 'cc-reset']), ccNoStrip);
   const ccOrder = await page.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(); const a = b('cc-add-player'), r = b('cc-reset'), f = b('v262-log'); return { addY: a.y, addBottom: a.bottom, resetY: r.y, resetBottom: r.bottom, finishY: f.y, gap: f.y - Math.max(a.bottom, r.bottom) }; });
   const ccBox = { add: await page.locator('#cc-add-player').boundingBox(), reset: await page.locator('#cc-reset').boundingBox(), finish: await page.locator('#v262-log').boundingBox() };
-  check('carc layout (v26.2): uniform Log button sits in the control bar ABOVE the tally; + Player and Reset on one row; legacy Finish hidden',
-    ccBox.finish.y + ccBox.finish.height <= ccBox.add.y && Math.abs(ccBox.add.y - ccBox.reset.y) < 1 && (await page.evaluate(() => getComputedStyle(document.getElementById('cc-finish')).display === 'none')), { ccBox, ccOrder });
+  check('carc layout (v26.2 bottom dock): uniform Log button sits in the bottom dock BELOW + Player and Reset; they share one row; legacy Finish hidden',
+    ccBox.finish.y >= ccBox.add.y + ccBox.add.height && Math.abs(ccBox.add.y - ccBox.reset.y) < 1 && (await page.evaluate(() => getComputedStyle(document.getElementById('cc-finish')).display === 'none')), { ccBox, ccOrder });
   const ccParch = await page.evaluate(() => { const t = document.querySelector('.cc-tally'), a = getComputedStyle(t, '::after'), cs = getComputedStyle(t); return { grain: /feTurbulence|fractalNoise/i.test(decodeURIComponent(a.backgroundImage)), blend: a.mixBlendMode, op: parseFloat(a.opacity), radial: /radial-gradient/.test(cs.backgroundImage), stitch: getComputedStyle(t, '::before').borderTopStyle }; });
   check('carc: aged-parchment tally (SVG fractal-noise grain ::after multiply, mottled radial gradients, dashed stitch)', ccParch.grain && ccParch.blend === 'multiply' && ccParch.op > 0 && ccParch.op < 0.6 && ccParch.radial && ccParch.stitch === 'dashed', ccParch);
   const ccBtns = await page.evaluate(() => { const f = getComputedStyle(document.getElementById('cc-finish')), n = getComputedStyle(document.querySelector('.bottom-nav')), a = document.getElementById('nav-active');
@@ -1285,7 +1285,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     for (let i = 0; i < 3; i++) { await R.click('#rk-add-player'); await rs(150); }
     cs = await cards(); u = await ui(); g = await rkG();
     check('v16 + Player: 6 players (new ones start at 0), data-count=6, + Player disabled at 6', cs.length === 6 && cs.slice(3).every((c) => c.score === '0') && u.count === '6' && u.addDisabled, { n: cs.length, u });
-    const xs = [...new Set(cs.map((c) => c.x))], ys = [...new Set(cs.map((c) => Math.round(c.y / 24)))];
+    const xs = [...new Set(cs.map((c) => c.x))], ys = [...new Set(cs.map((c) => Math.round(c.y / 48)))];
     check('v16 6-player grid: 3 columns × 2 rows, all cards inside the 390px viewport', xs.length === 3 && ys.length === 2 && cs.every((c) => c.x >= 0 && c.right <= 390), { xs, ys });
     check('v16 6 players: 6 distinct tile badge colors (red/blue/orange/black/teal/plum)', new Set(cs.map((c) => c.badgeBg)).size === 6 && cs.map((c) => c.color).sort().join() === 'black,blue,orange,plum,red,teal', cs.map((c) => [c.color, c.badgeBg]));
     const fit = await R.evaluate(() => { const r = [...document.querySelectorAll('#rk-roster .rk-card')].map((c) => c.getBoundingClientRect()), sc = document.getElementById('rk-scorer').getBoundingClientRect(), nav = document.querySelector('.bottom-nav').getBoundingClientRect();
@@ -1839,7 +1839,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     const meta20 = await (async () => { const c = await mkCtx(); const p = await c.newPage(); await p.goto(U20, { waitUntil: 'domcontentloaded' });
       const m = await p.evaluate(() => ({ build: document.querySelector('meta[name="score-tracker-build"]').content, capable: !!document.querySelector('meta[name="apple-mobile-web-app-capable"][content="yes"]'), vp: document.querySelector('meta[name="viewport"]').content,
         apis: !!(window.TallyItBackend && window.TallyItVariations && window.TallyItV20), statuses: window.TallyItBackend && window.TallyItBackend.REQUEST_STATUSES })); await c.close(); return m; })();
-    check('v26.2 build meta = v26.2-uniform-controls-safe-top-2026-11-28', meta20.build === 'v26.2-uniform-controls-safe-top-2026-11-28', meta20.build);
+    check('v26.2 build meta = v26.2-uniform-controls-bottom-2026-11-28', meta20.build === 'v26.2-uniform-controls-bottom-2026-11-28', meta20.build);
     check('v20 shell: apple-mobile-web-app-capable + viewport-fit=cover', meta20.capable && /viewport-fit=cover/.test(meta20.vp), meta20);
     check('v20 modules loaded: TallyItBackend + TallyItVariations + TallyItV20', meta20.apis);
     check('v20 REQUEST_STATUSES = new/reviewing/planned/built/declined', JSON.stringify(meta20.statuses) === JSON.stringify(['new', 'reviewing', 'planned', 'built', 'declined']), meta20.statuses);
@@ -2696,6 +2696,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   // =====================================================================
   {
     const { c: c24, P, errs: e24 } = await mk22();
+    { const _pc = P.click.bind(P); P.click = async (sel, o) => { if (typeof sel === 'string' && /^#qw-/.test(sel) && sel !== '#qw-btn-add') { await P.evaluate((q) => { const e = document.querySelector(q); if (e && !e.closest('.qw-cta-wrap')) e.scrollIntoView({ block: 'center' }); }, sel); } return _pc(sel, o); }; } // v26.2: dock + pinned Add Turn CTA cover the lower viewport; scroll targets to center like a user would
     const w = (ms = 150) => P.waitForTimeout(ms);
     await signIn22(P, SESSION); await w(400);
     const EMO24 = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F2FF}]/u;

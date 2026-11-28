@@ -1,4 +1,4 @@
-/* TallyIt v26.2: one uniform Leave / Log / Delete control bar for EVERY game's scoring screen, plus iPhone standalone
+/* TallyIt v26.2: one uniform Leave / Log / Delete bottom dock for EVERY game's scoring screen, plus iPhone standalone
    safe-area fallback.
    Leave  -> Play (the game stays in In Progress, nothing is lost)           [same as the old per-game Play/Games buttons]
    Log    -> the universal End Game sheet (Save & Finish writes History; Keep Open; Discard) [same as the old per-game End/Finish]
@@ -24,8 +24,17 @@
     if (!bar) return;
     bar.hidden = !on;
     root.classList.toggle('v262-ctl-on', on);
+    measure();
     if (on) { var g = cur(); bar.setAttribute('data-game', g.type || ''); }
     else if (!byId('v262-del-modal').hidden) closeDelete();
+  }
+  // the dock sits directly above the bottom nav, whatever height/offset the game's themed nav has
+  function measure() {
+    var nav = doc.querySelector('.bottom-nav'); if (!nav) return;
+    var cs = global.getComputedStyle(nav); if (cs.display === 'none') return;
+    var r = nav.getBoundingClientRect(); if (r.height < 1) return;
+    var off = Math.max(0, Math.round(root.clientHeight - r.top));
+    if (root.__v262off !== off) { root.__v262off = off; root.style.setProperty('--v262-nav-off', off + 'px'); }
   }
   function schedule() { if (!raf) raf = global.requestAnimationFrame ? global.requestAnimationFrame(sync) : global.setTimeout(sync, 16); }
 
@@ -74,10 +83,13 @@
     mo.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
     doc.addEventListener('click', schedule, true);
     global.addEventListener('pageshow', schedule);
+    global.addEventListener('resize', schedule);
+    if (global.ResizeObserver) { var nav = doc.querySelector('.bottom-nav'); if (nav) new ResizeObserver(schedule).observe(nav); }
+    doc.addEventListener('transitionend', schedule, true);
     safeAreaFallback();
     global.addEventListener('resize', safeAreaFallback); global.addEventListener('orientationchange', safeAreaFallback);
     sync();
   }
-  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, safeAreaFallback: safeAreaFallback };
+  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, measure: measure, safeAreaFallback: safeAreaFallback };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
 })(window);

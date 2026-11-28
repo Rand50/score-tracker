@@ -1,34 +1,36 @@
 /* TallyIt v26.2: uniform Leave / Log / Delete bar on every game screen + safe-area variables.
    --tt-sat / --tt-sab are the ONE source for status-bar and home-indicator clearance (build.py rewrites every
-   env(safe-area-inset-*) in the shipped CSS to these). --tt-sat-c is the same value for the content under the bar, and it
-   drops to 0 while the control bar is showing because the bar itself already clears the status bar. */
+   env(safe-area-inset-*) in the shipped CSS to these). --tt-sat-c is the same value for content that sits under the status bar. */
 :root {
   --tt-sat: max(env(safe-area-inset-top, 0px), var(--tt-sat-fb, 0px));
   --tt-sab: max(env(safe-area-inset-bottom, 0px), var(--tt-sab-fb, 0px));
   --tt-sat-c: var(--tt-sat);
-  --v262-gap: 12px;
+  --v262-dock-h: 0px;
+  --v262-lift: 0px;
 }
-html.v262-ctl-on { --tt-sat-c: 0px; }
+/* bottom dock: --v262-dock-h is the dock height while it shows (0 otherwise). Pinned game controls add it to their bottom offset and the page gets matching bottom padding */
+/* --v262-dock-stack = distance from the viewport bottom to the TOP of the dock's button row zone: tallest themed nav (Carcassonne, 81px) + home-indicator inset. Every game's dock top edge and buttons sit at this same y; games with a shorter nav get the dock background carried down to their nav */
+html.v262-ctl-on { --v262-dock-h: 62px; --v262-dock-stack: calc(82px + var(--tt-sab)); --v262-lift: calc(var(--v262-dock-stack) + var(--v262-dock-h) - 68px - var(--tt-sab)); }
+html.v262-ctl-on body { padding-bottom: calc(var(--v262-dock-h) + var(--v262-dock-stack) - 8px) !important; }
 
 #v262-ctl {
   --v262-bg: #0c0d10; --v262-fg: #f2f3f5; --v262-line: rgba(255,255,255,0.14); --v262-acc: #d4a853; --v262-acc-ink: #14161b; --v262-danger: #ff8f86;
-  position: sticky; top: 0; z-index: 40; box-sizing: border-box; width: 100%;
-  background: var(--v262-bg); color: var(--v262-fg); border-bottom: 1px solid var(--v262-line);
-  padding: calc(var(--tt-sat) + var(--v262-gap)) 12px 8px;
+  position: fixed; left: 0; right: 0; bottom: var(--v262-nav-off, calc(64px + var(--tt-sab))); z-index: 45; box-sizing: border-box; width: 100%;
+  height: calc(var(--v262-dock-h) + var(--v262-dock-stack) - var(--v262-nav-off, var(--v262-dock-stack))); background: var(--v262-bg); color: var(--v262-fg); border-top: 1px solid var(--v262-line);
+  padding: 8px 12px 0;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
 }
 #v262-ctl[hidden] { display: none !important; }
-#v262-ctl .v262-ctl-in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+#v262-ctl .v262-ctl-in { max-width: 520px; height: 44px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
 #v262-ctl .v262-btn {
   appearance: none; -webkit-appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 40px; min-width: 40px; padding: 0 14px; margin: 0; border-radius: 12px; cursor: pointer; white-space: nowrap;
-  font: 600 14px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; letter-spacing: 0; text-transform: none;
+  flex: 1 1 0; min-width: 0; height: 44px; padding: 0 10px; margin: 0; border-radius: 12px; cursor: pointer; white-space: nowrap;
+  font: 600 15px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; letter-spacing: 0; text-transform: none;
   color: var(--v262-fg); background: transparent; border: 1.5px solid var(--v262-line); box-shadow: none; text-shadow: none;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-#v262-ctl .v262-btn svg { width: 17px; height: 17px; flex: 0 0 auto; }
-#v262-ctl .v262-leave { margin-right: auto; padding-left: 10px; }
+#v262-ctl .v262-btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
 #v262-ctl .v262-log { background: var(--v262-acc); color: var(--v262-acc-ink); border-color: var(--v262-acc); }
 #v262-ctl .v262-delete { color: var(--v262-danger); border-color: color-mix(in srgb, var(--v262-danger) 55%, transparent); }
 #v262-ctl .v262-btn:active { transform: scale(0.97); }
