@@ -124,6 +124,9 @@
     (game.participants || []).forEach(addLink);
     (game.players || []).forEach((p) => { addLink(p); (p.members || []).forEach(addLink); });
     rec._v26links = links;
+    // Payload players are anonymized without deleted_at. Stamp it from this detail game.
+    const RT = global.TallyItRecordTools;
+    if (RT && typeof RT.stampDeletedAt === 'function') RT.stampDeletedAt(rec, game);
     return rec;
   }
 
@@ -565,6 +568,14 @@
       else if (r.forbidden) S.msg = 'Only the player who recorded this game can edit it.';
       else if (r.error === 'not_signed_in') S.msg = 'Sign in again to save changes.';
       else if (r.error === 'not_found') S.msg = 'This game no longer exists.';
+      else if (r.error === 'seat_deleted' || r.code === 'seat_deleted') {
+        const RT = global.TallyItRecordTools;
+        const back = RT && RT.applyServerLock ? RT.applyServerLock(d.original || d.record, r) : null;
+        const restored = (back && back.record) || d.original || d.record;
+        S.data = { ...d, record: restored, original: clone(restored) };
+        S.result = null; S.draft = null; S.mode = 'view';
+        S.msg = (back && back.errors && back.errors[0]) || r.message || 'This seat belongs to a deleted account and cannot be changed.';
+      }
       else if (r.error === 'invalid_payload' || r.error === 'invalid_input') S.msg = 'These changes could not be saved. Check the numbers and try again.';
       else if (r.tooMany) S.msg = 'Too many changes at once. Try again in a moment.';
       else if (r.unavailable) S.msg = 'Editing is not available yet.';

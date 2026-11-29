@@ -382,4 +382,143 @@ t('can_edit false makes the whole game read-only', () => {
   assert.strictEqual(RT.canEditRecord(local, null).canEdit, true);
   assert.strictEqual(RT.recomputeRecord(local, { players: [{ index: 0, score: 5 }] }).ok, true);
 });
+
+t('fromDetail-shaped payload plus detail game locks only the deleted_at seat', () => {
+  const detail = {
+    id: 'g-detail',
+    participants: [
+      { id: 'p-del', seat_order: 0, user_id: null, display_name: 'Deleted player', name_key: 'deleted player', score: 10, is_winner: true, deleted_at: '2026-11-28T15:04:05.000Z' },
+      { id: 'p-guest', seat_order: 1, user_id: null, display_name: 'Deleted player', name_key: 'deleted player', score: 4, is_winner: false, deleted_at: null }
+    ]
+  };
+  const rec = { type: 'flip7', created_by: 'u-bob', can_edit: true, winner: 'Deleted player', players: [
+    { name: 'Deleted player', score: 10, isWinner: true },
+    { name: 'Deleted player', score: 4, isWinner: false }
+  ]};
+  const stamped = RT.stampDeletedAt(rec, detail);
+  assert.strictEqual(stamped, rec);
+  assert.strictEqual(RT.isDeletedSeat(rec.players[0]), true);
+  assert.strictEqual(rec.players[0].deleted_at, '2026-11-28T15:04:05.000Z');
+  assert.strictEqual(rec.players[0].score, 10);
+  assert.strictEqual(rec.players[0].name, 'Deleted player');
+  assert.strictEqual(RT.isDeletedSeat(rec.players[1]), false);
+  assert.strictEqual(RT.canEditSeat(rec, 1).canEdit, true);
+  assert.strictEqual(RT.canEditSeat(rec, 0).canEdit, false);
+  const again = RT.stampDeletedAt(rec, detail);
+  assert.strictEqual(again.players[0].score, 10);
+  assert.strictEqual(again.players[1].name, 'Deleted player');
+  const guestEdit = RT.recomputeRecord(rec, { players: [{ index: 1, score: 6 }] }, { user: 'u-bob' });
+  assert.strictEqual(guestEdit.ok, true, guestEdit.errors && guestEdit.errors.join());
+  assert.strictEqual(guestEdit.record.players[1].score, 6);
+  assert.strictEqual(guestEdit.record.players[0].score, 10);
+  assert.strictEqual(guestEdit.record.players[0].deleted_at, '2026-11-28T15:04:05.000Z');
+  const bare = { type: 'other', created_by: 'u-bob', can_edit: true, winner: 'Deleted player', players: [
+    { name: 'Deleted player', score: 10, isWinner: true, is_winner: true },
+    { name: 'Bob', user_id: 'u-bob', score: 3, isWinner: false, is_winner: false }
+  ]};
+  const viaOpts = RT.recomputeRecord(bare, { players: [{ index: 0, score: 1 }] }, { game: {
+    participants: [{ id: 'p-del', seat_order: 0, user_id: null, display_name: 'Deleted player', name_key: 'deleted player', score: 10, is_winner: true, deleted_at: '2026-11-28T15:04:05.000Z' }]
+  }, user: 'u-bob' });
+  assert.strictEqual(viaOpts.ok, false);
+  assert.strictEqual(viaOpts.error, 'seat_deleted');
+  assert.strictEqual(bare.players[0].deleted_at, '2026-11-28T15:04:05.000Z');
+  assert.strictEqual(bare.players[0].score, 10);
+});
+
+t('locked winner left out of the winner string is put back', () => {
+  const before = deletedGame();
+  before.players[0].id = 'p-del';
+  before.participants[0].id = 'p-del';
+  const after = JSON.parse(JSON.stringify(before));
+  after.winner = 'Bob';
+  after.players[1].isWinner = true;
+  after.players[1].is_winner = true;
+  const sh = RT.buildSharedEdit(before, after);
+  assert.ok(sh.game.winner.split(',').map((s) => s.trim()).indexOf('Sam') >= 0, sh.game.winner);
+  assert.strictEqual(sh.game.payload.winner, sh.game.winner);
+  const row = sh.participants.find((p) => p.id === 'p-del');
+  assert.ok(row);
+  assert.strictEqual(row.display_name, 'Sam');
+  assert.strictEqual(row.score, 10);
+  assert.strictEqual(row.is_winner, true);
+  assert.strictEqual(row.seat_order, 3);
+  assert.strictEqual(row.user_id, null);
+  assert.strictEqual(row.deleted_at, '2026-11-28T12:00:00Z');
+});
+
+t('tying a locked winner keeps both names', () => {
+  const rec = deletedGame();
+  const out = RT.recomputeRecord(rec, { rounds: [{ index: 0, deltas: [10, 10] }] }, { user: 'u-bob' });
+  assert.strictEqual(out.ok, true, out.errors && out.errors.join());
+  assert.strictEqual(out.record.players[0].score, 10);
+  assert.strictEqual(out.record.players[0].is_winner, true);
+  assert.strictEqual(out.record.players[1].score, 10);
+  assert.strictEqual(out.record.players[1].isWinner, true);
+  assert.ok(out.record.winner.indexOf('Sam') >= 0 && out.record.winner.indexOf('Bob') >= 0, out.record.winner);
+  const sh = RT.buildSharedEdit(rec, out.record);
+  assert.ok(sh.participants.every((p) => typeof p.is_winner === 'boolean'));
+  assert.ok(sh.game.winner.indexOf('Sam') >= 0 && sh.game.winner.indexOf('Bob') >= 0, sh.game.winner);
+});
+
+t('dropping every editable score below a locked non-winner is refused', () => {
+  const rec = {
+    id: 'g-low', type: 'flip7', created_by: 'u-bob', can_edit: true, winner: 'Bob',
+    players: [
+      { name: 'Sam', user_id: null, score: 3, isWinner: false, is_winner: false, deleted_at: '2026-11-28T12:00:00Z' },
+      { name: 'Bob', user_id: 'u-bob', score: 10, isWinner: true, is_winner: true }
+    ],
+    rounds: [r([3, 10])]
+  };
+  const out = RT.recomputeRecord(rec, { rounds: [{ index: 0, deltas: [3, 1] }] }, { user: 'u-bob' });
+  assert.strictEqual(out.ok, false);
+  assert.strictEqual(out.error, 'seat_deleted');
+  assert.ok(/result/.test(out.errors[0]));
+  assert.strictEqual(out.record.players[0].score, 3);
+  assert.strictEqual(out.record.players[0].is_winner, false);
+  assert.strictEqual(out.record.players[1].score, 10);
+  assert.strictEqual(rec.players[1].score, 10);
+});
+
+t('omitting a locked seat still emits the stored participant unchanged', () => {
+  const before = deletedGame();
+  before.players[0].id = 'p-del';
+  before.participants[0].id = 'p-del';
+  const after = JSON.parse(JSON.stringify(before));
+  after.players = after.players.filter((p) => !p.deleted_at);
+  after.participants = [];
+  after.winner = 'Bob';
+  const sh = RT.buildSharedEdit(before, after);
+  assert.strictEqual(sh.ok, false);
+  assert.strictEqual(sh.error, 'seat_deleted');
+  const row = sh.participants.find((p) => p.id === 'p-del');
+  assert.deepStrictEqual(
+    { id: row.id, seat_order: row.seat_order, user_id: row.user_id, display_name: row.display_name, score: row.score, is_winner: row.is_winner, deleted_at: row.deleted_at },
+    { id: 'p-del', seat_order: 3, user_id: null, display_name: 'Sam', score: 10, is_winner: true, deleted_at: '2026-11-28T12:00:00Z' }
+  );
+  assert.ok(sh.game.winner.split(',').map((s) => s.trim()).indexOf('Sam') >= 0, sh.game.winner);
+});
+
+t('server seat_deleted restores the stored seat and surfaces the same error', () => {
+  const stored = deletedGame();
+  const edited = JSON.parse(JSON.stringify(stored));
+  edited.players[0].score = 1;
+  edited.players[0].name = 'Ghost';
+  edited.winner = 'Bob';
+  const out = RT.applyServerLock(stored, { ok: false, error: 'seat_deleted', message: 'This seat belongs to a deleted account and cannot be changed.', participant_id: 'p-del' });
+  assert.strictEqual(out.ok, false);
+  assert.strictEqual(out.error, 'seat_deleted');
+  assert.strictEqual(out.participant_id, 'p-del');
+  assert.strictEqual(out.record.players[0].score, 10);
+  assert.strictEqual(out.record.players[0].name, 'Sam');
+  assert.strictEqual(out.record.players[0].is_winner, true);
+  assert.strictEqual(edited.players[0].score, 1);
+  const byCode = RT.applyServerLock(stored, { ok: false, code: 'seat_deleted' });
+  assert.strictEqual(byCode.ok, false);
+  assert.strictEqual(byCode.error, 'seat_deleted');
+  assert.strictEqual(byCode.record.players[0].score, 10);
+  const fine = RT.applyServerLock(stored, { ok: true, game: {} });
+  assert.strictEqual(fine.ok, true);
+  assert.strictEqual(fine.locked, false);
+  assert.strictEqual(fine.record, stored);
+});
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

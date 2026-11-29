@@ -6,6 +6,8 @@
    canEditRecord(record, user)           -> { canEdit, readOnly, reason }
    canEditSeat(game, seat)               -> { canEdit, readOnly, reason }
    isDeletedSeat(seat)                   -> true only when deleted_at / deletedAt is set
+   stampDeletedAt(record, detailGame)    -> copies deleted_at from get_game_detail onto seats
+   applyServerLock(record, serverResult) -> restores the stored record on seat_deleted
    buildSharedEdit(before, after)        -> { game_id, game, participants } for the Supabase save path
 
    Works with local history records (players + rounds[{prev,deltas,...}]) and
@@ -128,13 +130,17 @@
         ? Number(part.seat_order)
         : ((seat && seat.seat_order != null && seat.seat_order !== '' && Number.isFinite(Number(seat.seat_order))) ? Number(seat.seat_order) : n);
       const uidSrc = (part && (hasOwn(part, 'user_id') || hasOwn(part, 'userId'))) ? part : seat;
+      const stampSrc = [part, seat, player].find((s) => s && (s.deleted_at != null || s.deletedAt != null));
+      const stamp = stampSrc ? (stampSrc.deleted_at != null ? stampSrc.deleted_at : stampSrc.deletedAt) : null;
       rows.push({
         pi, mi, seat, player, member, part,
+        id: (part && part.id != null) ? part.id : (seat && seat.id != null ? seat.id : null),
         seat_order: order,
         user_id: uidSrc.user_id ?? uidSrc.userId ?? null,
         display_name: (part && (part.display_name || part.displayName || part.name)) || (seat.display_name ?? seat.displayName ?? seat.name) || '',
         score: num(scoreFrom && scoreFrom.score),
-        is_winner: winFlag(isDeletedSeat(part) ? part : null, seat, player)
+        is_winner: winFlag(isDeletedSeat(part) ? part : null, seat, player),
+        deleted_at: (stamp != null && !(typeof stamp === 'string' && stamp.trim() === '')) ? stamp : null
       });
     };
     if (players.length) {
@@ -146,6 +152,101 @@
       parts.forEach((part, i) => { push(part, null, part, i, null); });
     }
     return rows;
+  }
+  function nameKeyOf(seat) {
+    if (!seat || typeof seat !== 'object') return '';
+    const raw = seat.name_key != null ? seat.name_key : (seat.display_name ?? seat.displayName ?? seat.name ?? '');
+    return String(raw).trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+  function detailGameOf(record, opts) {
+    opts = opts || {};
+    const candidates = [opts.detail, opts.game, record && record._v26detail, record && record.game];
+    for (let i = 0; i < candidates.length; i++) {
+      const g = candidates[i];
+      if (g && typeof g === 'object' && (Array.isArray(g.participants) || Array.isArray(g.players))) return g;
+    }
+    return null;
+  }
+  // Copy deleted_at from a get_game_detail game onto the edit record. games.payload
+  // does not carry the column. Names and scores are left alone. Idempotent.
+  function stampDeletedAt(record, detailGame) {
+    if (!record || typeof record !== 'object' || !detailGame || typeof detailGame !== 'object') return record;
+    const pools = [];
+    (Array.isArray(detailGame.participants) ? detailGame.participants : []).forEach((p) => pools.push(p));
+    (Array.isArray(detailGame.players) ? detailGame.players : []).forEach((p) => {
+      pools.push(p);
+      (p && p.members || []).forEach((m) => pools.push(m));
+    });
+    const findSrc = (seat, index) => {
+      if (!seat || typeof seat !== 'object') return null;
+      if (seat.id != null) {
+        const byId = pools.find((s) => s && s.id != null && String(s.id) === String(seat.id));
+        if (byId) return byId;
+      }
+      const key = nameKeyOf(seat);
+      if (!key) return null;
+      const named = pools.filter((s) => s && nameKeyOf(s) === key);
+      const order = (seat.seat_order != null && seat.seat_order !== '' && Number.isFinite(Number(seat.seat_order)))
+        ? Number(seat.seat_order) : (Number.isInteger(index) ? index : null);
+      if (order != null) {
+        const byOrder = named.filter((s) => s.seat_order != null && Number(s.seat_order) === order);
+        if (byOrder.length) return byOrder[0];
+      }
+      return named.length === 1 ? named[0] : null;
+    };
+    const applyStamp = (seat, src) => {
+      if (!seat || !src) return;
+      const at = src.deleted_at != null ? src.deleted_at : src.deletedAt;
+      if (at == null || (typeof at === 'string' && at.trim() === '')) return;
+      if (seat.deleted_at == null || (typeof seat.deleted_at === 'string' && seat.deleted_at.trim() === '')) seat.deleted_at = at;
+      if (seat.id == null && src.id != null) seat.id = src.id;
+      if ((seat.seat_order == null || seat.seat_order === '') && src.seat_order != null) seat.seat_order = src.seat_order;
+    };
+    (record.players || []).forEach((p, i) => {
+      applyStamp(p, findSrc(p, i));
+      (p && p.members || []).forEach((m, mi) => applyStamp(m, findSrc(m, m && m.seat_order != null ? Number(m.seat_order) : mi)));
+    });
+    (participantRows(record) || []).forEach((p, i) => applyStamp(p, findSrc(p, p && p.seat_order != null ? Number(p.seat_order) : i)));
+    rosterLists(record).forEach((r) => r.list.forEach((s, i) => applyStamp(s, findSrc(s, s && s.seat_order != null ? Number(s.seat_order) : i))));
+    const existingParts = participantRows(record);
+    if ((!existingParts || !existingParts.length) && Array.isArray(detailGame.participants)) {
+      record.participants = detailGame.participants.map((p) => ({
+        id: p.id != null ? p.id : null,
+        seat_order: p.seat_order,
+        user_id: p.user_id ?? p.userId ?? null,
+        display_name: p.display_name ?? p.displayName ?? p.name,
+        score: p.score,
+        is_winner: typeof p.is_winner === 'boolean' ? p.is_winner : !!p.isWinner,
+        deleted_at: (p.deleted_at != null && !(typeof p.deleted_at === 'string' && p.deleted_at.trim() === '')) ? p.deleted_at
+          : ((p.deletedAt != null && !(typeof p.deletedAt === 'string' && p.deletedAt.trim() === '')) ? p.deletedAt : null),
+        name_key: p.name_key
+      }));
+    }
+    return record;
+  }
+  function stampFromOpts(record, opts) {
+    const detail = detailGameOf(record, opts);
+    if (detail) stampDeletedAt(record, detail);
+    return record;
+  }
+  // Server said this edit hit a locked seat. Drop the refused edit and keep the stored record.
+  function applyServerLock(record, serverResult) {
+    const res = serverResult || {};
+    const locked = res.ok === false && (res.error === 'seat_deleted' || res.code === 'seat_deleted');
+    if (!locked) return { ok: true, locked: false, record: record, errors: [] };
+    const restored = record && typeof record === 'object' ? clone(record) : record;
+    const pid = res.participant_id != null ? res.participant_id : res.participantId;
+    if (restored && pid != null) {
+      const seats = [];
+      (restored.players || []).forEach((p) => { seats.push(p); (p && p.members || []).forEach((m) => seats.push(m)); });
+      (participantRows(restored) || []).forEach((p) => seats.push(p));
+      const hit = seats.find((s) => s && s.id != null && String(s.id) === String(pid));
+      if (hit && !isDeletedSeat(hit)) hit.deleted_at = res.deleted_at || new Date(0).toISOString();
+    }
+    return {
+      ok: false, error: 'seat_deleted', locked: true, record: restored, participant_id: pid != null ? pid : null,
+      errors: [res.message || 'This seat belongs to a deleted account and cannot be changed.']
+    };
   }
   function isLocator(seat) {
     if (!seat || typeof seat !== 'object' || Array.isArray(seat) || !Number.isInteger(seat.index)) return false;
@@ -199,8 +300,9 @@
     if (path.kind === 'roster') { const bag = path.meta ? game.meta : game; return bag && bag[path.key] && bag[path.key][path.index]; }
     return null;
   }
-  function canEditSeat(game, seat) {
+  function canEditSeat(game, seat, opts) {
     if (!game || typeof game !== 'object') return { canEdit: false, readOnly: true, reason: 'unknown_seat' };
+    stampFromOpts(game, opts);
     if (game.can_edit === false || game.canEdit === false) return { canEdit: false, readOnly: true, reason: 'read_only' };
     const s = resolveSeat(game, seat);
     if (!s) return { canEdit: false, readOnly: true, reason: 'unknown_seat' };
@@ -211,8 +313,9 @@
     return { ok: false, error: code, record, errors: [message], warnings: [], changes: [] };
   }
   // Reassign and relink (including a claim) attach a user_id. Both refuse a deleted_at seat.
-  function assignSeat(record, seat, user) {
+  function assignSeat(record, seat, user, opts) {
     if (!record || typeof record !== 'object' || Array.isArray(record)) return refuse(record, 'invalid_input', 'No game record.');
+    stampFromOpts(record, opts);
     if (record.can_edit === false || record.canEdit === false) return refuse(record, 'read_only', 'This game is read-only');
     const target = resolveSeat(record, seat);
     if (!target) return refuse(record, 'unknown_seat', 'Unknown seat');
@@ -235,8 +338,8 @@
     }
     return { ok: true, record: rec };
   }
-  function reassignSeat(record, seat, user) { return assignSeat(record, seat, user); }
-  function relinkSeat(record, seat, user) { return assignSeat(record, seat, user); }
+  function reassignSeat(record, seat, user, opts) { return assignSeat(record, seat, user, opts); }
+  function relinkSeat(record, seat, user, opts) { return assignSeat(record, seat, user, opts); }
   function lockedEditMessage(rec, e) {
     const p = rec.players[e.index];
     if (!p) return null;
@@ -546,6 +649,7 @@
     const errors = [], warnings = [], changes = [];
     let errorCode = null;
     if (!record || !Array.isArray(record.players)) return { ok: false, record: record, errors: ['Record has no players'], warnings, changes };
+    stampFromOpts(record, opts);
     if (record.can_edit === false || record.canEdit === false) return refuse(record, 'read_only', 'This game is read-only');
     if (opts.user && opts.enforcePermission !== false) {
       const perm = canEditRecord(record, opts.user);
@@ -704,11 +808,18 @@
       scores = rec.players.map((p) => catanScore(p.breakdown));
     }
 
+    if (storedDeleted.length && gk !== 'spoons') storedDeleted.forEach((s) => { scores[s.pi] = s.score; });
     const ranked = computePlacements(rec, gk, scores, extra);
     // A deleted seat's stored score is not rewritten, including when another
     // seat's edit would move points onto it (a shared hand or a team total).
     if (storedDeleted.length && storedDeleted.some((s) => num(gk === 'spoons' ? ranked[s.pi].score : scores[s.pi]) !== num(s.score))) {
       return refuse(clone(record), 'seat_deleted', 'A deleted player\'s score, result, and seat cannot be edited.');
+    }
+    // Placement uses the frozen score. A locked non-winner who would now finish
+    // first is refused (that would publish no honest winner). A locked winner
+    // who is tied or outranked stays a winner, and the other seat can too.
+    if (storedDeleted.some((s) => !s.is_winner && !!ranked[s.pi].isWinner)) {
+      return refuse(clone(record), 'seat_deleted', 'This edit would change the deleted player\'s recorded result.');
     }
     rec.players.forEach((p, i) => {
       p.score = gk === 'spoons' ? ranked[i].score : scores[i];
@@ -759,7 +870,8 @@
         const p = rec.players[k];
         if (!p || (Array.isArray(p.members) && p.members.length)) return;
         pp.score = p.score; pp.is_winner = p.isWinner;
-        if (!pp.user_id) pp.display_name = playerName(rec, p);
+        if (p.deleted_at != null && (pp.deleted_at == null || pp.deleted_at === '')) pp.deleted_at = p.deleted_at;
+        if (!pp.user_id && !isDeletedSeat(p) && !isDeletedSeat(pp)) pp.display_name = playerName(rec, p);
       });
       if (gk === 'nertz') syncNertzParticipants(rec);
     }
@@ -814,7 +926,21 @@
 
   // ======================= shared save helper =======================
   // Shape for social_auth saveSharedGame / an UPDATE of score_history + game_participants.
+  function lockedParticipantRow(snap) {
+    const row = {
+      seat_order: snap.seat_order,
+      user_id: snap.user_id ?? null,
+      display_name: snap.display_name,
+      score: snap.score,
+      is_winner: !!snap.is_winner
+    };
+    if (snap.id != null) row.id = snap.id;
+    if (snap.deleted_at != null) row.deleted_at = snap.deleted_at;
+    return row;
+  }
   function buildSharedEdit(before, after) {
+    stampFromOpts(before, null);
+    stampFromOpts(after, null);
     const snaps = lockedSnapshots(before || {});
     // The server deletes a participant row left out of the payload. A deleted
     // seat is put back with its stored score, is_winner, and seat_order.
@@ -840,13 +966,13 @@
       if (Array.isArray(p.members) && p.members.length) {
         p.members.forEach((m) => {
           const snap = (isDeletedSeat(m) || isDeletedSeat(p)) ? takeSnap(m) || takeSnap(p) : null;
-          if (snap) participants.push({ seat_order: snap.seat_order, user_id: snap.user_id ?? null, display_name: snap.display_name, score: snap.score, is_winner: !!snap.is_winner });
+          if (snap) participants.push(lockedParticipantRow(snap));
           else participants.push({ seat_order: seat, user_id: m.userId || m.user_id || null, display_name: m.name, score: p.score, is_winner: !!p.isWinner });
           seat += 1;
         });
       } else {
         const snap = isDeletedSeat(p) ? takeSnap(p) : null;
-        if (snap) participants.push({ seat_order: snap.seat_order, user_id: snap.user_id ?? null, display_name: snap.display_name, score: snap.score, is_winner: !!snap.is_winner });
+        if (snap) participants.push(lockedParticipantRow(snap));
         else participants.push({ seat_order: seat, user_id: playerUserId(p), display_name: playerName(rec, p), score: num(p.score), is_winner: !!p.isWinner });
         seat += 1;
       }
@@ -855,7 +981,7 @@
     snaps.forEach((s, i) => {
       if (used.has(i)) return;
       restored = true;
-      participants.push({ seat_order: s.seat_order, user_id: s.user_id ?? null, display_name: s.display_name, score: s.score, is_winner: !!s.is_winner });
+      participants.push(lockedParticipantRow(s));
     });
     const prevWinner = before ? (before.winner || '') : null;
     const result = {
@@ -867,12 +993,15 @@
     };
     const teamGame = (rec.players || []).some((p) => Array.isArray(p.members) && p.members.length);
     if (!teamGame && snaps.length) {
-      const names = participants.filter((p) => p.is_winner).slice().sort((a, b) => a.seat_order - b.seat_order).map((p) => p.display_name);
-      const have = String(result.game.winner || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).sort().join('|');
-      const want = names.map((s) => String(s).trim().toLowerCase()).filter(Boolean).sort().join('|');
-      if (have !== want) {
+      // Player order, same join as recomputeRecord. A locked winner left out of
+      // the string makes update_game_record return invalid_payload.
+      const names = participants.filter((p) => p.is_winner).map((p) => p.display_name);
+      const have = String(result.game.winner || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      const missing = names.filter((n) => n && have.indexOf(String(n).trim().toLowerCase()) < 0);
+      if (missing.length || have.length !== names.length) {
         result.game.winner = names.join(', ');
         if (payload && typeof payload === 'object') payload.winner = result.game.winner;
+        result.winnerChanged = before ? String(before.winner || '') !== result.game.winner : true;
       }
     }
     if (omitted || restored) {
@@ -883,7 +1012,7 @@
     return result;
   }
 
-  const api = { GAMES, CATAN_CATS, gameKeyOf, describeRecord, recomputeRecord, canEditRecord, canEditSeat, isDeletedSeat, reassignSeat, relinkSeat, buildSharedEdit };
+  const api = { GAMES, CATAN_CATS, gameKeyOf, describeRecord, recomputeRecord, canEditRecord, canEditSeat, isDeletedSeat, stampDeletedAt, applyServerLock, reassignSeat, relinkSeat, buildSharedEdit };
   global.TallyItRecordTools = api;
   // Convenience aliases requested by Score Tracker UI
   function roundsFor(record) {
@@ -895,7 +1024,7 @@
         : d.rounds.map((r) => ({ label: r.label, cells: r.deltas.slice(), running: r.running.slice(), index: r.index, detail: r.detail }));
     return { columns: d.columns, rows, totals: d.totals, placements: d.placements, mode: d.mode, notes: d.notes, describe: d };
   }
-  global.TallyItScoring = Object.assign(global.TallyItScoring || {}, { roundsFor, recompute: recomputeRecord, describeRecord, canEditRecord, canEditSeat, isDeletedSeat });
+  global.TallyItScoring = Object.assign(global.TallyItScoring || {}, { roundsFor, recompute: recomputeRecord, describeRecord, canEditRecord, canEditSeat, isDeletedSeat, stampDeletedAt, applyServerLock });
   api.roundsFor = roundsFor;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
