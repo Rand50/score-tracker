@@ -33,7 +33,7 @@ One owner per module and per shared file in a given task. Shared files (`v3/engi
 | `v3/assets/games/` | Play tile sources; build copies them to `assets/games/` |
 | `v3/tests/` | Node unit tests for game logic and record tools |
 | `tests/` | Backend JS tests, SQL scenarios, local Postgres harness scripts |
-| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql`, `supabase_v27_*.sql` | Numbered, idempotent migrations (apply in this order) |
+| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql`, `supabase_v27_*.sql`, `supabase_v28_*.sql` | Numbered, idempotent migrations (apply in this order) |
 | `sw.js` | Service worker; `CACHE_NAME` must change every ship |
 | `docs/research/ai_slop_ui.md` | Full anti-slop research and the 20-rule checklist |
 | `docs/TEAM.md` | This file |
@@ -70,6 +70,8 @@ node v3/tests/catan_board_tests.js
 node tests/v24_backend.test.js
 node tests/v25_admin_backend.test.js
 node tests/v26_backend.test.js
+node tests/account_deletion.test.js
+node tests/delete_account_fn.test.js   # delete-account Edge Function core
 ```
 
 ### App suite (Playwright)
@@ -128,7 +130,9 @@ Example of a prior value: `v26.2-uniform-controls-safe-top-2026-11-28`. HTML is 
 ./tests/run_vNN_sql.sh
 ```
 
-Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, `supabase_v27_test_account_exclusion.sql`, then the new `supabase_vNN_*.sql`.
+Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, `supabase_v27_test_account_exclusion.sql`, `supabase_v28_account_deletion.sql`, then the new `supabase_vNN_*.sql`.
+
+`tests/run_v28_sql.sh` (port 54334) also re-runs the v24-v27 scenario files with v28 applied and diffs them against a run without it.
 
 ### Live SQL (Release & QA only)
 
