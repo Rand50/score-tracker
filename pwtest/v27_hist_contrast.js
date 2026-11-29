@@ -1,6 +1,7 @@
-// TallyIt v27: History detail footer contrast (dice line + Delete game).
+// TallyIt v27: History detail footer contrast (dice line, Delete game, Link players).
 // Usage: NODE_PATH=<puppeteer-core> node pwtest/v27_hist_contrast.js <game_tracker.html>
-// Asserts WCAG 4.5:1 for both elements on all 11 games at 402@3x, 390@3x, iPad 820x1180@2x, and 1440 desktop.
+// Asserts WCAG 4.5:1 for all three elements on all 11 games at 402@3x, 390@3x, iPad 820x1180@2x, and 1440 desktop.
+// Seeds include sharedGameId + unlinked guests so the owner "Link players" control is present.
 const puppeteer = require('puppeteer-core');
 const FILE = process.argv[2];
 if (!FILE) { console.error('usage: node v27_hist_contrast.js <game_tracker.html>'); process.exit(1); }
@@ -18,11 +19,12 @@ const VPS = [
 ];
 const MIN = 4.5;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const uuid = (n) => '00000000-0000-4000-8000-' + String(100000000000 + n).slice(-12);
 const HIST = GAMES.map((g, i) => ({
   id: g.id, type: g.key, version: 'Standard', target: 100,
   startTime: new Date(Date.now() - (i + 1) * 86400000).toISOString(),
   endTime: new Date(Date.now() - i * 86400000).toISOString(),
-  winner: 'Rand', createdBy: 'u1',
+  winner: 'Rand', createdBy: 'u1', sharedGameId: uuid(i + 1),
   players: [{ name: 'Rand', score: 10, isWinner: true, userId: 'u1' }, { name: 'Sam', score: 7 }],
   rounds: [], meta: { diceStats: { totalRolls: 17, counts: { 7: 5 } } },
 }));
@@ -91,11 +93,13 @@ const HIST = GAMES.map((g, i) => ({
           const fgA = parse(getComputedStyle(el).color), bg = effectiveBg(el), fg = composite(fgA, bg);
           return { fg: hex(fg), bg: hex(bg), ratio: Math.round(contrast(fg, bg) * 100) / 100 };
         };
-        return { dice: measure('.v26-hist-dice'), del: measure('.v26-hist-del'), open: !!(document.getElementById('v26-hist-sheet') && !document.getElementById('v26-hist-sheet').hidden) };
+        return { dice: measure('.v26-hist-dice'), del: measure('.v26-hist-del'), link: measure('.v24-link-trigger'), open: !!(document.getElementById('v26-hist-sheet') && !document.getElementById('v26-hist-sheet').hidden) };
       });
-      note(m.open && m.dice && m.del, `${vp.n} ${g.key}: detail footer present`, m);
+      note(m.open && m.dice && m.del && m.link, `${vp.n} ${g.key}: detail footer present (dice, Delete, Link players)`, m);
       if (m.dice) note(m.dice.ratio >= MIN, `${vp.n} ${g.key}: dice line contrast ${m.dice.ratio} (>= ${MIN})`, m.dice);
       if (m.del) note(m.del.ratio >= MIN, `${vp.n} ${g.key}: Delete game contrast ${m.del.ratio} (>= ${MIN})`, m.del);
+      if (m.link) note(m.link.ratio >= MIN, `${vp.n} ${g.key}: Link players contrast ${m.link.ratio} (>= ${MIN})`, m.link);
+      else note(false, `${vp.n} ${g.key}: Link players missing`, m);
       await p.keyboard.press('Escape'); await sleep(280);
     }
     await p.close();
