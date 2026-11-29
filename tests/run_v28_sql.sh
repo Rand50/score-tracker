@@ -25,6 +25,11 @@ mkdb() { # $1 db name, $2 = through|v28
   $PQ -d $1 -c "create publication supabase_realtime" >/dev/null
   for f in $PRIOR; do $PQ -d $1 -f $f >/dev/null 2>&1 || { echo "apply $f failed in $1"; exit 1; }; done
   if [ "$2" = v28 ]; then for i in 1 2 3; do $PQ -d $1 -f supabase_v28_account_deletion.sql >/dev/null 2>&1 || { echo "v28 apply #$i failed in $1"; exit 1; }; done; fi
+  # Stub installs pgcrypto in schema extensions (Supabase layout). Apply v29 so
+  # create_participant_claim works in v24 regression regardless of $2.
+  if [ -f supabase_v29_pgcrypto_search_path.sql ]; then
+    $PQ -d $1 -f supabase_v29_pgcrypto_search_path.sql >/dev/null 2>&1 || { echo "v29 apply failed in $1"; exit 1; }
+  fi
 }
 count() { echo "PASS=$(grep -cE "^(psql:.*NOTICE:  )?PASS: " $1) FAIL=$(grep -cE "^(psql:.*NOTICE:  )?FAIL: " $1)"; }
 TF=0
