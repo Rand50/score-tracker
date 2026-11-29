@@ -1,0 +1,14 @@
+# TallyIt Supabase CLI config (Edge Functions).
+# Release & QA deploys; Backend does not apply this to live.
+#
+# [functions.delete-account] verify_jwt = true is the default deploy.
+# If the project's ES256 signing key causes the API gateway to 401 valid user
+# tokens, deploy with --no-verify-jwt instead:
+#   supabase functions deploy delete-account --no-verify-jwt --project-ref lezfdnqqfejqyxqwlcfg
+# That is safe because supabase/functions/delete-account/index.ts verifies the
+# caller itself via admin.auth.getUser(token) on the Bearer token before any work.
+
+project_id = "lezfdnqqfejqyxqwlcfg"
+
+[functions.delete-account]
+verify_jwt = true
