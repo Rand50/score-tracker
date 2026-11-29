@@ -93,6 +93,7 @@
   function setHidden(el, hide) { if (!el) return; el.hidden = !!hide; el.classList.toggle('hidden', !!hide); }
   const isCatan = () => !!(currentGame && currentGame.type === 'catan');
   const isCarc = () => !!(currentGame && currentGame.type === 'carcassonne');
+  const CARC = () => global.CarcassonneLogic || null;
 
   // ---------------- Persistence ----------------
   // v21: every open game lives in window.TallyItSessions (multi-session); gst_active is legacy (auto-migrated)
@@ -125,7 +126,7 @@
       if (!g || !Array.isArray(g.players)) return null;
       g.rounds = Array.isArray(g.rounds) ? g.rounds : [];
       g.players.forEach((p) => { p.score = Number(p.score) || 0; if (g.type === 'catan') p.breakdown = { ...emptyBreakdown(), ...(p.breakdown || {}) }; if (g.type === 'flip7') p.flip7Count = Number(p.flip7Count) || 0; });
-      if (g.type === 'carcassonne') ccNormalize(g);
+      if (g.type === 'carcassonne') ccNormalize(g); // keeps undoStack; a reload can still undo
       if (g.type === 'rummikub' && global.RummikubLogic) global.RummikubLogic.rkNormalize(g);
       if (g.type === '7wonders' && global.SevenWondersLogic) { global.SevenWondersLogic.ensureSevenWondersState(g); if (!Array.isArray(g.swDone)) g.swDone = []; }
       if (g.type === 'hearts' && global.TallyItHearts) global.TallyItHearts.initState(g);
@@ -487,7 +488,7 @@
       if (v22o.notes) currentGame.houseRulesNotes = String(v22o.notes);
     }
     if (g.id === 'catan') currentGame.targetVp = currentGame.target;
-    if (g.id === 'carcassonne') ccNormalize(currentGame);
+    if (g.id === 'carcassonne') { ccNormalize(currentGame); if (CARC()) CARC().carcBeginNewGame(currentGame); }
     if (g.id === 'nertz') nzStartGame(chosen);
     if (g.id === 'rummikub') rkStartGame();
     if (g.id === '7wonders' && SWL()) swStartGame();
@@ -572,6 +573,13 @@
 
   // ---------------- Rounds (shared by every game) ----------------
   function commitRound(deltas, mode, detail) {
+    if (isCarc() && CARC()) {
+      CARC().carcApplyTurn(currentGame, deltas, { mode, detail, by: scoringPlayer });
+      scoringPlayer = null;
+      persistActive();
+      renderActive();
+      return;
+    }
     const prev = currentGame.players.map((p) => p.score);
     currentGame.players.forEach((p, i) => { p.score = prev[i] + (Number(deltas[i]) || 0); });
     if (isCatan()) {
@@ -587,6 +595,7 @@
     renderActive();
   }
   function undoLastRound() {
+    if (isCarc()) return carcUndo();
     if (isNertz()) return nzUndo();
     if (isRk()) return rkUndo();
     if (isSw()) return swUndoAction();
@@ -642,6 +651,7 @@
       ['undoStack', 'swDone', 'activeCategory'].forEach((k) => delete finished[k]);
     } else {
       finished = { ...currentGame, endTime: new Date().toISOString() };
+      if (isCarc()) ['undoStack', 'carcLog', '_carcCoalesce'].forEach((k) => delete finished[k]);
       if (isQw()) qwPrepareFinish(finished);
       if (isSp()) spPrepareFinish(finished);
       finished.winner = computeWinner(finished);
@@ -1212,6 +1222,12 @@
       p.score = ccClamp(p.score);
       if (!CC_COLORS.some((c) => c.key === p.color)) p.color = ccFreeColor({ players: game.players.slice(0, i) }, -1, null);
     });
+    const CL = CARC();
+    if (CL) CL.carcNormalize(game);
+    else {
+      if (!Array.isArray(game.undoStack)) game.undoStack = [];
+      if (!Array.isArray(game.carcLog)) game.carcLog = [];
+    }
   }
   function ccLeaders() {
     if (!isCarc()) return [];
@@ -1310,7 +1326,10 @@
     const v = ccClamp(raw);
     if (el && raw !== '' && (String(v) !== raw)) el.value = String(v);
     if (el && final && v === 0) el.value = '';
-    currentGame.players[idx].score = v;
+    const CL = CARC();
+    // One undo step per typing session (input coalesces until change/blur), not per digit.
+    if (CL) CL.carcSetFinalScore(currentGame, idx, v, { coalesce: !final });
+    else currentGame.players[idx].score = v;
     persistActive();
     ccRefreshLeader();
   }
@@ -1354,8 +1373,28 @@
   function ccReset() {
     if (!isCarc()) return;
     if (currentGame.players.some((p) => p.score) && !confirm('Reset every score to 0?')) return;
-    currentGame.players.forEach((p) => { p.score = 0; });
+    const CL = CARC();
+    if (CL) CL.carcResetScores(currentGame);
+    else currentGame.players.forEach((p) => { p.score = 0; });
     persistActive(); renderCarc();
+  }
+  // Undo pill API. No game argument uses the open Carcassonne game, persists, and re-renders.
+  // carcUndo() -> { ok, entry, scores, remaining } or null when there is nothing to undo.
+  // carcCanUndo() -> boolean. One step reverts the last feature, turn, final-score entry, or reset.
+  function carcUndo(game) {
+    const g = (game && Array.isArray(game.players)) ? game : currentGame;
+    const CL = CARC();
+    if (!CL || !g || g.type !== 'carcassonne') return null;
+    const r = CL.carcUndo(g);
+    if (!r || !r.ok) return null;
+    if (g === currentGame) { persistActive(); renderCarc(); }
+    return r;
+  }
+  function carcCanUndo(game) {
+    const g = (game && Array.isArray(game.players)) ? game : currentGame;
+    const CL = CARC();
+    if (!CL || !g || g.type !== 'carcassonne') return false;
+    return CL.carcCanUndo(g) === true;
   }
 
   // ---------------- History ----------------
@@ -3548,7 +3587,7 @@
     openPad, setPadMode, closePad, flipToggle, updateGenericPreview, commitSimplePoints, commitGenericDetailed,
     selectCatanPlayer, catanStep, catanAction, resetCatanScores,
     f7Select, f7Toggle, f7SetMode, f7Num, f7Close, f7Confirm, f7Undo, f7ToggleSort, f7OpenSheet, f7CloseSheet, f7SetTarget, f7AddPlayer, f7ResetScores,
-    ccInput, ccKey, ccCycleColor, ccToggleColorPicker, ccPickColor, ccCloseColorPicker, ccShowAdd, ccHideAdd, ccAddPlayer, ccReset,
+    ccInput, ccKey, ccCycleColor, ccToggleColorPicker, ccPickColor, ccCloseColorPicker, ccShowAdd, ccHideAdd, ccAddPlayer, ccReset, carcUndo, carcCanUndo,
     nzSetMode: nzUiSetMode, nzStepNet, nzSetSign, nzSyncPreview, nzToggleGotNertz, nzConfirmRound, nzUndo,
     nzToggleHistory, nzOpenSheet, nzCloseSheet, nzUiSelect, nzUiToggleDeckPop, nzUiPickDeck, nzUiSaveTarget, nzUiAddPlayer, nzUiRemovePlayer, nzUiAddTeam,
     nzUiRemoveTeam, nzUiRenameTeam, nzUiAddPartner, nzUiRemovePartner, nzUiMovePartner,
