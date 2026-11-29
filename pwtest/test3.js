@@ -1839,7 +1839,10 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     const meta20 = await (async () => { const c = await mkCtx(); const p = await c.newPage(); await p.goto(U20, { waitUntil: 'domcontentloaded' });
       const m = await p.evaluate(() => ({ build: document.querySelector('meta[name="score-tracker-build"]').content, capable: !!document.querySelector('meta[name="apple-mobile-web-app-capable"][content="yes"]'), vp: document.querySelector('meta[name="viewport"]').content,
         apis: !!(window.TallyItBackend && window.TallyItVariations && window.TallyItV20), statuses: window.TallyItBackend && window.TallyItBackend.REQUEST_STATUSES })); await c.close(); return m; })();
-    check('v26.2 build meta = v26.2-dock-c-2026-11-28', meta20.build === 'v26.2-dock-c-2026-11-28', meta20.build);
+    // build meta must equal BUILD in v3/build.py and sw.js CACHE_NAME (read, not hard-coded, so a bump does not break the suite)
+    const BUILD_PY = (fs.readFileSync(path.join(ROOT, 'v3', 'build.py'), 'utf8').match(/^BUILD\s*=\s*'([^']+)'/m) || [])[1];
+    const SW_CACHE = (fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/^const CACHE_NAME\s*=\s*'([^']+)'/m) || [])[1];
+    check('build meta = v3/build.py BUILD = sw.js CACHE_NAME (' + BUILD_PY + ')', !!BUILD_PY && meta20.build === BUILD_PY && SW_CACHE === BUILD_PY, { meta: meta20.build, BUILD_PY, SW_CACHE });
     check('v20 shell: apple-mobile-web-app-capable + viewport-fit=cover', meta20.capable && /viewport-fit=cover/.test(meta20.vp), meta20);
     check('v20 modules loaded: TallyItBackend + TallyItVariations + TallyItV20', meta20.apis);
     check('v20 REQUEST_STATUSES = new/reviewing/planned/built/declined', JSON.stringify(meta20.statuses) === JSON.stringify(['new', 'reviewing', 'planned', 'built', 'declined']), meta20.statuses);
