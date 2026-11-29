@@ -225,7 +225,7 @@ let server;
         check(T(`${g}: Log > Save writes one History record and lands on History`), l2.h === h0 + 1 && l2.v === 'view-history' && !l2.game && !l2.bar, { h0, l2 });
         if (g === 'nertz' && vp.n === 'phone402') {
           await P.evaluate(() => window.showView('history')); await L.sleep(700);
-          const row = await P.$('#history-list .history-item'); if (row) { await row.click(); await L.sleep(900); await shot('HISTORY_detail'); await probeTop('history-detail', '#v26-hist-sheet'); }
+          const row = await P.$('#history-list .v27-hl-card, #history-list .history-item'); if (row) { await row.click(); await L.sleep(900); await shot('HISTORY_detail'); await probeTop('history-detail', '#v26-hist-sheet'); }
           await P.evaluate(() => { const c = document.querySelector('[data-act="close"]'); if (c) c.click(); }); await L.sleep(400);
         }
         // fresh game again, then Delete for real

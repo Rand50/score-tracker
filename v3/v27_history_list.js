@@ -171,7 +171,10 @@
       const disc = p.isWinner ? IC.crown : esc(p.place);
       return `<li class="v27-hl-st${p.isWinner ? ' is-winner' : ''}"><span class="v27-hl-place" aria-label="${p.isWinner ? 'Winner' : 'Place ' + esc(p.place)}">${disc}</span><span class="v27-hl-pname">${esc(p.name)}</span>${right}</li>`;
     }).join('');
-    const foot = [editedOf(g) ? 'Edited' : '', g.sharedByName ? 'Shared by ' + g.sharedByName : '', g.groupName || ''];
+    // same rule as the classic list: "Shared by" only when another player created the game (never on my own games)
+    const me = (() => { const E = ENG(); try { return (E && E.user && E.user()) || null; } catch (_) { return null; } })();
+    const sharedBy = g.createdBy && me && String(g.createdBy) !== String(me.id) ? (g.sharedByName || 'a friend') : '';
+    const foot = [editedOf(g) ? 'Edited' : '', sharedBy ? 'Shared by ' + sharedBy : '', g.groupName || ''];
     const ft = foot.filter(Boolean);
     const sharedId = g.sharedGameId || (g.source === 'shared' ? g.id : '');
     const winners = rows.filter((p) => p.isWinner).map((p) => p.name);

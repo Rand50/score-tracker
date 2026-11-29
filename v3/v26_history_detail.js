@@ -181,6 +181,9 @@
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-labelledby', 'v26-hist-title');
     doc.body.appendChild(root);
+    // v27: "Link players" now opens from this sheet. Its sheet is injected inside #app-shell (a z-index 1 stacking context), so at z-index 900 it still
+    // paints UNDER this sheet (z-index 450) and cannot be tapped. Hoist it to <body> so its own z-index applies.
+    const lk = doc.getElementById('v24-link-sheet'); if (lk && lk.parentElement !== doc.body) doc.body.appendChild(lk);
     root.addEventListener('click', onSheetClick);
     root.addEventListener('input', onSheetInput);
     root.addEventListener('change', onSheetInput);
