@@ -150,6 +150,29 @@
     const n = Number(p && (p.coins != null ? p.coins : p.tiebreakCoins));
     return Number.isFinite(n) ? n : null;
   }
+  function swTieCoinsComplete(players, scores, coins) {
+    const L = SW();
+    if (!L || typeof L.swTopTieCoinsComplete !== 'function') return false;
+    const shaped = (players || []).map((p, i) => {
+      const o = { score: scores[i] };
+      const c = coins ? coins[i] : null;
+      if (c != null && c !== '') o.coins = c;
+      return o;
+    });
+    return L.swTopTieCoinsComplete(shaped);
+  }
+  function storedSwFlag(p) {
+    if (!p || typeof p !== 'object') return false;
+    if (typeof p.is_winner === 'boolean') return p.is_winner;
+    if (typeof p.isWinner === 'boolean') return p.isWinner;
+    return false;
+  }
+  function storedWinnerText(rec) {
+    if (rec && typeof rec.winner === 'string' && rec.winner.trim()) return rec.winner;
+    if (rec && Array.isArray(rec.winnerNames) && rec.winnerNames.length) return rec.winnerNames.join(', ');
+    if (rec && Array.isArray(rec.winner_names) && rec.winner_names.length) return rec.winner_names.join(', ');
+    return '';
+  }
   function swTotals(rec) {
     const L = SW();
     return (rec.players || []).map((p) => {
@@ -260,7 +283,18 @@
     const placeMap = {};
     outRows.forEach((r) => { (placeMap[r.place] = placeMap[r.place] || []).push(r.name); });
     const placements = Object.keys(placeMap).map(Number).sort((a, b) => a - b).map((pl) => ({ place: pl, names: placeMap[pl], tied: placeMap[pl].length > 1 }));
-    const winnerNames = outRows.filter((r) => r.isWinner).map((r) => r.name);
+    let winnerNames = outRows.filter((r) => r.isWinner).map((r) => r.name);
+    let winnerText = '';
+    // Read path: a 7 Wonders top-score tie with a missing coin count keeps the
+    // stored flags and winner string. A unique leader, or a tie with a coin
+    // count on every tied player, uses the official rule.
+    if (gk === '7wonders' && !swTieCoinsComplete(players, scores, extra.coins || [])) {
+      outRows.forEach((o, i) => { o.isWinner = storedSwFlag(players[i]); });
+      winnerText = storedWinnerText(rec);
+      winnerNames = winnerText
+        ? winnerText.split(',').map((s) => s.trim()).filter(Boolean)
+        : outRows.filter((r) => r.isWinner).map((r) => r.name);
+    }
 
     return {
       gameKey: gk,
@@ -280,7 +314,7 @@
       categories,
       totals: outRows.map((r) => r.score),
       winnerNames,
-      winner: winnerNames.join(', '),
+      winner: winnerText || winnerNames.join(', '),
       edited: rec.meta && rec.meta.edited ? clone(rec.meta.edited) : null,
       notes
     };
@@ -459,15 +493,24 @@
     }
 
     const ranked = computePlacements(rec, gk, scores, extra);
+    const keepStoredSw = gk === '7wonders' && !swTieCoinsComplete(rec.players, scores, extra.coins || []);
     rec.players.forEach((p, i) => {
       p.score = gk === 'spoons' ? ranked[i].score : scores[i];
       p.place = ranked[i].place;
-      p.isWinner = ranked[i].isWinner;
+      p.isWinner = keepStoredSw ? storedSwFlag((record.players || [])[i]) : ranked[i].isWinner;
       if (gk === 'spoons') p.eliminatedRound = ranked[i].eliminatedRound;
     });
-    const winners = rec.players.filter((p) => p.isWinner);
-    const winnerNames = winners.map((p) => (gk === 'nertz' && Array.isArray(p.members) && p.members.length ? (p.name || p.members.map((m) => m.name).join(' & ')) : playerName(rec, p)));
-    rec.winner = winnerNames.join(', ');
+    let winnerNames;
+    if (keepStoredSw) {
+      const stored = storedWinnerText(record);
+      const fromFlags = rec.players.filter((p) => p.isWinner).map((p) => playerName(rec, p));
+      rec.winner = stored || fromFlags.join(', ');
+      winnerNames = stored ? stored.split(',').map((s) => s.trim()).filter(Boolean) : fromFlags;
+    } else {
+      const winners = rec.players.filter((p) => p.isWinner);
+      winnerNames = winners.map((p) => (gk === 'nertz' && Array.isArray(p.members) && p.members.length ? (p.name || p.members.map((m) => m.name).join(' & ')) : playerName(rec, p)));
+      rec.winner = winnerNames.join(', ');
+    }
     rec.winnerNames = winnerNames;
     if (rec.winner_names) rec.winner_names = winnerNames.slice();
     if (rec.summary && rec.summary.winner_names) rec.summary.winner_names = winnerNames.slice();

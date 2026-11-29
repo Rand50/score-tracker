@@ -372,8 +372,9 @@
       if ((Number(p.score) || 0) === best) topIndices.push(idx);
     });
 
-    // Official 7 Wonders tiebreaker: highest score, then most raw Treasury coins.
-    // Missing coin data shares the score tie (older games) instead of guessing.
+    // Official 7 Wonders rule for a new save: highest score, then most coins.
+    // A top-score tie with a missing coin count shares the win. Read paths do
+    // not call this to replace a stored winner unless swTopTieCoinsComplete.
     const gameType = game.type || game.game_type;
     const is7Wonders = isSevenWondersType(gameType) || meta.id === '7wonders' || meta.id === 'seven_wonders';
     if (is7Wonders) {
@@ -565,17 +566,37 @@
 
     if (isSevenWondersType(gameType)) {
       const SW = sevenWondersApi();
-      if (SW) {
+      const complete = !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players));
+      if (complete) {
         const idxs = new Set(SW.swWinnerIndices(players));
         players.forEach((pl, i) => { pl.isWinner = idxs.has(i); });
       }
     }
 
-    const winnerNames = isSevenWondersType(gameType)
-      ? players.filter((p) => p.isWinner).map((p) => p.name)
-      : (Array.isArray(raw.winner_names) && raw.winner_names.length
+    let winnerNames;
+    let winnerText;
+    if (isSevenWondersType(gameType)) {
+      const SW = sevenWondersApi();
+      const complete = !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players));
+      if (complete) {
+        winnerNames = players.filter((p) => p.isWinner).map((p) => p.name);
+        winnerText = winnerNames.join(', ');
+      } else if (typeof raw.winner === 'string' && raw.winner.trim()) {
+        winnerText = raw.winner;
+        winnerNames = raw.winner.split(',').map((s) => s.trim()).filter(Boolean);
+      } else if (Array.isArray(raw.winner_names) && raw.winner_names.length) {
+        winnerNames = raw.winner_names.slice();
+        winnerText = winnerNames.join(', ');
+      } else {
+        winnerNames = players.filter((p) => p.isWinner).map((p) => p.name);
+        winnerText = winnerNames.join(', ');
+      }
+    } else {
+      winnerNames = Array.isArray(raw.winner_names) && raw.winner_names.length
         ? raw.winner_names
-        : players.filter((p) => p.isWinner).map((p) => p.name));
+        : players.filter((p) => p.isWinner).map((p) => p.name);
+      winnerText = winnerNames.join(', ');
+    }
 
     const endTime = raw.played_at || summary.end_time || raw.endTime || raw.created_at || null;
     const myEntry = currentUserId
@@ -597,7 +618,7 @@
       startTime: summary.start_time || endTime,
       endTime,
       playedAt: endTime,
-      winner: winnerNames.join(', '),
+      winner: winnerText,
       winnerNames,
       players,
       meta: raw.meta || summary.meta || null,
@@ -612,11 +633,16 @@
     if (!raw || typeof raw !== 'object') return null;
     const gameType = String(raw.type || raw.game_type || 'other').toLowerCase();
     const meta = gameMeta(gameType);
-    const { winnerIndices, winnerNames } = computeWinnersForGame(raw);
+    const is7 = isSevenWondersType(gameType);
+    const SW = sevenWondersApi();
+    const rawPlayers = Array.isArray(raw.players) ? raw.players : [];
+    const complete = !is7 || !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(rawPlayers));
+    const computed = complete ? computeWinnersForGame(raw) : null;
 
-    const players = (Array.isArray(raw.players) ? raw.players : []).map((p, idx) => {
+    const players = rawPlayers.map((p, idx) => {
       const userId = extractUserId(p, false);
       const name = typeof p === 'string' ? cleanName(p) : (extractProfileName(p) || 'Player');
+      const storedWin = Boolean(p && (typeof p.is_winner === 'boolean' ? p.is_winner : p.isWinner));
       return {
         ...(typeof p === 'object' && p ? p : {}),
         name,
@@ -624,7 +650,7 @@
         isSelf: Boolean((p && p.isSelf) || (currentUserId && userId && userId === currentUserId)),
         isGuest: !userId,
         score: Number(p && p.score) || 0,
-        isWinner: winnerIndices.has(idx)
+        isWinner: computed ? computed.winnerIndices.has(idx) : storedWin
       };
     });
 
@@ -632,6 +658,21 @@
     const myEntry = currentUserId
       ? players.find((p) => p.userId === currentUserId || p.isSelf) || null
       : null;
+    let winnerNames;
+    let winnerText;
+    if (!complete && typeof raw.winner === 'string' && raw.winner.trim()) {
+      winnerText = raw.winner;
+      winnerNames = raw.winner.split(',').map((s) => s.trim()).filter(Boolean);
+    } else if (!complete && Array.isArray(raw.winnerNames) && raw.winnerNames.length) {
+      winnerNames = raw.winnerNames.slice();
+      winnerText = winnerNames.join(', ');
+    } else if (computed) {
+      winnerNames = computed.winnerNames;
+      winnerText = winnerNames.join(', ');
+    } else {
+      winnerNames = players.filter((p) => p.isWinner).map((p) => p.name);
+      winnerText = winnerNames.join(', ');
+    }
 
     return {
       ...raw,
@@ -649,7 +690,7 @@
       startTime: raw.startTime || endTime,
       endTime,
       playedAt: endTime,
-      winner: raw.winner || winnerNames.join(', '),
+      winner: winnerText,
       winnerNames,
       players,
       rounds: Array.isArray(raw.rounds) ? raw.rounds : [],
@@ -837,19 +878,33 @@
       if (!players.length) continue;
 
       const meta = gameMeta(game.type);
+      const is7 = isSevenWondersType(game.type);
+      const SW = sevenWondersApi();
+      const complete = !is7 || !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players));
       const hasExplicitWinners = players.some((p) => p.isWinner === true);
-      const fallbackWinners = hasExplicitWinners ? null : computeWinnersForGame(game).winnerIndices;
+      // Incomplete 7 Wonders ties keep stored flags. Do not fill a missing
+      // winner by sharing the score tie.
+      const fallbackWinners = (!hasExplicitWinners && complete) ? computeWinnersForGame(game).winnerIndices : null;
 
       // Team rows (e.g. Nertz partners) credit every member; dedupe so a person counts once per game.
       const credited = new Set();
       players.forEach((p, idx) => {
         const score = Number(p.score) || 0;
-        const won = hasExplicitWinners ? Boolean(p.isWinner) : fallbackWinners.has(idx);
+        const won = fallbackWinners ? fallbackWinners.has(idx) : Boolean(p.isWinner);
         const targets = Array.isArray(p.members) && p.members.length ? p.members : [p];
         targets.forEach((m) => {
           const mp = normalizeParticipant(m, {}) || { name: cleanName(m && m.name) || 'Player', userId: null };
           const key = mp.userId ? 'id:' + mp.userId : 'name:' + cleanName(mp.name).toLowerCase();
-          if (credited.has(key)) return;
+          if (credited.has(key)) {
+            // A later seat with the same name can be the one who won (duplicate
+            // 7 Wonders names). Count that win once; do not add a second win.
+            if (won) {
+              const bucket = ensureBucket(mp.name, mp.userId);
+              const last = bucket.recentForm[bucket.recentForm.length - 1];
+              if (last === 'L') { bucket.recentForm[bucket.recentForm.length - 1] = 'W'; bucket.wins += 1; }
+            }
+            return;
+          }
           credited.add(key);
           const bucket = ensureBucket(mp.name, mp.userId);
 

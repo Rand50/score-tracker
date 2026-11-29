@@ -971,6 +971,33 @@
     return (players || []).filter((p) => p.is_winner).map((p) => String(p.name || p.display_name || 'Player').trim()).filter(Boolean).join(', ');
   }
 
+  function payloadPlayerName(pl) {
+    return String((pl && (pl.name || pl.display_name)) || '').trim().toLowerCase();
+  }
+
+  // Seat order is payload.players order. Prefer that index when the names match
+  // so two players with the same name keep their own coin counts. Name search
+  // runs only when the names at that index differ (or the slot is missing),
+  // and each payload player is used once.
+  function matchPayloadPlayer(payloadPlayers, used, participant, idx) {
+    const wanted = String((participant && participant.display_name) || '').trim().toLowerCase();
+    const at = idx < payloadPlayers.length ? payloadPlayers[idx] : undefined;
+    const atName = at ? payloadPlayerName(at) : null;
+    const idxFree = !!at && !used.has(idx);
+    let srcIndex = -1;
+    if (idxFree && atName === wanted) {
+      srcIndex = idx;
+    } else if (!at || atName !== wanted) {
+      for (let i = 0; i < payloadPlayers.length; i++) {
+        if (used.has(i)) continue;
+        if (payloadPlayers[i] && payloadPlayerName(payloadPlayers[i]) === wanted) { srcIndex = i; break; }
+      }
+      if (srcIndex < 0 && idxFree) srcIndex = idx;
+    }
+    if (srcIndex >= 0) used.add(srcIndex);
+    return srcIndex >= 0 ? (payloadPlayers[srcIndex] || {}) : {};
+  }
+
   function normalizeGameRow(row, groupMap, profileMap) {
     const payload = (row && row.payload) || {};
     const participants = Array.isArray(row.game_participants)
@@ -984,9 +1011,9 @@
       (Array.isArray(payload.players) && payload.players.some((pl) => pl && Array.isArray(pl.members) && pl.members.length))
     );
     const payloadPlayers = Array.isArray(payload.players) ? payload.players : [];
+    const usedPayload = new Set();
     const expandedParticipants = participants.map((p, idx) => {
-      const wanted = String(p.display_name || '').trim().toLowerCase();
-      const src = payloadPlayers.find((pl) => pl && String(pl.name || pl.display_name || '').trim().toLowerCase() === wanted) || payloadPlayers[idx] || {};
+      const src = matchPayloadPlayer(payloadPlayers, usedPayload, p, idx);
       const row = {
         name: p.display_name,
         score: Number(p.score) || 0,
@@ -1015,7 +1042,15 @@
     const creator = profileMap && row.created_by ? profileMap.get(row.created_by) : null;
     const grp = groupMap && row.group_id ? groupMap.get(row.group_id) : null;
     const gameType = row.game_type || payload.type || 'custom';
-    const swWinner = applySevenWondersWinners(players, gameType);
+    // Read path: recompute only when the top-score tie has a coin count for every
+    // player. A missing coin keeps the stored is_winner flags and winner string.
+    // Team rows stay the payload players; this does not retarget that path.
+    let swWinner = null;
+    if (!isTeamMode && isSevenWondersType(gameType)) {
+      const SW = global.SevenWondersLogic;
+      const complete = SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players);
+      if (complete) swWinner = applySevenWondersWinners(players, gameType);
+    }
 
     return {
       ...payload,
@@ -1378,6 +1413,7 @@
     deleteSharedGame,
     loadMyGames,
     loadGroupGames,
+    normalizeGameRow,
     normalizeFriendIdentifier,
     parseFriendQrInput,
     buildFriendShareUrl,

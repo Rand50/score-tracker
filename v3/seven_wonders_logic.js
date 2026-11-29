@@ -581,19 +581,35 @@
    * for any player in the tie, they share the victory.
    * Indices point at `players` (not at a sorted copy).
    */
-  function swWinnerIndices(players) {
+  function swScoreRows(players) {
     const list = Array.isArray(players) ? players : [];
-    if (!list.length) return [];
-    const rows = list.map((p, index) => ({
+    return list.map((p, index) => ({
       index,
       score: Number(p && p.score) || 0,
       coins: swCoinValue(p)
     }));
+  }
+
+  function swWinnerIndices(players) {
+    const rows = swScoreRows(players);
+    if (!rows.length) return [];
     const best = Math.max.apply(null, rows.map((r) => r.score));
     const top = rows.filter((r) => r.score === best);
     if (!top.every((r) => r.coins !== null)) return top.map((r) => r.index);
     const bestCoins = Math.max.apply(null, top.map((r) => r.coins));
     return top.filter((r) => r.coins === bestCoins).map((r) => r.index);
+  }
+
+  // True when the official rule can be applied: a unique high score, or a
+  // top-score tie where every tied player has a numeric coin count.
+  // A tie with any missing coin count is not recomputed on read.
+  function swTopTieCoinsComplete(players) {
+    const rows = swScoreRows(players);
+    if (!rows.length) return true;
+    const best = Math.max.apply(null, rows.map((r) => r.score));
+    const top = rows.filter((r) => r.score === best);
+    if (top.length < 2) return true;
+    return top.every((r) => r.coins !== null);
   }
 
   /**
@@ -757,6 +773,7 @@
     swUndo,
     swCoinValue,
     swWinnerIndices,
+    swTopTieCoinsComplete,
     swGetRankedPlayers,
     swBuildFinishPayload
   };
