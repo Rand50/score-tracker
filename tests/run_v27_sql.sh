@@ -16,6 +16,14 @@ for f in supabase_social_migration.sql supabase_v20_features_migration.sql supab
 echo "apply v27 (1st)"; $P -f supabase_v27_test_account_exclusion.sql >/dev/null
 echo "apply v27 (2nd, idempotency)"; $P -f supabase_v27_test_account_exclusion.sql >/dev/null
 echo "apply v27 (3rd)"; $P -f supabase_v27_test_account_exclusion.sql >/dev/null
+if [ -f supabase_v28_pgcrypto_search_path.sql ]; then
+  echo "apply v28 (pgcrypto in extensions schema)"
+  $P -f supabase_v28_pgcrypto_search_path.sql >/dev/null
+fi
+if [ -f supabase_v29_account_deletion.sql ]; then
+  echo "apply v29 (account deletion)"
+  $P -f supabase_v29_account_deletion.sql >/dev/null
+fi
 echo "--- scenarios"
 psql -h /tmp -p $PORT -U postgres -d v27 -v ON_ERROR_STOP=1 -f tests/v27_sql_scenarios.sql 2>&1 | tee /tmp/v27_sql_out.txt
 echo "PASS=$(grep -cE "^(psql:.*NOTICE:  )?PASS: " /tmp/v27_sql_out.txt) FAIL=$(grep -cE "^(psql:.*NOTICE:  )?FAIL: " /tmp/v27_sql_out.txt)"
