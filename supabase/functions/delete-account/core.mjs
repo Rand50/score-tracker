@@ -12,14 +12,40 @@
 //
 // Recent sign-in = max(user.last_sign_in_at, token amr[].timestamp) within RECENT_MS. Token iat is
 // NOT used: a background session refresh mints a new iat without the person signing in again.
+//
+// Retry safety: delete_my_account_prepare is idempotent (a second call is a no-op and still
+// returns ok). If auth.admin.deleteUser fails after a successful prepare, the handler returns
+// {error:'delete_failed', prepared:true}. The same access token can retry the whole function;
+// prepare runs again harmlessly and deleteUser is attempted once more. After prepare succeeds,
+// refresh sessions are revoked (best-effort, via deps.revokeSessions) so other devices cannot
+// stay signed in even if deleteUser fails. The current access token remains valid until it
+// expires, which is what makes an immediate retry possible. The JS adapter must not sign out
+// on prepared:true; it signs out only after {ok:true}.
 
 export const RECENT_MS = 10 * 60 * 1000;
 
-export const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+export const ALLOWED_ORIGINS = ['https://tallyit.fun'];
+
+export function isAllowedOrigin(origin) {
+  const o = String(origin || '');
+  if (ALLOWED_ORIGINS.includes(o)) return true;
+  // Local dev (pwtest, Vite, etc.): http or https on localhost / 127.0.0.1, any port.
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+}
+
+export function corsHeaders(origin) {
+  return {
+    'Access-Control-Allow-Origin': isAllowedOrigin(origin) ? origin : 'https://tallyit.fun',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+}
+
+function requestOrigin(req) {
+  const h = (req && req.headers) || {};
+  return h.origin || h.Origin || '';
+}
 
 export function bearerToken(headerValue) {
   const m = /^Bearer\s+(.+)$/i.exec(String(headerValue || '').trim());
@@ -60,8 +86,8 @@ export function isRecentSignIn(user, claims, nowMs, windowMs = RECENT_MS) {
   return t > 0 && nowMs - t <= windowMs && t - nowMs <= 60 * 1000;
 }
 
-function reply(status, body) {
-  return { status, body, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } };
+function reply(status, body, origin) {
+  return { status, body, headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' } };
 }
 
 /**
@@ -70,6 +96,8 @@ function reply(status, body) {
  *   isAdmin(token)            -> {admin:boolean, error}   rpc('is_admin') as the user
  *   prepare(token, confirm)   -> {data, error}     rpc('delete_my_account_prepare', {p_confirm}) as the user
  *   deleteUser(userId)        -> {error}           service role auth.admin.deleteUser
+ *   revokeSessions(userId)    -> {error}           optional; service role auth.admin.signOut(id, 'global')
+ *                                 after a successful prepare, before deleteUser (best-effort)
  *   now()                     -> ms (optional)
  *   log(...)                  (optional, never given tokens)
  */
@@ -77,58 +105,70 @@ export function createHandler(deps) {
   const now = deps.now || (() => Date.now());
   const log = deps.log || (() => {});
   return async function handle(req) {
+    const origin = requestOrigin(req);
     try {
       const method = String((req && req.method) || '').toUpperCase();
-      if (method === 'OPTIONS') return { status: 204, body: null, headers: { ...CORS_HEADERS } };
-      if (method !== 'POST') return reply(405, { ok: false, error: 'method_not_allowed' });
-      if (deps.misconfigured) return reply(500, { ok: false, error: 'misconfigured', message: 'Server is missing configuration.' });
+      if (method === 'OPTIONS') return { status: 204, body: null, headers: { ...corsHeaders(origin) } };
+      if (method !== 'POST') return reply(405, { ok: false, error: 'method_not_allowed' }, origin);
+      if (deps.misconfigured) return reply(500, { ok: false, error: 'misconfigured', message: 'Server is missing configuration.' }, origin);
 
       const token = bearerToken(req.headers && (req.headers.authorization || req.headers.Authorization));
-      if (!token) return reply(401, { ok: false, error: 'not_signed_in', message: 'Sign in first.' });
+      if (!token) return reply(401, { ok: false, error: 'not_signed_in', message: 'Sign in first.' }, origin);
 
       let body = req.body;
       if (typeof body === 'string') {
-        try { body = JSON.parse(body); } catch (_) { return reply(400, { ok: false, error: 'bad_request', message: 'Body must be JSON.' }); }
+        try { body = JSON.parse(body); } catch (_) { return reply(400, { ok: false, error: 'bad_request', message: 'Body must be JSON.' }, origin); }
       }
       const gu = await deps.getUser(token);
       const user = gu && gu.user;
-      if (!user || !user.id || (gu && gu.error)) return reply(401, { ok: false, error: 'not_signed_in', message: 'Sign in first.' });
+      if (!user || !user.id || (gu && gu.error)) return reply(401, { ok: false, error: 'not_signed_in', message: 'Sign in first.' }, origin);
 
       if (!body || typeof body !== 'object' || body.confirm !== 'DELETE') {
-        return reply(400, { ok: false, error: 'invalid_confirmation', message: 'Type DELETE to confirm.' });
+        return reply(400, { ok: false, error: 'invalid_confirmation', message: 'Type DELETE to confirm.' }, origin);
       }
 
       const adm = await deps.isAdmin(token);
-      if (!adm || adm.error) return reply(500, { ok: false, error: 'prepare_failed', message: 'Could not check the account. Try again.' });
-      if (adm.admin === true) return reply(403, { ok: false, error: 'forbidden', message: 'The admin account cannot be deleted in the app.' });
+      if (!adm || adm.error) return reply(500, { ok: false, error: 'prepare_failed', message: 'Could not check the account. Try again.' }, origin);
+      if (adm.admin === true) return reply(403, { ok: false, error: 'forbidden', message: 'The admin account cannot be deleted in the app.' }, origin);
 
       const claims = decodeJwtPayload(token);
       if (!isRecentSignIn(user, claims, now())) {
-        return reply(403, { ok: false, error: 'reauth_required', message: 'Sign in again, then retry within 10 minutes.' });
+        return reply(403, { ok: false, error: 'reauth_required', message: 'Sign in again, then retry within 10 minutes.' }, origin);
       }
 
       const pr = await deps.prepare(token, 'DELETE');
       if (!pr || pr.error) {
         log('prepare rpc error', pr && pr.error && (pr.error.code || pr.error.message));
-        return reply(500, { ok: false, error: 'prepare_failed', message: 'Could not remove your data. Nothing was deleted. Try again.' });
+        return reply(500, { ok: false, error: 'prepare_failed', message: 'Could not remove your data. Nothing was deleted. Try again.' }, origin);
       }
       const data = pr.data;
       if (!data || data.ok !== true) {
         const err = (data && data.error) || 'prepare_failed';
         const status = err === 'not_signed_in' ? 401 : (err === 'forbidden' || err === 'reauth_required') ? 403 : err === 'invalid_confirmation' ? 400 : 500;
-        return reply(status, { ok: false, error: err, message: (data && data.message) || 'Could not remove your data.' });
+        return reply(status, { ok: false, error: err, message: (data && data.message) || 'Could not remove your data.' }, origin);
+      }
+
+      // Best-effort: drop refresh sessions so other devices cannot stay signed in if deleteUser fails.
+      // A failure here does not stop deleteUser; the current access token is left intact for a retry.
+      if (typeof deps.revokeSessions === 'function') {
+        try {
+          const rv = await deps.revokeSessions(user.id);
+          if (rv && rv.error) log('revokeSessions error', rv.error.status || rv.error.message);
+        } catch (e) {
+          log('revokeSessions error', e && e.message);
+        }
       }
 
       const del = await deps.deleteUser(user.id);
       if (!del || del.error) {
         log('deleteUser error', del && del.error && (del.error.status || del.error.message));
         return reply(500, { ok: false, error: 'delete_failed', prepared: true,
-          message: 'Your data was removed but the sign-in could not be deleted. Try again.' });
+          message: 'Your data was removed but the sign-in could not be deleted. Try again.' }, origin);
       }
-      return reply(200, { ok: true });
+      return reply(200, { ok: true }, origin);
     } catch (e) {
       log('unhandled', e && e.message);
-      return reply(500, { ok: false, error: 'server_error', message: 'Something went wrong. Try again.' });
+      return reply(500, { ok: false, error: 'server_error', message: 'Something went wrong. Try again.' }, origin);
     }
   };
 }

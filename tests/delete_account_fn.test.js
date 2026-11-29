@@ -11,7 +11,7 @@ const secAgo = (s) => Math.floor(NOW / 1000) - s;
 
 (async () => {
   const core = await import(pathToFileURL(path.join(__dirname, '../supabase/functions/delete-account/core.mjs')).href);
-  const { createHandler, isRecentSignIn, decodeJwtPayload, bearerToken } = core;
+  const { createHandler, isRecentSignIn, decodeJwtPayload, bearerToken, isAllowedOrigin, corsHeaders } = core;
   const tests = [];
   const t = (n, f) => tests.push([n, f]);
 
@@ -23,6 +23,7 @@ const secAgo = (s) => Math.floor(NOW / 1000) - s;
       getUser: async (tok) => { calls.push(['getUser', tok]); return over.getUser ? over.getUser(tok) : { user, error: null }; },
       isAdmin: async (tok) => { calls.push(['isAdmin']); return over.isAdmin ? over.isAdmin(tok) : { admin: false, error: null }; },
       prepare: async (tok, c) => { calls.push(['prepare', c]); return over.prepare ? over.prepare(tok, c) : { data: { ok: true, deleted_games: 1 }, error: null }; },
+      revokeSessions: over.noRevoke ? undefined : async (id) => { calls.push(['revokeSessions', id]); return over.revokeSessions ? over.revokeSessions(id) : { error: null }; },
       deleteUser: async (id) => { calls.push(['deleteUser', id]); return over.deleteUser ? over.deleteUser(id) : { error: null }; },
       misconfigured: !!over.misconfigured,
     };
@@ -35,9 +36,10 @@ const secAgo = (s) => Math.floor(NOW / 1000) - s;
   t('happy path: prepare as user, then deleteUser, 200 {ok:true}', async () => {
     const h = make(); const r = await h.handle(post({ confirm: 'DELETE' }));
     assert.strictEqual(r.status, 200); assert.deepStrictEqual(r.body, { ok: true });
-    assert.deepStrictEqual(names(h.calls), ['getUser', 'isAdmin', 'prepare', 'deleteUser']);
-    assert.strictEqual(h.calls[2][1], 'DELETE'); assert.strictEqual(h.calls[3][1], 'u1');
-    assert.strictEqual(r.headers['Access-Control-Allow-Origin'], '*');
+    assert.deepStrictEqual(names(h.calls), ['getUser', 'isAdmin', 'prepare', 'revokeSessions', 'deleteUser']);
+    assert.strictEqual(h.calls[2][1], 'DELETE'); assert.strictEqual(h.calls[4][1], 'u1');
+    assert.strictEqual(r.headers['Access-Control-Allow-Origin'], 'https://tallyit.fun');
+    assert.strictEqual(r.headers['Vary'], 'Origin');
   });
   t('OPTIONS preflight 204, GET 405', async () => {
     const h = make();
@@ -124,12 +126,69 @@ const secAgo = (s) => Math.floor(NOW / 1000) - s;
     assert.deepStrictEqual(decodeJwtPayload(jwt({ sub: 'u1', name: 'Zoë' })), { sub: 'u1', name: 'Zoë' });
     assert.strictEqual(decodeJwtPayload('garbage'), null);
   });
+
+  t('CORS: tallyit.fun and localhost reflected; other origins fall back to tallyit.fun', async () => {
+    assert.strictEqual(isAllowedOrigin('https://tallyit.fun'), true);
+    assert.strictEqual(isAllowedOrigin('http://localhost:54333'), true);
+    assert.strictEqual(isAllowedOrigin('http://127.0.0.1:3000'), true);
+    assert.strictEqual(isAllowedOrigin('https://localhost'), true);
+    assert.strictEqual(isAllowedOrigin('https://evil.example'), false);
+    assert.strictEqual(isAllowedOrigin('https://tallyit.fun.evil.example'), false);
+    assert.strictEqual(corsHeaders('https://tallyit.fun')['Access-Control-Allow-Origin'], 'https://tallyit.fun');
+    assert.strictEqual(corsHeaders('http://localhost:8080')['Access-Control-Allow-Origin'], 'http://localhost:8080');
+    assert.strictEqual(corsHeaders('https://evil.example')['Access-Control-Allow-Origin'], 'https://tallyit.fun');
+    const h = make();
+    const allowed = await h.handle({ method: 'OPTIONS', headers: { origin: 'https://tallyit.fun' } });
+    assert.strictEqual(allowed.status, 204);
+    assert.strictEqual(allowed.headers['Access-Control-Allow-Origin'], 'https://tallyit.fun');
+    const local = await h.handle({ method: 'OPTIONS', headers: { origin: 'http://localhost:54333' } });
+    assert.strictEqual(local.headers['Access-Control-Allow-Origin'], 'http://localhost:54333');
+    const blocked = await h.handle(post({ confirm: 'DELETE' }));
+    // post() has no Origin -> default production origin, not *
+    assert.strictEqual(blocked.headers['Access-Control-Allow-Origin'], 'https://tallyit.fun');
+    const req = post({ confirm: 'DELETE' }); req.headers.origin = 'https://evil.example';
+    const r = await h.handle(req);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.headers['Access-Control-Allow-Origin'], 'https://tallyit.fun');
+  });
+  t('revokeSessions runs after prepare and before deleteUser; failure still deletes', async () => {
+    const h = make({ revokeSessions: () => ({ error: { message: 'skip' } }) });
+    const r = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(names(h.calls), ['getUser', 'isAdmin', 'prepare', 'revokeSessions', 'deleteUser']);
+  });
+  t('revokeSessions may be omitted; delete still proceeds', async () => {
+    const h = make({ noRevoke: true });
+    const r = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(names(h.calls), ['getUser', 'isAdmin', 'prepare', 'deleteUser']);
+  });
+  t('retry after delete_failed: prepare is called again, then deleteUser', async () => {
+    let n = 0;
+    const h = make({
+      deleteUser: () => { n += 1; return n === 1 ? { error: { status: 500, message: 'x' } } : { error: null }; },
+    });
+    const first = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(first.status, 500); assert.strictEqual(first.body.prepared, true);
+    const second = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(second.status, 200);
+    assert.deepStrictEqual(names(h.calls), [
+      'getUser', 'isAdmin', 'prepare', 'revokeSessions', 'deleteUser',
+      'getUser', 'isAdmin', 'prepare', 'revokeSessions', 'deleteUser',
+    ]);
+  });
   t('index.ts reads secrets only from env and keeps them out of responses/logs', () => {
     const src = fs.readFileSync(path.join(__dirname, '../supabase/functions/delete-account/index.ts'), 'utf8');
     assert.ok(/Deno\.env\.get\('SUPABASE_SERVICE_ROLE_KEY'\)/.test(src));
     assert.ok(!/eyJ[A-Za-z0-9_-]{10,}/.test(src), 'no hard-coded JWT-looking keys');
     assert.ok(/rpc\('delete_my_account_prepare'/.test(src) && /auth\.admin\.deleteUser/.test(src) && /rpc\('is_admin'\)/.test(src));
+    assert.ok(/jsr:@supabase\/supabase-js@2\.119\.2/.test(src), 'supabase-js is pinned');
+    assert.ok(/auth\.getUser\(token\)/.test(src), 'verifies the Bearer token itself');
+    assert.ok(/auth\.admin\.signOut\(userId, 'global'\)/.test(src));
     assert.ok(!/log\([^)]*(token|SERVICE_ROLE_KEY)/.test(src));
+    const cfg = fs.readFileSync(path.join(__dirname, '../supabase/config.toml'), 'utf8');
+    assert.ok(/\[functions\.delete-account\]/.test(cfg) && /verify_jwt\s*=\s*true/.test(cfg));
+    assert.ok(/--no-verify-jwt/.test(cfg) && /auth\.getUser/.test(cfg));
   });
 
   let pass = 0, fail = 0;

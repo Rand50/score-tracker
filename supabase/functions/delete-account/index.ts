@@ -2,11 +2,20 @@
 // Deploy (Release & QA only):  supabase functions deploy delete-account --project-ref lezfdnqqfejqyxqwlcfg
 // Secrets come ONLY from the function environment, which Supabase injects automatically:
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY. Never commit or log them.
+//
+// Gateway JWT check: supabase/config.toml sets [functions.delete-account] verify_jwt = true.
+// If the project's ES256 signing key causes the API gateway to 401 valid user tokens, deploy
+// with --no-verify-jwt instead. That is safe because this file verifies the caller itself via
+// admin.auth.getUser(token) on the Bearer token before any work (see getUser below).
+//
 // Flow: verify the caller's JWT -> body {confirm:'DELETE'} -> refuse admin -> recent sign-in
 //       -> rpc delete_my_account_prepare AS THE USER (supabase_v28_account_deletion.sql)
+//       -> best-effort auth.admin.signOut(user.id, 'global') to revoke refresh sessions
 //       -> service role auth.admin.deleteUser(user.id) -> {ok:true}.
+// prepare is idempotent, so if deleteUser fails the client can retry the whole function with
+// the same access token (do not sign out on {error:'delete_failed', prepared:true}).
 // The pure logic lives in core.mjs (tested by tests/delete_account_fn.test.js).
-import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { createClient } from 'jsr:@supabase/supabase-js@2.119.2';
 import { createHandler } from './core.mjs';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
@@ -38,6 +47,10 @@ const handle = createHandler({
   prepare: async (token: string, confirm: string) => {
     const { data, error } = await asUser(token).rpc('delete_my_account_prepare', { p_confirm: confirm });
     return { data, error };
+  },
+  revokeSessions: async (userId: string) => {
+    const { error } = await admin!.auth.admin.signOut(userId, 'global');
+    return { error };
   },
   deleteUser: async (userId: string) => {
     const { error } = await admin!.auth.admin.deleteUser(userId);
