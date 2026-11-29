@@ -1,4 +1,4 @@
-/* TallyIt v26.2: one uniform Leave / Log / Delete control bar for EVERY game's scoring screen, plus iPhone standalone
+/* TallyIt v26.2: one uniform Leave / Log / Delete bottom dock for EVERY game's scoring screen, plus iPhone standalone
    safe-area fallback.
    Leave  -> Play (the game stays in In Progress, nothing is lost)           [same as the old per-game Play/Games buttons]
    Log    -> the universal End Game sheet (Save & Finish writes History; Keep Open; Discard) [same as the old per-game End/Finish]
@@ -24,8 +24,18 @@
     if (!bar) return;
     bar.hidden = !on;
     root.classList.toggle('v262-ctl-on', on);
+    if (doc.body) doc.body.classList.toggle('v262-ctl-body', on);
+    measure();
     if (on) { var g = cur(); bar.setAttribute('data-game', g.type || ''); }
     else if (!byId('v262-del-modal').hidden) closeDelete();
+  }
+  // the dock sits directly above the bottom nav, whatever height/offset the game's themed nav has
+  function measure() {
+    var nav = doc.querySelector('.bottom-nav'); if (!nav) return;
+    var cs = global.getComputedStyle(nav); if (cs.display === 'none') return;
+    var r = nav.getBoundingClientRect(); if (r.height < 1) return;
+    var off = Math.max(0, Math.round(root.clientHeight - r.top));
+    if (root.__v262off !== off) { root.__v262off = off; root.style.setProperty('--v262-nav-off', off + 'px'); }
   }
   function schedule() { if (!raf) raf = global.requestAnimationFrame ? global.requestAnimationFrame(sync) : global.setTimeout(sync, 16); }
 
@@ -39,45 +49,41 @@
     byId('v262-del-title').textContent = 'Delete ' + gameName(g) + '?';
     byId('v262-del-sub').textContent = bits.join(' \u00b7 ') + '. It will be discarded and will not be saved to History.';
     m.setAttribute('data-game', g.type || '');
-    m.hidden = false; root.classList.add('v262-sheet-open');
+    m.hidden = false; root.classList.add('v262-sheet-open'); doc.body.classList.add('v262-sheet-lock');
     var c = byId('v262-del-cancel'); if (c && c.focus) { try { c.focus({ preventScroll: true }); } catch (_) {} }
     return true;
   }
-  function closeDelete() { var m = byId('v262-del-modal'); if (m) m.hidden = true; root.classList.remove('v262-sheet-open'); }
+  function closeDelete() { var m = byId('v262-del-modal'); if (m) m.hidden = true; root.classList.remove('v262-sheet-open'); if (doc.body) doc.body.classList.remove('v262-sheet-lock'); }
   function confirmDelete() { closeDelete(); return typeof global.discardGame === 'function' ? global.discardGame() : false; }
   doc.addEventListener('keydown', function (e) { var m = byId('v262-del-modal'); if (e.key === 'Escape' && m && !m.hidden) closeDelete(); });
 
-  // ---- safe-area fallback: an iPhone Home Screen web app whose env(safe-area-inset-*) reads 0 would draw under the status bar ----
-  function probe(side) {
-    var d = doc.createElement('div');
-    d.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-' + side + ':env(safe-area-inset-' + side + ',0px)';
-    doc.body.appendChild(d); var v = parseFloat(getComputedStyle(d)['padding' + (side === 'top' ? 'Top' : 'Bottom')]) || 0; d.remove(); return v;
-  }
+  // ---- safe-area: the top inset is never guessed (v26.2). The app no longer uses black-translucent, so iOS owns the status bar and the
+  // top inset is 0 in new installs; old installs still report the real 62px through env(). The old 50px top fallback padding is gone
+  // (it double-padded whenever the inset read 0). The bottom keeps its (zero) fallback variable for the home indicator. ----
   function safeAreaFallback() {
-    var standalone = (global.navigator && global.navigator.standalone === true) || (global.matchMedia && global.matchMedia('(display-mode: standalone)').matches);
-    var iphone = /iPhone/.test(global.navigator.userAgent || '');
-    var portrait = global.innerHeight > global.innerWidth;
-    var needTop = 0, needBottom = 0;
-    if (standalone && iphone && portrait) {
-      if (probe('top') < 20) needTop = 50;
-      if (probe('bottom') < 10) needBottom = 0; // leave the home-indicator inset to the system; only the top has a known failure mode
-    }
-    root.style.setProperty('--tt-sat-fb', needTop + 'px');
-    root.style.setProperty('--tt-sab-fb', needBottom + 'px');
-    root.classList.toggle('v262-sat-fallback', needTop > 0);
+    root.style.setProperty('--tt-sab-fb', '0px');
+    root.classList.remove('v262-sat-fallback');
   }
 
+  // Flip 7: the target sheet no longer offers Discard Game (the dock's Delete covers it). The sheet's markup is rendered by engine.js,
+  // which UI work must not edit, so the button is removed from the DOM as soon as the sheet renders (MutationObserver callbacks run
+  // before paint, so it never shows). Only the button goes; discardGame() and the sheet's other controls are untouched.
+  function stripF7Discard() { var d = byId('f7-opt-discard'); if (d && d.parentNode) d.parentNode.removeChild(d); }
   function init() {
     var shell = byId('app-shell'); if (!shell || !byId('v262-ctl')) return;
+    var f7s = byId('f7-sheet'); if (f7s) { new MutationObserver(stripF7Discard).observe(f7s, { childList: true, subtree: true }); stripF7Discard(); }
     var mo = new MutationObserver(schedule);
     mo.observe(shell, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
     mo.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
     doc.addEventListener('click', schedule, true);
     global.addEventListener('pageshow', schedule);
+    global.addEventListener('resize', schedule);
+    if (global.ResizeObserver) { var nav = doc.querySelector('.bottom-nav'); if (nav) new ResizeObserver(schedule).observe(nav); }
+    doc.addEventListener('transitionend', schedule, true);
     safeAreaFallback();
     global.addEventListener('resize', safeAreaFallback); global.addEventListener('orientationchange', safeAreaFallback);
     sync();
   }
-  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, safeAreaFallback: safeAreaFallback };
+  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, measure: measure, stripF7Discard: stripF7Discard, safeAreaFallback: safeAreaFallback };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
 })(window);
