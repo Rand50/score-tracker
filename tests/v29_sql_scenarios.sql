@@ -521,6 +521,26 @@ select pg_temp.chk('edit: echoing the locked seat unchanged is accepted, no extr
   and (select count(*) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000003') = 2
   and (select user_id is null and score=:'go_alice_score'::numeric from public.game_participants where id=:'go_alice'::uuid));
 
+-- Dropping only the locked winner's name from the winner string, while that seat's
+-- stored is_winner is still true, is seat_deleted (not a generic invalid_payload).
+select winner as go_winner_before, (select score from public.game_participants where id=:'go_bob'::uuid)::text as go_bob_score_before
+  from public.games where id='aaaaaaaa-0000-0000-0000-000000000003' \gset
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 12, 'is_winner', true)
+    ))) as ed_dropw \gset
+reset role;
+select pg_temp.chk('edit: dropping a locked winner from the winner string -> seat_deleted',
+  :'ed_dropw'::jsonb->>'ok' = 'false' and :'ed_dropw'::jsonb->>'error' = 'seat_deleted'
+  and :'ed_dropw'::jsonb->>'participant_id' = :'go_alice'
+  and (select winner from public.games where id='aaaaaaaa-0000-0000-0000-000000000003') = :'go_winner_before'
+  and (select score from public.game_participants where id=:'go_bob'::uuid) = :'go_bob_score_before'::numeric
+  and (select is_winner and deleted_at is not null from public.game_participants where id=:'go_alice'::uuid));
+
 -- claims / suggest / link against the deleted seat
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
 set role authenticated;

@@ -132,6 +132,8 @@ Example of a prior value: `v26.2-uniform-controls-safe-top-2026-11-28`. HTML is 
 
 Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, `supabase_v27_test_account_exclusion.sql`, `supabase_v28_pgcrypto_search_path.sql`, `supabase_v29_account_deletion.sql`, then the new `supabase_vNN_*.sql`.
 
+**WARNING:** Never re-apply `supabase_v24_1_linked_games_sync.sql` on its own after v29 has been applied and any account has been deleted. Its one-time self-heal UPDATE could refill `user_id` on a `game_participants` row that has `deleted_at` set. Normal linear apply of v24.1 before v29 is fine.
+
 `tests/supabase_auth_stub.sql` creates pgcrypto in schema `extensions` (mirroring Supabase), so functions with `search_path=public` must call `extensions.gen_random_bytes`. Without v28, `create_participant_claim` fails the same way it does on live.
 
 `tests/run_v28_sql.sh` (port 54334) first reproduces the v24 claim bug on a database that has only stopped at v27, applies v28 three times, runs `tests/v28_sql_scenarios.sql`, and re-runs the v24-v27 scenario files with v28 applied. When `supabase_v29_account_deletion.sql` is in the tree, that harness applies it after v28.

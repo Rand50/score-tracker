@@ -48,6 +48,10 @@
 --        Only the caller's data; other people appear by display name only (no emails / ids).
 --
 -- DRY-RUN PLAN (Release & QA only; Backend never applies this):
+--   WARNING: Never re-apply supabase_v24_1_linked_games_sync.sql on its own after v29 has
+--   been applied and any account has been deleted. Its one-time self-heal UPDATE could
+--   refill user_id on a game_participants row that has deleted_at set. Normal linear
+--   apply of v24.1 before v29 is fine.
 --   0. Credentials from the environment only; never print or paste tokens.
 --   1. Before counts: profiles, games, game_participants, game_participant_links,
 --      participant_claims, friendships, groups, group_members, user_favorites, score_history,
@@ -720,7 +724,7 @@ declare
   v_elem jsonb; v_p jsonb; v_m jsonb;
   v_idx int := 0;
   v_name text; v_key text; v_score numeric; v_win boolean; v_u uuid; v_ru uuid;
-  v_wtokens text[]; v_wrow_keys text[]; v_team_keys text[];
+  v_wtokens text[]; v_wrow_keys text[]; v_team_keys text[]; v_living_wkeys text[];
   v_n int;
   v_used uuid[] := '{}';
   v_match_id uuid; v_match_uid uuid;
@@ -1056,6 +1060,32 @@ begin
                           where jsonb_typeof(p) = 'object' and jsonb_typeof(p->'members') = 'array'
                             and jsonb_array_length(p->'members') > 0
                             and public._v24_name_key(coalesce(p->>'name', p->>'display_name')) = public._v24_name_key(v_winner))) then
+        -- Only this mismatch: the winner string dropped a locked seat's name while that
+        -- seat's stored is_winner is still true. Every living winner still matches.
+        select coalesce(array_agg(k order by k), '{}') into v_living_wkeys
+          from (
+            select public._v24_name_key(e->>'name') as k
+              from jsonb_array_elements(v_rows_win) e
+             where (e->>'is_winner')::boolean
+               and coalesce((e->>'locked')::boolean, false) = false
+          ) s;
+        if v_wtokens = v_living_wkeys
+           and exists (
+             select 1 from public.game_participants gp
+              where gp.game_id = g.id and gp.deleted_at is not null and gp.is_winner
+                and public._v24_name_key(gp.display_name) <> all (v_wtokens)
+           ) then
+          select gp.id into v_in_id
+            from public.game_participants gp
+           where gp.game_id = g.id and gp.deleted_at is not null and gp.is_winner
+             and public._v24_name_key(gp.display_name) <> all (v_wtokens)
+           order by gp.seat_order, gp.id
+           limit 1;
+          return jsonb_build_object(
+            'ok', false, 'error', 'seat_deleted',
+            'message', 'This seat belongs to a deleted account and cannot be changed.',
+            'participant_id', v_in_id);
+        end if;
         raise exception 'winner does not match the players marked as winners' using errcode = '22023';
       end if;
     elsif coalesce(array_length(v_wrow_keys, 1), 0) > 0 then

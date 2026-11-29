@@ -32,3 +32,4 @@ Terraforming Mars, Aeon's End, a 3D dice roller + roll distribution, possibly pe
   4. Guest seats (`user_id` null, `deleted_at` null) stay fully editable and claimable, including a guest whose display_name is exactly "Deleted player". Other seats in a game someone else saved stay editable. Games the deleted user saved stay fully read-only via `created_by` null, as before.
   5. `deleted_at` is exposed on each participant in `_v26_game_json` / `get_game_detail` (`participants[]`, and `players[]` / `members[]` when those are built from participant rows) as an ISO timestamptz or null, not as a name-derived flag.
   6. The name-only marker was dropped for the reason in the opening of this entry.
+  Never re-apply `supabase_v24_1_linked_games_sync.sql` on its own after v29 has been applied and any account has been deleted: its one-time self-heal UPDATE could refill `user_id` on a `deleted_at` seat. Normal linear apply of v24.1 before v29 is fine.
