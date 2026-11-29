@@ -15,7 +15,10 @@
  *        On success the auth user is gone: the adapter signs out (ScoreAuth.signOut, or a local
  *        sb.auth.signOut) and clears local caches, then fires 'tallyit:account-deleted'.
  *        On {error:'reauth_required'} send the person through Google / magic link and call again.
- *        On {error:'delete_failed', prepared:true} the data is already removed; retrying finishes it.
+ *        On {error:'delete_failed', prepared:true} the data is already removed; keep the session
+ *        and call deleteAccount again (prepare is idempotent; retry finishes auth.admin.deleteUser).
+ *        Do not sign out on this error — a new sign-in would be required. The Edge Function also
+ *        revokes refresh sessions after prepare, so other devices cannot stay signed in.
  *   clearLocalData({includeDevicePrefs}) -> number of keys removed (gst_*, active sessions, Spoons,
  *        Supabase auth token; house rules kept unless includeDevicePrefs)
  *   isMigrationReady()          -> true | false | null (unknown yet)
