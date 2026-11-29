@@ -14,13 +14,16 @@
 .v27-hl-card[data-game="qwirkle"] { --v27-cs: #ffffff; --v27-cs2: #fbf6ea; --v27-ct: #0e1a3a; --v27-cm: #5b6480; --v27-cb: rgba(14, 26, 58, 0.12); --v27-cw: #f47a13; --v27-cwi: #ffffff; }
 .v27-hl-card[data-game="spoons"] { --v27-cs: #fff9ee; --v27-cs2: #f3e6cf; --v27-ct: #4a2c14; --v27-cm: #7a5a3e; --v27-cb: rgba(110, 69, 32, 0.2); --v27-cw: #b57d43; --v27-cwi: #ffffff; --v27-ch: Georgia, 'Times New Roman', serif; }
 
-body.theme-flip7 .v26-hist-sheet { --v27-del: #b3261e; }
-body.theme-seven-wonders .v26-hist-sheet { --v27-del: #a62b22; }
-body.theme-carcassonne .v26-hist-sheet { --v27-del: #a8321f; }
-body.theme-catan .v26-hist-sheet { --v27-del: #9b2c1f; }
-body.theme-ohhell .v26-hist-sheet { --v27-del: #9a1b22; }
-body.theme-hearts .v26-hist-sheet { --v27-del: #9a1b22; }
-body.theme-nertz .v26-hist-sheet { --v27-del: #ff8a80; }
-body.theme-rummikub .v26-hist-sheet { --v27-del: #c62828; }
-body.theme-qwirkle .v26-hist-sheet { --v27-del: #c4161c; }
-body.theme-spoons .v26-hist-sheet { --v27-del: #b6322c; }
+/* Footer sits on --v26-bar (dark in every theme). --v27-dice / --v27-del are
+   chosen per theme to stay at least 4.5:1 on that bar, without one shared grey.
+   Delete stays a warm red/rose so it still reads as destructive. */
+body.theme-flip7 .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #a2a5b2; }
+body.theme-seven-wonders .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #a29685; }
+body.theme-carcassonne .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #918778; }
+body.theme-catan .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #a48950; }
+body.theme-ohhell .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #98ab9e; }
+body.theme-hearts .v26-hist-sheet { --v27-del: #ff9a90; --v27-dice: #cea7a5; }
+body.theme-nertz .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #b9ad8f; }
+body.theme-rummikub .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #848d9a; }
+body.theme-qwirkle .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #838b9d; }
+body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; }

@@ -151,7 +151,7 @@
 
 /* History detail (v26 sheet): quiet owner-only actions at the end of the scorecard */
 .v26-hist-foot { margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--v26-border); }
-.v26-hist-dice { margin: 0; color: var(--v26-muted, var(--muted, #94a3b8)); font: 500 0.88rem/1.4 var(--v26-font, system-ui, sans-serif); }
+.v26-hist-dice { margin: 0; color: var(--v27-dice, var(--v26-muted, var(--muted, #94a3b8))); font: 500 0.88rem/1.4 var(--v26-font, system-ui, sans-serif); }
 .v26-hist-foot .v26-hist-dice + .v26-hist-owner { margin-top: 12px; }
 .v26-hist-owner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 22px 0 0; padding-top: 12px; border-top: 1px solid var(--v26-border); }
 .v26-hist-foot .v26-hist-owner { margin: 0; padding-top: 0; border-top: 0; }
