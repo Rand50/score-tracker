@@ -360,7 +360,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     const txt = [...document.querySelectorAll('#view-active *')].filter(vis).filter((e) => !e.children.length).map((e) => e.textContent).join(' | ');
     return { hit: /\b(Cities|Roads|Monasteries|Fields)\b/i.test(txt), scoreForm: vis(document.getElementById('score-form')), caInputs: document.querySelectorAll('[id^="ca-"]').length, extraBtns: [...document.querySelectorAll('#carc-board button')].filter(vis).map((b) => b.id) }; });
   check('carc: NO Cities/Roads/Monasteries/Fields strip (only meeples, + Player, Reset; v26.2 Finish lives in the uniform Leave/Log/Delete bar)', !ccNoStrip.hit && !ccNoStrip.scoreForm && ccNoStrip.caInputs === 0
-    && JSON.stringify(ccNoStrip.extraBtns.filter((id) => id)) === JSON.stringify(['cc-add-player', 'cc-reset']), ccNoStrip);
+    && JSON.stringify(ccNoStrip.extraBtns.filter((id) => id && id !== 'cc-undo')) === JSON.stringify(['cc-add-player', 'cc-reset']), ccNoStrip);
   const ccOrder = await page.evaluate(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(); const a = b('cc-add-player'), r = b('cc-reset'), f = b('v262-log'); return { addY: a.y, addBottom: a.bottom, resetY: r.y, resetBottom: r.bottom, finishY: f.y, gap: f.y - Math.max(a.bottom, r.bottom) }; });
   const ccBox = { add: await page.locator('#cc-add-player').boundingBox(), reset: await page.locator('#cc-reset').boundingBox(), finish: await page.locator('#v262-log').boundingBox() };
   check('carc layout (v26.2 bottom dock): uniform Log button sits in the bottom dock BELOW + Player and Reset; they share one row; legacy Finish hidden',
@@ -1853,7 +1853,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     const meta20 = await (async () => { const c = await mkCtx(); const p = await c.newPage(); await p.goto(U20, { waitUntil: 'domcontentloaded' });
       const m = await p.evaluate(() => ({ build: document.querySelector('meta[name="score-tracker-build"]').content, capable: !!document.querySelector('meta[name="apple-mobile-web-app-capable"][content="yes"]'), vp: document.querySelector('meta[name="viewport"]').content,
         apis: !!(window.TallyItBackend && window.TallyItVariations && window.TallyItV20), statuses: window.TallyItBackend && window.TallyItBackend.REQUEST_STATUSES })); await c.close(); return m; })();
-    check('v27 build meta = v27-history-list-2026-11-28', meta20.build === 'v27-history-list-2026-11-28', meta20.build);
+    check('v27+v26.3 build meta = v27-history-list-v263-2026-11-28', meta20.build === 'v27-history-list-v263-2026-11-28', meta20.build);
     check('v20 shell: apple-mobile-web-app-capable + viewport-fit=cover', meta20.capable && /viewport-fit=cover/.test(meta20.vp), meta20);
     check('v20 modules loaded: TallyItBackend + TallyItVariations + TallyItV20', meta20.apis);
     check('v20 REQUEST_STATUSES = new/reviewing/planned/built/declined', JSON.stringify(meta20.statuses) === JSON.stringify(['new', 'reviewing', 'planned', 'built', 'declined']), meta20.statuses);

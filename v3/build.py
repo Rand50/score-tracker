@@ -2,7 +2,7 @@ import re, pathlib
 D = pathlib.Path(__file__).resolve().parent.parent
 V = D/'v3'
 auth = (D/'auth.html').read_text()
-BUILD = 'v27-history-list-2026-11-28'
+BUILD = 'v27-history-list-v263-2026-11-28'
 catan_css = re.sub(r'/\*.*?\*/', '', (V/'catan.css').read_text(), flags=re.S)
 # every rule must be scoped to body.theme-catan (keyframes excepted)
 flip7_css = re.sub(r'/\*.*?\*/', '', (V/'flip7.css').read_text(), flags=re.S)
@@ -20,6 +20,8 @@ check_scope(catan_css, 'body.theme-catan')
 check_scope(flip7_css, 'body.theme-flip7')
 carc_css = re.sub(r'/\*.*?\*/', '', (V/'carcassonne.css').read_text(), flags=re.S)
 check_scope(carc_css, 'body.theme-carcassonne')
+carc_logic = (V/'carcassonne_logic.js').read_text()
+assert 'global.CarcassonneLogic' in carc_logic and 'global.carcUndo' in carc_logic and 'global.carcCanUndo' in carc_logic
 nertz_css = re.sub(r'/\*.*?\*/', '', (V/'nertz.css').read_text(), flags=re.S)
 check_scope(nertz_css, 'body.theme-nertz')
 nertz_markup = re.sub(r'^<!--.*?-->\s*', '', (V/'nertz_markup.html').read_text(), flags=re.S)
@@ -376,7 +378,7 @@ html = html.replace('__SP_CSS__', sp_css).replace('__SP_MARKUP__', sp_markup).re
 html = html.replace('__BUILD__', BUILD).replace('__CATAN_CSS__', catan_css).replace('__FLIP7_CSS__', flip7_css).replace('__CARC_CSS__', carc_css) \
            .replace('__NERTZ_CSS__', nertz_css).replace('__NERTZ_MARKUP__', nertz_markup).replace('__NERTZ_LOGIC__', nertz_logic) \
            .replace('__RK_CSS__', rk_css).replace('__RK_MARKUP__', rk_markup).replace('__RK_LOGIC__', rk_logic) \
-           .replace('__SW_CSS__', sw_css).replace('__SW_MARKUP__', sw_markup).replace('__SW_LOGIC__', sw_logic) \
+           .replace('__SW_CSS__', sw_css).replace('__SW_MARKUP__', sw_markup).replace('__SW_LOGIC__', sw_logic).replace('__CARC_LOGIC__', carc_logic) \
            .replace('__HOME_CSS__', home_css).replace('__SOCIAL_CSS__', social_css).replace('__FRIENDS_QR_CSS__', fq_css) \
            .replace('__FRIENDS_VIEW__', fq_view).replace('__FRIENDS_MODALS__', fq_modals).replace('__QR_SVG__', qr_svg).replace('__QR_DECODER__', qr_decoder) \
            .replace('__SOCIAL_SCORING__', (V/'social_scoring.js').read_text()) \

@@ -49,7 +49,7 @@ body.theme-ohhell #oh-shell {
   width: 100%;
   max-width: 440px;
   margin: 0 auto;
-  padding: calc(12px + var(--tt-sat-c)) 10px calc(86px + env(safe-area-inset-bottom, 0px));
+  padding: calc(12px + var(--tt-sat-c)) 10px 16px; /* v26.2.1: dock clearance comes from body.v262-ctl-body */
   box-sizing: border-box;
   overflow-x: hidden;
 }
@@ -730,12 +730,12 @@ body.theme-ohhell .oh-error-msg[hidden] {
 }
 
 /* Primary Emerald CTA: Score Round */
+/* v26.2.1: in the page flow, not sticky. It was position: sticky at 68px above the viewport bottom (the pre-dock nav height), so it stopped under the
+   v26.2 tray / on top of the nav and covered content. Bottom clearance for dock + nav + home indicator comes from body.v262-ctl-body. */
 body.theme-ohhell .oh-cta-wrap {
-  position: sticky;
-  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-  z-index: 6;
-  padding: 4px 0 6px;
-  background: linear-gradient(180deg, rgba(250, 247, 240, 0) 0%, var(--oh-paper) 28%);
+  position: static;
+  margin-top: 12px;
+  padding: 0;
 }
 
 body.theme-ohhell .oh-cta-btn {
