@@ -14,6 +14,10 @@ for f in tests/supabase_auth_stub.sql supabase_social_migration.sql supabase_v20
 echo "apply v25 (1st)"; $P -f supabase_v25_admin_drilldown.sql >/dev/null
 echo "apply v25 (2nd, idempotency)"; $P -f supabase_v25_admin_drilldown.sql >/dev/null
 echo "apply v25 (3rd)"; $P -f supabase_v25_admin_drilldown.sql >/dev/null
+if [ -f supabase_v29_pgcrypto_search_path.sql ]; then
+  echo "apply v29 (pgcrypto in extensions schema)"
+  $P -f supabase_v29_pgcrypto_search_path.sql >/dev/null
+fi
 echo "--- scenarios"
 psql -h /tmp -p $PORT -U postgres -d v25 -v ON_ERROR_STOP=1 -f tests/v25_sql_scenarios.sql 2>&1 | tee /tmp/v25_sql_out.txt
 echo "PASS=$(grep -cE "^(psql:.*NOTICE:  )?PASS: " /tmp/v25_sql_out.txt) FAIL=$(grep -cE "^(psql:.*NOTICE:  )?FAIL: " /tmp/v25_sql_out.txt)"
