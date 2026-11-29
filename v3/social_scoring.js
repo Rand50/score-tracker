@@ -321,7 +321,25 @@
   // 2. Shared Game Record Serialization
   // =========================================================================
 
+  function sevenWondersApi() {
+    if (global.SevenWondersLogic && typeof global.SevenWondersLogic.swWinnerIndices === 'function') return global.SevenWondersLogic;
+    try {
+      if (typeof require === 'function') {
+        const api = require('./seven_wonders_logic.js');
+        if (api && typeof api.swWinnerIndices === 'function') return api;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function isSevenWondersType(gameType) {
+    const k = String(gameType || '').trim().toLowerCase();
+    return k === '7wonders' || k === 'seven_wonders' || k === 'seven-wonders' || k === '7_wonders';
+  }
+
   function extractTiebreakCoins(p) {
+    const SW = sevenWondersApi();
+    if (SW && typeof SW.swCoinValue === 'function') return SW.swCoinValue(p);
     if (!p || typeof p !== 'object') return null;
     const candidates = [
       p.tiebreakCoins,
@@ -354,25 +372,14 @@
       if ((Number(p.score) || 0) === best) topIndices.push(idx);
     });
 
-    // Official 7 Wonders tiebreaker: highest raw Treasury coins breaks VP ties
-    const is7Wonders = meta.id === '7wonders' || meta.id === 'seven_wonders';
-    if (is7Wonders && topIndices.length > 1) {
-      const coinEntries = topIndices.map((idx) => ({
-        idx,
-        coins: extractTiebreakCoins(players[idx])
-      }));
-      if (coinEntries.some((e) => e.coins !== null)) {
-        const bestCoins = Math.max(...coinEntries.map((e) => (e.coins === null ? 0 : e.coins)));
-        topIndices = coinEntries
-          .filter((e) => (e.coins === null ? 0 : e.coins) === bestCoins)
-          .map((e) => e.idx);
-      } else {
-        // Coins not carried on this record (e.g. merged shared rows): honor the saved tiebreak winner flags
-        const flagged = topIndices.filter((idx) => {
-          const p = players[idx];
-          return Boolean(p && (p.is_winner === true || p.isWinner === true));
-        });
-        if (flagged.length && flagged.length < topIndices.length) topIndices = flagged;
+    // Official 7 Wonders tiebreaker: highest score, then most raw Treasury coins.
+    // Missing coin data shares the score tie (older games) instead of guessing.
+    const gameType = game.type || game.game_type;
+    const is7Wonders = isSevenWondersType(gameType) || meta.id === '7wonders' || meta.id === 'seven_wonders';
+    if (is7Wonders) {
+      const SW = sevenWondersApi();
+      if (SW) {
+        topIndices = SW.swWinnerIndices(players);
       }
     }
 
@@ -536,14 +543,15 @@
       if (gameType === 'catan' && pMeta.breakdown) out.breakdown = { ...emptyCatanBreakdown(), ...pMeta.breakdown };
       if (gameType === 'flip7' && pMeta.flip7Count !== undefined) out.flip7Count = Number(pMeta.flip7Count) || 0;
       if (gameType === 'carcassonne' && pMeta.color) out.color = pMeta.color;
-      if (gameType === '7wonders' || gameType === 'seven_wonders') {
-        const tbCoins = extractTiebreakCoins({ meta: pMeta });
+      if (gameType === '7wonders' || gameType === 'seven_wonders' || gameType === 'seven-wonders' || gameType === '7_wonders') {
+        const tbCoins = extractTiebreakCoins(Object.assign({}, p, { meta: pMeta }));
         if (tbCoins !== null) {
           out.tiebreakCoins = tbCoins;
           out.coins = tbCoins;
         }
         if (pMeta.wonder) out.wonder = pMeta.wonder;
         if (pMeta.scores) out.scores = pMeta.scores;
+        else if (p && p.scores) out.scores = p.scores;
         if (pMeta.science) out.science = pMeta.science;
       }
       // Team rows (e.g. Nertz partners) keep their members for display + per-partner leaderboard credit
@@ -555,9 +563,19 @@
       return out;
     });
 
-    const winnerNames = Array.isArray(raw.winner_names) && raw.winner_names.length
-      ? raw.winner_names
-      : players.filter((p) => p.isWinner).map((p) => p.name);
+    if (isSevenWondersType(gameType)) {
+      const SW = sevenWondersApi();
+      if (SW) {
+        const idxs = new Set(SW.swWinnerIndices(players));
+        players.forEach((pl, i) => { pl.isWinner = idxs.has(i); });
+      }
+    }
+
+    const winnerNames = isSevenWondersType(gameType)
+      ? players.filter((p) => p.isWinner).map((p) => p.name)
+      : (Array.isArray(raw.winner_names) && raw.winner_names.length
+        ? raw.winner_names
+        : players.filter((p) => p.isWinner).map((p) => p.name));
 
     const endTime = raw.played_at || summary.end_time || raw.endTime || raw.created_at || null;
     const myEntry = currentUserId

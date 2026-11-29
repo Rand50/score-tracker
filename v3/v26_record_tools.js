@@ -128,7 +128,11 @@
     rankBy(rows, (a, b) => {
       const d = low ? a.score - b.score : b.score - a.score;
       if (d) return d;
-      if (gk === '7wonders') return num(coins[b.index]) - num(coins[a.index]);
+      if (gk === '7wonders') {
+        const group = rows.filter((r) => r.score === a.score);
+        if (group.some((r) => coins[r.index] == null)) return 0;
+        return coins[b.index] - coins[a.index];
+      }
       return 0;
     });
     rows.forEach((r) => { r.isWinner = rows.length > 0 && r.place === 1; });
@@ -140,11 +144,17 @@
   function hasCatanBreakdown(rec) {
     return (rec.players || []).some((p) => p.breakdown && CATAN_CATS.some((c) => num(p.breakdown[c.key])));
   }
+  function swCoinOf(p) {
+    const L = SW();
+    if (L && typeof L.swCoinValue === 'function') return L.swCoinValue(p);
+    const n = Number(p && (p.coins != null ? p.coins : p.tiebreakCoins));
+    return Number.isFinite(n) ? n : null;
+  }
   function swTotals(rec) {
     const L = SW();
     return (rec.players || []).map((p) => {
       if (L && p.scores) { const c = L.swComputePlayerTotal(p, rec.expansions || (rec.meta && rec.meta.expansions)); return { score: c.total, coins: c.coins, treasuryVp: c.treasuryVp, scienceVp: c.scienceVp }; }
-      return { score: num(p.score), coins: num(p.coins != null ? p.coins : p.tiebreakCoins) };
+      return { score: num(p.score), coins: swCoinOf(p) };
     });
   }
 
@@ -429,7 +439,12 @@
         rec.players.forEach((p) => { const c = L.swComputePlayerTotal(p, rec.expansions || (rec.meta && rec.meta.expansions)); p.score = c.total; p.coins = c.coins; p.tiebreakCoins = c.coins; p.treasuryVp = c.treasuryVp; p.scienceVp = c.scienceVp; });
       }
       scores = rec.players.map((p) => num(p.score));
-      extra.coins = rec.players.map((p) => num(p.coins != null ? p.coins : p.tiebreakCoins));
+      extra.coins = rec.players.map((p) => {
+        const fromLedger = p.scores && p.coins != null && p.coins !== '' && Number.isFinite(Number(p.coins));
+        const c = fromLedger ? Number(p.coins) : swCoinOf(p);
+        if (c !== null) { p.coins = c; p.tiebreakCoins = c; }
+        return c;
+      });
     } else if (usableRounds(rec, gk)) {
       rec.rounds = rebuildRounds(rec.rounds, n);
       scores = sumRounds(rec.rounds, n);
@@ -478,7 +493,7 @@
       rec.participants.forEach((pp, k) => {
         const p = rec.players[k];
         if (!p || (Array.isArray(p.members) && p.members.length)) return;
-        pp.score = p.score; pp.is_winner = p.isWinner;
+        pp.score = p.score; pp.is_winner = !!p.isWinner;
         if (!pp.user_id) pp.display_name = playerName(rec, p);
       });
       if (gk === 'nertz') syncNertzParticipants(rec);
