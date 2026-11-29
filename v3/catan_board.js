@@ -23,8 +23,8 @@
    - Perimeter edge k of a hex joins corner k and k+1 (corner angle -90 + 60k, clockwise on screen).
      Perimeter edges are ordered clockwise starting at the NW edge of hex 0 (edge index 0).
    - HARBOR SLOTS (perimeter edge indices; 1 harbor per edge, shown outside the coast):
-       base 3-4: [0,3,7,10,13,17,20,23,27]  (30 edges; 3-fold symmetric rhythm 3,4,3 | 3,4,3 | 3,4,3),
-                 measured from the ship positions on the frame in the base rules, Illustration R.
+       base 3-4: [0,3,7,10,13,17,20,23,27]  (30 edges; 3-fold symmetric rhythm 3,4,3 | 3,4,3 | 3,4,3).
+                 Agrees with Catanatron BASE_MAP_TEMPLATE and JSettlers2 SOCBoard4p.
        ext  5-6: [0,3,7,10,14,17,21,24,28,31,34] (38 edges). JSettlers2 SOCBoard6p
                  port facings, clockwise from the upper-left hex. Edge 31 is the W edge of hex 12.
                  Edge 5 is not a slot. Which TYPE sits on which slot is random (the rules say so).
