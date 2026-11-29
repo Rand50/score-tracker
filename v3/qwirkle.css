@@ -1,4 +1,9 @@
-/* TallyIt v24 — Qwirkle: Bright Playful Tile Grid. 100% scoped to body.theme-qwirkle; no @media, no emojis. */
+/* TallyIt v24 — Qwirkle: Bright Playful Tile Grid. 100% scoped to body.theme-qwirkle; no @media, no emojis.
+   v26.2.1: colour tile row, rainbow 1-12 Quick Points grid and layout are live 1539ae3.
+   Only the overlap fix differs: the Add Turn / Pass-Swap CTA is in normal flow (it was position:sticky at
+   68px above the viewport bottom, sized for the pre-v26.2 nav, so it sat under the tray C dock and over
+   Quick Points). Shell end padding is 28px; dock clearance is body.v262-ctl-body. Top padding still uses
+   --tt-sat-c, which is 100px on iPhone, so controls start at 112px (the blur line). */
 body.theme-qwirkle {
   --qw-bg: #FBF7EE;
   --qw-grid: rgba(28, 36, 64, 0.05);
@@ -36,12 +41,13 @@ body.theme-qwirkle #sw-shell,
 body.theme-qwirkle #ht-shell,
 body.theme-qwirkle #oh-shell { display: none !important; }
 
+/* bottom clearance for the dock + nav + home indicator is body.v262-ctl-body (--v262-dock-h + stack); the shell only adds a small end margin */
 body.theme-qwirkle #qw-shell {
   display: block;
   width: 100%;
   max-width: 440px;
   margin: 0 auto;
-  padding: calc(12px + var(--tt-sat-c)) 14px calc(150px + env(safe-area-inset-bottom, 0px));
+  padding: calc(12px + var(--tt-sat-c)) 14px 28px;
   box-sizing: border-box;
   overflow-x: hidden;
 }
@@ -162,11 +168,12 @@ body.theme-qwirkle .qw-bonus-rainbow { background: linear-gradient(90deg, var(--
 body.theme-qwirkle .qw-bonus-purple { background: var(--qw-purple); }
 body.theme-qwirkle .qw-bonus[aria-pressed="true"] { outline: 3px solid var(--qw-navy); outline-offset: 2px; }
 
-/* Sticky Add Turn CTA */
+/* Add Turn / Pass-Swap CTA: in the page flow under the bonus buttons. It was position:sticky at
+   bottom: calc(68px + safe-area) (the pre-dock nav height), which parked it under the v26.2 tray and over
+   the Quick Points grid at the end of the scroll. Visual style is unchanged from live 1539ae3. */
 body.theme-qwirkle .qw-cta-wrap {
-  position: sticky; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 6;
+  position: static;
   margin-top: 14px; padding: 6px 0 4px;
-  background: linear-gradient(180deg, rgba(251, 247, 238, 0) 0%, var(--qw-bg) 35%);
 }
 body.theme-qwirkle .qw-cta-btn {
   width: 100%; min-height: 56px; border: 0; border-radius: 999px; background: var(--qw-navy); color: #FFFFFF;

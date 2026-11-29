@@ -4,7 +4,11 @@
 :root {
   --tt-sat: env(safe-area-inset-top, 0px);
   --tt-sab: max(env(safe-area-inset-bottom, 0px), var(--tt-sab-fb, 0px));
-  --tt-sat-c: var(--tt-sat);
+  /* iOS 26/27 blur the top ~112px of a black-translucent Home Screen app. The background runs edge to edge under the status bar and that zone; every
+     interactive element starts below it. --tt-blur-step is 1px on a phone-sized status bar (inset > 30px), 0px on iPad (24) and desktop (0);
+     --tt-sat-c (the top offset every game and screen already uses, plus its own ~12px base) is then 100px, so content starts at ~112px. */
+  --tt-blur-step: clamp(0px, calc((var(--tt-sat) - 30px) * 1000), 1px);
+  --tt-sat-c: max(var(--tt-sat), calc(var(--tt-blur-step) * 100));
   --v262-dock-h: 0px;
   --v262-lift: 0px;
 }
@@ -90,25 +94,8 @@ html.v262-ctl-on #gen-leave { display: none !important; }
 }
 #app-shell .tt-undo .tt-undo-ico { width: 18px !important; height: 18px !important; flex: 0 0 auto !important; stroke-width: 1.75px !important; }
 #app-shell .tt-undo .tt-undo-lbl { font: inherit !important; letter-spacing: 0 !important; text-transform: none !important; }
+#app-shell .tt-undo[hidden] { display: none !important; }
 #app-shell .tt-undo:disabled { opacity: .45 !important; cursor: default !important; }
 
-/* iOS 26/27 Home Screen top edge (v26.2): the app no longer runs under a black-translucent status bar. This empty, fixed, full-width,
-   11px strip at the top edge (first child of body) carries the body's page colour, so WebKit tints the status bar with it instead of
-   drawing its scroll-edge blur over our content. It paints nothing (background-clip: text on an empty box); it only declares a colour.
-   Shown only in a standalone iOS web app (display-mode media query, or data-standalone set in <head> from navigator.standalone). */
-.tt-edge-strip { display: none; }
-html[data-standalone="1"] .tt-edge-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 11px; z-index: 2147483647; pointer-events: none;
-  background-color: inherit; -webkit-background-clip: text; background-clip: text; }
-@supports (-webkit-touch-callout: none) {
-  @media (display-mode: standalone) {
-    .tt-edge-strip { display: block; position: fixed; top: 0; left: 0; right: 0; height: 11px; z-index: 2147483647; pointer-events: none;
-      background-color: inherit; -webkit-background-clip: text; background-clip: text; }
-  }
-}
-/* the colour iOS gives the status bar = the colour at the very top of each game's page (body background-color where the page top is a gradient or photo) */
-body.theme-flip7 .tt-edge-strip { background-color: #52c6c0; }
-body.theme-seven-wonders .tt-edge-strip { background-color: #f8f0de; }
-body.theme-carcassonne .tt-edge-strip { background-color: #5e97cc; }
-body.theme-hearts .tt-edge-strip, body.theme-ohhell .tt-edge-strip { background-color: #f8f4ec; }
-body.theme-rummikub .tt-edge-strip { background-color: #0f3f87; }
-body.theme-spoons .tt-edge-strip { background-color: #c9955a; }
+/* Custom: the engine's own Undo button (shown after round 1) meets the 44px target */
+#generic-board #gen-undo { min-height: 44px; }
