@@ -19,6 +19,23 @@ let server;
     const T = (s) => `[${vp.n}] ${s}`;
     const { ctx, P, errs } = await L.open(b, vp, 54410);
     const shot = async (name, opts) => P.screenshot({ path: `${OUT}/${vp.n}_${name}.png`, ...(opts || {}) });
+    // v26.2.1 blur line: iOS 26/27 blur the top ~112px of a black-translucent Home Screen app (the background may run through it; controls may not).
+    // On a phone status bar (inset >= 44) the top of EVERY visible interactive element must be at or below BLUR_LINE at scroll 0.
+    const blurCheck = async (label, within) => {
+      if (vp.top < 44) return;
+      await P.evaluate(() => window.scrollTo(0, 0)); await L.sleep(60);
+      const lo = await P.evaluate(([line, within]) => {
+        const SEL = 'button,input:not([type=hidden]),select,textarea,a[href],[role=button],[role=option],[role=tab],summary,[tabindex]:not([tabindex="-1"]),#v262-ctl .v262-ctl-in';
+        const root = within ? document.querySelector(within) : document; const out = [];
+        if (!root) return out;
+        for (const e of root.querySelectorAll(SEL)) {
+          if (!e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || e.closest('[inert]') || getComputedStyle(e).pointerEvents === 'none') continue;
+          const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.top >= line) continue;
+          out.push(`${e.tagName.toLowerCase()}#${e.id}.${(typeof e.className === 'string' ? e.className : '').slice(0, 28)} top=${Math.round(r.top * 10) / 10}`);
+        } return out.slice(0, 8);
+      }, [L.BLUR_LINE - 0.5, within || null]);
+      check(T(`${label}: every interactive element starts at or below the ${L.BLUR_LINE}px blur line (inset ${vp.top})`), lo.length === 0, lo);
+    };
     const probeTop = async (label, within) => {
       // anything visible (text, button, image, input) sitting inside the status-bar inset at scroll 0 is a failure
       await P.evaluate(() => window.scrollTo(0, 0)); await L.sleep(120);
@@ -39,6 +56,7 @@ let server;
         return out.slice(0, 6);
       }, [vp.top, within]);
       check(T(`${label}: nothing visible inside the ${vp.top}px status-bar inset`), m.length === 0, m);
+      await blurCheck(label, within);
     };
     const probeLayout = async (label) => {
       const m = await P.evaluate((sab) => {
@@ -63,12 +81,26 @@ let server;
       const lab = v === 'social' ? 'friends' : v === 'active' ? 'tracker-empty' : v;
       await probeTop(lab); await probeLayout(lab); await shot(lab);
     }
-    // ---------- iOS top-blur fix (v26.2): no black-translucent status bar, no guessed top padding ----------
+    // ---------- iOS top (v26.2.1): black-translucent stays, background runs edge to edge, no guessed top padding, controls below the blur line ----------
     { const mt = await P.evaluate(() => { const m = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'); const cs = getComputedStyle(document.documentElement);
-        return { meta: m ? m.getAttribute('content') : null, fb: document.documentElement.style.getPropertyValue('--tt-sat-fb'), fbClass: document.documentElement.classList.contains('v262-sat-fallback'), sat: cs.getPropertyValue('--tt-sat').trim(), satPx: (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:var(--tt-sat)'; document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })() }; });
-      check(T('no apple-mobile-web-app-status-bar-style=black-translucent meta'), mt.meta !== 'black-translucent', mt);
+        return { vf: /viewport-fit=cover/.test((document.querySelector('meta[name=viewport]') || {}).content || ''), meta: m ? m.getAttribute('content') : null, fb: document.documentElement.style.getPropertyValue('--tt-sat-fb'), fbClass: document.documentElement.classList.contains('v262-sat-fallback'), sat: cs.getPropertyValue('--tt-sat').trim(), satPx: (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:var(--tt-sat)'; document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })() }; });
+      check(T('apple-mobile-web-app-status-bar-style=black-translucent is present (the only mode where a background can run under the status bar) and viewport-fit=cover'), mt.meta === 'black-translucent' && mt.vf, mt);
       check(T(`--tt-sat is the real inset (${mt.satPx}px = ${vp.top}px), --tt-sat-fb is not set and no fallback class`), Math.abs(mt.satPx - vp.top) < 0.5 && !mt.fb && !mt.fbClass, mt);
     }
+    // ---------- v26.2.1 overlap check (lib262.overlapScan): no visible interactive element overlaps another, no element's centre is covered, at top / middle / bottom of the scroll;
+    // and at the end of the scroll the lowest content clears the tray by >= 8px (= --v262-dock-h + safe area are really reserved) ----------
+    const ovScan = async (label, opt) => {
+      opt = opt || {}; const max = await P.evaluate(() => Math.max(0, document.documentElement.scrollHeight - innerHeight)); const ys = [0, ...(max > 40 ? [Math.round(max / 2)] : []), max]; const bad = []; let clear = null;
+      for (const y of ys) {
+        await P.evaluate((y) => window.scrollTo(0, y), y); await L.sleep(130);
+        const r = await P.evaluate(L.overlapScan, { atBottom: y >= max - 1, scope: opt.scope || null }); bad.push(...[...r.pairs, ...r.covered].map((x) => `y${y}: ${x}`));
+        if (y >= max - 1 && !opt.scope) clear = await P.evaluate(() => { const tray = document.querySelector('#v262-ctl .v262-ctl-in'); return { trayTop: tray ? Math.round(tray.getBoundingClientRect().top * 10) / 10 : innerHeight }; }).then((t) => ({ low: r.low, who: r.lowWho, trayTop: t.trayTop, gap: Math.round((t.trayTop - r.low) * 10) / 10 }));
+      }
+      await P.evaluate(() => window.scrollTo(0, 0));
+      await blurCheck(label, opt.scope || null);
+      check(T(`${label}: no element overlaps another (interactive rects + centre hit test; top/middle/bottom of the scroll)`), !bad.length, bad.slice(0, 5));
+      if (clear) check(T(`${label}: lowest content clears the tray by >= 8px at the end of the scroll (gap ${clear.gap}px)`), clear.gap >= 8 - 0.5, clear);
+    };
     // ---------- every game ----------
     const sig = {}; let flip7Shot = false;
     const undoSig = {}; const UNDO = { flip7: '#f7-undo', hearts: '#ht-btn-undo', ohhell: '#oh-btn-undo', qwirkle: '#qw-btn-undo', spoons: '#sp-btn-undo-top' }; const UNDO_D = 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8|M3 3v5h5';
@@ -90,7 +122,24 @@ let server;
       check(T(`${g}: control bar visible with Leave / Log / Delete`), info.barVis && info.allVis && info.txt.join(',') === 'Leave,Log,Delete', info);
       check(T(`${g}: all three buttons are tappable (nothing covers them)`), info.hit.every(Boolean), info);
       check(T(`${g}: old per-game leave/finish/end buttons are gone from view`), info.legacyVisible.length === 0, info.legacyVisible);
+      await ovScan(g);
+      // Custom (other): #gen-undo is hidden until round 1 exists (engine.js). After round 1 it must be visible, say 'Undo', be a 44px target and not overlap anything; Undo hides it again.
+      if (g === 'other') {
+        await P.locator('.player-row').first().click(); await L.sleep(250); await P.fill('#simple-pts', '5'); await P.click('#commit-simple'); await L.sleep(350);
+        const gu = await P.evaluate(() => { const e = document.getElementById('gen-undo'); const b = e.getBoundingClientRect(); return { vis: e.checkVisibility(), txt: e.textContent.trim(), h: b.height, w: b.width }; });
+        check(T('other: Undo is visible and labeled "Undo" after round 1 (44px tall)'), gu.vis && gu.txt === 'Undo' && gu.h >= 43.9, gu);
+        await ovScan('other after round 1 (Undo shown)');
+        await P.click('#gen-undo'); await L.sleep(300);
+        const gh = await P.evaluate(() => !document.getElementById('gen-undo').checkVisibility());
+        check(T('other: Undo reverts round 1 and hides again (no rounds left)'), gh, gh);
+      }
       // v26.2 undo pill: labeled 'Undo' + counter-clockwise rotate icon (not a back arrow), same size/type in every game that has a top Undo
+      if (g === 'carcassonne') {
+        // Carcassonne Undo pill (v26.2.1): appears only when the engine exposes carcUndo + carcCanUndo (scoring/carcassonne-undo); otherwise it must stay hidden (no dead button)
+        const api = await P.evaluate(() => typeof window.carcUndo === 'function' && typeof window.carcCanUndo === 'function');
+        if (api) UNDO.carcassonne = '#cc-undo';
+        else { const hid = await P.evaluate(() => { const e = document.getElementById('cc-undo'); return !!e && !e.checkVisibility(); }); check(T('carcassonne: no carcUndo/carcCanUndo API => Undo pill stays hidden'), hid, hid); }
+      }
       if (UNDO[g]) {
         const u = await P.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const cs = getComputedStyle(e), b = e.getBoundingClientRect(); const sv = e.querySelector('svg'); const sb = sv && sv.getBoundingClientRect();
           const d = sv ? [...sv.querySelectorAll('path')].map((p) => p.getAttribute('d')).join('|') || ((sv.querySelector('use') && document.querySelector(sv.querySelector('use').getAttribute('href')) ? [...document.querySelector(sv.querySelector('use').getAttribute('href')).querySelectorAll('path')].map((p) => p.getAttribute('d')).join('|') : '')) : '';
@@ -160,12 +209,6 @@ let server;
       });
       const bz0 = await blurScan(); await P.evaluate(() => window.scrollTo(0, 999999)); await L.sleep(200); const bz1 = await blurScan(); await P.evaluate(() => window.scrollTo(0, 0)); await L.sleep(120);
       check(T(`${g}: no sticky/fixed element has a backdrop-filter or blur filter (${bz0.n} pinned elements checked, top and bottom of scroll)`), bz0.bad.length === 0 && bz1.bad.length === 0, { top: bz0.bad.slice(0, 6), bottom: bz1.bad.slice(0, 6) });
-      // iOS top edge (v26.2): empty fixed strip carries this game's page colour (tested in standalone mode via html[data-standalone])
-      const es = await P.evaluate(() => { const e = document.querySelector('.tt-edge-strip'); if (!e) return null; document.documentElement.setAttribute('data-standalone', '1'); const c = getComputedStyle(e), r = e.getBoundingClientRect(); const m = (c.backgroundColor.match(/[\d.]+/g) || []);
-        const o = { first: document.body.firstElementChild === e, pos: c.position, top: r.top, h: r.height, w: r.width, W: innerWidth, a: m.length > 3 ? parseFloat(m[3]) : (m.length ? 1 : 0), bg: c.backgroundColor, pe: c.pointerEvents, z: c.zIndex, op: parseFloat(c.opacity), vis: c.visibility, bf: c.backdropFilter, f: c.filter };
-        document.documentElement.removeAttribute('data-standalone'); o.hiddenOutside = getComputedStyle(e).display === 'none'; return o; });
-      check(T(`${g}: top edge strip (standalone): first body child, fixed at top 0, >10px tall, >=90% wide, opaque page colour, no blur, inert`), !!es && es.first && es.pos === 'fixed' && Math.abs(es.top) < 0.5 && es.h > 10 && es.w >= 0.9 * es.W && es.a >= 0.75 && es.pe === 'none' && es.op >= 0.1 && es.vis === 'visible' && es.bf === 'none' && es.f === 'none', es);
-      check(T(`${g}: top edge strip is display:none outside a standalone app`), !!es && es.hiddenOutside, es);
       sig[g] = info;
       await probeTop('score-' + g); await probeLayout('score-' + g);
       await shot('score_' + g);
@@ -239,12 +282,41 @@ let server;
         await P.evaluate(() => { try { window.discardGame(); } catch (_) {} }); await L.sleep(350);
       }
     }
+    // ---------- Qwirkle: every state and sheet (v26.2.1: the sticky Add Turn / Pass-Swap slab sat under the tray and over the bonus buttons) ----------
+    {
+      const QT = [{ p: 0, pts: 6 }, { p: 1, pts: 4 }, { p: 2, pts: 8 }, { p: 3, pts: 3 }, { p: 0, pts: 9 }, { p: 1, pts: 12, q: 1 }, { p: 2, pts: 5 }, { p: 3, pts: 7 }, { p: 0, pts: 2 }, { p: 1, pts: 6 }, { p: 2, pts: 0 }, { p: 3, pts: 10 }];
+      await P.evaluate(() => { window.showView('new'); window.quickStart('qwirkle'); }); await L.sleep(450);
+      await P.evaluate(() => { for (const n of ['Audrey', 'Zach', 'Sam']) { const i = document.getElementById('new-player-name'); if (i) { i.value = n; window.addPlayer(); } } window.startGame(); }); await L.sleep(800);
+      await P.evaluate((T) => { const U = window.QwirkleUI; for (const t of T) { U.selectPlayer(t.p); if (t.pts) U.addPoints(t.pts); if (t.q) U.toggleQwirkle(); U.addTurn(); } }, QT); await L.sleep(300);
+      await ovScan('qwirkle mid-game (12 turns, nothing drafted: Pass / Swap)');
+      const cta0 = await P.evaluate(() => { const b = document.getElementById('qw-btn-add'), c = getComputedStyle(b), r = b.getBoundingClientRect(); return { txt: b.textContent.trim(), mode: b.dataset.mode, pos: getComputedStyle(b.parentElement).position, w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, rad: c.borderRadius, bg: c.backgroundColor }; });
+      check(T('qwirkle: Pass / Swap is in normal flow (not sticky, full-width navy pill from 1539ae3, >= 44px tall)'), /Pass/.test(cta0.txt) && cta0.pos === 'static' && cta0.h >= 44, cta0);
+      await P.evaluate(() => { const U = window.QwirkleUI; U.addPoints(7); U.addPoints(12); U.toggleQwirkle(); U.toggleWentOut(); }); await L.sleep(200);
+      const cta1 = await P.evaluate(() => { const b = document.getElementById('qw-btn-add'); return { txt: b.textContent.trim(), mode: b.dataset.mode, h: Math.round(b.getBoundingClientRect().height) }; });
+      check(T('qwirkle: with points drafted the same button reads Add Turn'), cta1.txt === 'Add Turn' && cta1.h >= 44, cta1);
+      await ovScan('qwirkle draft (19 pts + Qwirkle + Went Out: Add Turn)');
+      await P.evaluate(() => { window.QwirkleUI.clearTurn(); document.getElementById('qw-custom-add').click(); }); await L.sleep(200);
+      await ovScan('qwirkle validation message shown');
+      await P.evaluate(() => { window.QwirkleUI.clearTurn(); document.getElementById('qw-history-drawer').open = true; }); await L.sleep(250);
+      await ovScan('qwirkle Turn History open (12 rows)');
+      await P.evaluate(() => { document.getElementById('qw-history-drawer').open = false; window.scrollTo(0, 0); }); await L.sleep(150);
+      await P.click('#v262-delete'); await L.sleep(400);
+      const dm = await P.evaluate(() => { const m = document.getElementById('v262-del-modal'); return !!m && !m.hidden && m.checkVisibility(); });
+      check(T('qwirkle: Delete sheet opens'), dm, dm); await ovScan('qwirkle Delete sheet', { scope: '#v262-del-modal' });
+      await P.evaluate(() => window.TallyItV262.closeDelete()); await L.sleep(250);
+      await P.evaluate(() => { const U = window.QwirkleUI; U.selectPlayer(0); U.addPoints(5); U.toggleWentOut(); U.addTurn(); }); await L.sleep(600);
+      const em = await P.evaluate(() => { const m = document.getElementById('v21-end-game-modal'); return !!m && m.checkVisibility() && m.getBoundingClientRect().width > 100; });
+      check(T('qwirkle: game over opens the End game sheet'), em, em); await ovScan('qwirkle End game sheet', { scope: '#v21-end-game-modal' });
+      await P.keyboard.press('Escape'); await P.evaluate(() => { const m = document.getElementById('v21-end-game-modal'); if (m && !m.hidden) { const c = m.querySelector('button'); } }); await L.sleep(200);
+      await ovScan('qwirkle game over screen');
+      await P.evaluate(() => { try { window.discardGame(); } catch (_) {} }); await L.sleep(350);
+    }
     // identical bar across games (same position/size/typography; only colors differ)
     const ref = sig['flip7'];
     const same = GAMES.every((g) => JSON.stringify(sig[g].rects) === JSON.stringify(ref.rects) && JSON.stringify(sig[g].sty) === JSON.stringify(ref.sty) && JSON.stringify(sig[g].barRect.slice(0, 3)) === JSON.stringify(ref.barRect.slice(0, 3)));
     check(T('dock identical in all 11 games: same top edge, width, button rects, size/type/radius'), same, GAMES.map((g) => [g, sig[g].rects.join(';'), sig[g].barRect.join(',')]));
     const uk = Object.keys(undoSig); const u0 = undoSig[uk[0]];
-    check(T(`Undo pill identical across ${uk.join('/')}: same height, font size/weight/family, radius, icon size`), uk.length === 5 && uk.every((g) => ['h', 'fs', 'fw', 'ff', 'rad', 'tt', 'icon'].every((k) => undoSig[g][k] === u0[k])), uk.map((g) => [g, undoSig[g].h, undoSig[g].w, undoSig[g].fs, undoSig[g].fw, undoSig[g].ff, undoSig[g].rad, undoSig[g].icon]));
+    check(T(`Undo pill identical across ${uk.join('/')}: same height, font size/weight/family, radius, icon size`), uk.length === (UNDO.carcassonne ? 6 : 5) && uk.every((g) => ['h', 'fs', 'fw', 'ff', 'rad', 'tt', 'icon'].every((k) => undoSig[g][k] === u0[k])), uk.map((g) => [g, undoSig[g].h, undoSig[g].w, undoSig[g].fs, undoSig[g].fw, undoSig[g].ff, undoSig[g].rad, undoSig[g].icon]));
     const colors = new Set(GAMES.map((g) => sig[g].barBg));
     check(T(`dock tray keeps each game's own surface colour (${colors.size} distinct tray backgrounds)`), colors.size >= 9, [...colors]);
     // Play with a game started then left: still safe

@@ -65,6 +65,7 @@ node v3/tests/spoons_tests.js
 node v3/tests/v24_tests.js
 node v3/tests/v26_record_tools_tests.js
 node v3/tests/catan_board_tests.js
+node v3/tests/carcassonne_tests.js
 
 # Backend adapters
 node tests/v24_backend.test.js

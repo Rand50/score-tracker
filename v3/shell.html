@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0c0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<!-- apple-mobile-web-app-status-bar-style removed (v26.2): black-translucent lets iOS 26/27 Home Screen apps blur the top ~110px of the page -->
-<script>try{if(navigator.standalone===true)document.documentElement.setAttribute('data-standalone','1');}catch(e){}</script>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"> <!-- kept on purpose (v26.2.1): only black-translucent lets each game's background run under the status bar; iOS 26/27 then blurs the top ~112px, so every interactive element starts below that line (--tt-sat-c in v262_controls.css) -->
 <meta name="score-tracker-build" content="__BUILD__">
 <meta name="apple-mobile-web-app-title" content="TallyIt">
 <title>TallyIt — Score Tracker</title>
@@ -318,7 +317,6 @@ __V23_CSS__
 </style>
 </head>
 <body>
-<div class="tt-edge-strip" aria-hidden="true"></div>
 <!-- Build: __BUILD__ -->
 
 <!-- Login: starts hidden until getSession() resolves -->
@@ -526,6 +524,13 @@ __V21_STICKY_CTA__
             <g fill="#3f4a1c"><circle cx="22" cy="12.8" r="1.7"/><circle cx="36" cy="15.6" r="1.6"/></g></symbol>
         </defs>
       </svg>
+
+      <!-- v26.2.1: the uniform labeled Undo pill (same component as every other game). Shown only when the engine exposes carcUndo/carcCanUndo; enabled state follows carcCanUndo() (v262_controls.js ccUndoSync). -->
+      <div class="cc-top" id="cc-top" hidden>
+        <button type="button" id="cc-undo" class="cc-undo tt-undo" onclick="window.carcUndo &amp;&amp; window.carcUndo()" aria-label="Undo last score" disabled>
+          <svg class="tt-undo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="tt-undo-lbl">Undo</span>
+        </button>
+      </div>
 
       <header class="cc-parch cc-banner">
         <h1 class="cc-title" id="cc-title">Carcassonne</h1>
@@ -772,6 +777,11 @@ __RK_LOGIC__
 <!-- 7 Wonders scoring logic (window.SevenWondersLogic): 7 categories + expansions, optimal Science with Wilds, coins→VP, coin tiebreaker, undo, finish payloads -->
 <script id="seven-wonders-logic">
 __SW_LOGIC__
+</script>
+
+<!-- Carcassonne scoring logic (window.CarcassonneLogic, window.carcUndo, window.carcCanUndo): feature + final-tally entries, capped undo stack -->
+<script id="carcassonne-logic">
+__CARC_LOGIC__
 </script>
 
 <!-- v23 Hearts scoring (window.TallyItHearts): pass cycle, 26-pt validation, Q of Spades, Shoot the Moon, J of Diamonds, undo -->
