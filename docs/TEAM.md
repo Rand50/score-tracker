@@ -33,7 +33,7 @@ One owner per module and per shared file in a given task. Shared files (`v3/engi
 | `v3/assets/games/` | Play tile sources; build copies them to `assets/games/` |
 | `v3/tests/` | Node unit tests for game logic and record tools |
 | `tests/` | Backend JS tests, SQL scenarios, local Postgres harness scripts |
-| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql` | Numbered, idempotent migrations (apply in this order) |
+| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql`, `supabase_v27_*.sql` | Numbered, idempotent migrations (apply in this order) |
 | `sw.js` | Service worker; `CACHE_NAME` must change every ship |
 | `docs/research/ai_slop_ui.md` | Full anti-slop research and the 20-rule checklist |
 | `docs/TEAM.md` | This file |
@@ -128,7 +128,7 @@ Example of a prior value: `v26.2-uniform-controls-safe-top-2026-11-28`. HTML is 
 ./tests/run_vNN_sql.sh
 ```
 
-Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, then the new `supabase_vNN_*.sql`.
+Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, `supabase_v27_test_account_exclusion.sql`, then the new `supabase_vNN_*.sql`.
 
 ### Live SQL (Release & QA only)
 
