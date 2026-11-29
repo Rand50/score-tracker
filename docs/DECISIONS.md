@@ -16,6 +16,7 @@ Source: Score Tracker Manager memory, handed over 2026-11-28. Newest decisions g
 - 2026-11-28: History list is hybrid: B mini scorecards in each game's palette, A date grouping, C search + multi-select game strip, Filter sheet (date presets/custom, player, group); Delete moves into detail view as owner-only with confirm; Linked comes off the rows.
 - 2026-11-28: Every game has identical leave / log-save / delete controls. Every screen clears the iPhone 18 Pro safe area in the Home Screen web app. No blur behind text or controls.
 - 2026-11-28: Anti-slop principle: every UI element needs a reason to exist and a reason for where it sits. Personality (official art, game palettes) counts as a reason.
+- 2026-11-28 (Score Tracker Manager): Lock a deleted-account seat only when game_participants.deleted_at is set. Never lock on the display name 'Deleted player'. Never lock a guest (user_id null, deleted_at null). The client refuses edits to that seat's score, is_winner, and seat_order, plus rename, reassign, relink, and omitting the seat. The stored score and is_winner are kept. Other seats stay editable. The server also enforces the lock, including claims.
 
 ## Standing release rules
 - Check every change on every game and screen at phone, tablet and desktop; iPhone 3x sharpness; no sideways scroll.
