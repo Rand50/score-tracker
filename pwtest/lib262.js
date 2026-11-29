@@ -29,6 +29,7 @@ async function open(b, vp, port, opts = {}) {
 const VPS = [
   { n: 'phone', w: 390, h: 844, s: 3, m: true, top: 59, bottom: 34 },
   { n: 'phone402', w: 402, h: 874, s: 3, m: true, top: 62, bottom: 34 },
+  { n: 'phone402i0', w: 402, h: 812, s: 3, m: true, top: 0, bottom: 34 }, // v26.2: default status-bar style (new Home Screen installs): the OS owns the 62px bar, top inset 0
   { n: 'phone440', w: 440, h: 956, s: 3, m: true, top: 62, bottom: 34 },
   { n: 'ipadP', w: 820, h: 1180, s: 2, m: true, top: 24, bottom: 20 },
   { n: 'ipadL', w: 1180, h: 820, s: 2, m: true, top: 24, bottom: 20 },

@@ -58,7 +58,7 @@ body.theme-spoons .sp-ico { width: 20px; height: 20px; flex: 0 0 auto; fill: non
 body.theme-spoons .sp-topbar {
   position: sticky; top: 0; z-index: 20;
   width: min(100vw, 560px); margin-left: calc(50% - min(100vw, 560px) / 2);
-  padding: calc(8px + var(--tt-sat-c)) 14px 10px; box-sizing: border-box;
+  padding: calc(12px + var(--tt-sat-c)) 14px 10px; box-sizing: border-box;
   background-color: var(--sp-oak-2);
   background-image:
     repeating-linear-gradient(90deg, rgba(110, 69, 32, 0.00) 0 38px, rgba(110, 69, 32, 0.10) 38px 40px, rgba(110, 69, 32, 0.00) 40px 93px, rgba(255, 233, 196, 0.10) 93px 95px),

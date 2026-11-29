@@ -1038,7 +1038,6 @@
           <h3>Game Options</h3>
           <div class="f7-sheet-lbl">Target score</div>
           <div class="f7-targets">${F7_TARGETS.map((v) => `<button type="button" class="f7-tgt${v === t ? ' on' : ''}" id="f7-tgt-${v}" onclick="f7SetTarget(${v})">${v}</button>`).join('')}</div>
-          <button type="button" class="f7-sbtn primary" id="f7-opt-finish" onclick="f7CloseSheet();openEndGameModal()"><svg class="v24-2-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H5a3 3 0 0 0 3 4"/><path d="M16 6h3a3 3 0 0 1-3 4"/><path d="M12 13v4"/><path d="M8.5 20h7"/><path d="M10 17h4v3h-4z"/></svg><span>Finish &amp; Save Game</span></button>
           <button type="button" class="f7-sbtn danger" id="f7-opt-reset" onclick="f7ResetScores()">↻ Reset Scores</button>
           <button type="button" class="f7-sbtn danger" id="f7-opt-discard" onclick="f7CloseSheet();openEndGameModal()">Discard Game</button>
           <button type="button" class="f7-sbtn" onclick="f7CloseSheet()">Close</button>

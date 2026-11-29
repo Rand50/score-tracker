@@ -63,8 +63,15 @@ let server;
       const lab = v === 'social' ? 'friends' : v === 'active' ? 'tracker-empty' : v;
       await probeTop(lab); await probeLayout(lab); await shot(lab);
     }
+    // ---------- iOS top-blur fix (v26.2): no black-translucent status bar, no guessed top padding ----------
+    { const mt = await P.evaluate(() => { const m = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'); const cs = getComputedStyle(document.documentElement);
+        return { meta: m ? m.getAttribute('content') : null, fb: document.documentElement.style.getPropertyValue('--tt-sat-fb'), fbClass: document.documentElement.classList.contains('v262-sat-fallback'), sat: cs.getPropertyValue('--tt-sat').trim(), satPx: (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:var(--tt-sat)'; document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })() }; });
+      check(T('no apple-mobile-web-app-status-bar-style=black-translucent meta'), mt.meta !== 'black-translucent', mt);
+      check(T(`--tt-sat is the real inset (${mt.satPx}px = ${vp.top}px), --tt-sat-fb is not set and no fallback class`), Math.abs(mt.satPx - vp.top) < 0.5 && !mt.fb && !mt.fbClass, mt);
+    }
     // ---------- every game ----------
     const sig = {}; let flip7Shot = false;
+    const undoSig = {}; const UNDO = { flip7: '#f7-undo', hearts: '#ht-btn-undo', ohhell: '#oh-btn-undo', qwirkle: '#qw-btn-undo', spoons: '#sp-btn-undo-top' }; const UNDO_D = 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8|M3 3v5h5';
     for (const g of GAMES) {
       await P.evaluate((g) => { window.showView('new'); window.quickStart(g); }, g); await L.sleep(450);
       await probeTop('setup-' + g);
@@ -77,21 +84,117 @@ let server;
         const btns = ['v262-leave', 'v262-log', 'v262-delete'].map((id) => q(id));
         const sty = (e) => { const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.borderRadius, c.height, c.fontFamily.slice(0, 20)].join('|'); };
         return { barVis: vis(bar), barRect: r(bar), rects: btns.map(r), sty: btns.map(sty), txt: btns.map((e) => e.textContent.trim()), legacyVisible: LEG.filter((id) => q(id) && vis(q(id))),
-          allVis: btns.every(vis), theme: document.body.className, barBg: getComputedStyle(bar).backgroundColor, W: innerWidth, sw: document.documentElement.scrollWidth, sticky: getComputedStyle(bar).position,
+          allVis: btns.every(vis), theme: document.body.className, barBg: getComputedStyle(bar.querySelector('.v262-ctl-in')).backgroundColor, W: innerWidth, sw: document.documentElement.scrollWidth, sticky: getComputedStyle(bar).position,
           leaveTopGap: btns[0].getBoundingClientRect().top, hit: btns.map((e) => { const b = e.getBoundingClientRect(); const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!t && (t === e || e.contains(t)); }) };
       }, LEGACY);
       check(T(`${g}: control bar visible with Leave / Log / Delete`), info.barVis && info.allVis && info.txt.join(',') === 'Leave,Log,Delete', info);
       check(T(`${g}: all three buttons are tappable (nothing covers them)`), info.hit.every(Boolean), info);
       check(T(`${g}: old per-game leave/finish/end buttons are gone from view`), info.legacyVisible.length === 0, info.legacyVisible);
-      check(T(`${g}: Leave button clears the status bar inset (${info.leaveTopGap}px >= ${vp.top} + 8)`), info.leaveTopGap >= vp.top + 8 - 0.5, info);
+      // v26.2 undo pill: labeled 'Undo' + counter-clockwise rotate icon (not a back arrow), same size/type in every game that has a top Undo
+      if (UNDO[g]) {
+        const u = await P.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const cs = getComputedStyle(e), b = e.getBoundingClientRect(); const sv = e.querySelector('svg'); const sb = sv && sv.getBoundingClientRect();
+          const d = sv ? [...sv.querySelectorAll('path')].map((p) => p.getAttribute('d')).join('|') || ((sv.querySelector('use') && document.querySelector(sv.querySelector('use').getAttribute('href')) ? [...document.querySelector(sv.querySelector('use').getAttribute('href')).querySelectorAll('path')].map((p) => p.getAttribute('d')).join('|') : '')) : '';
+          const t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+          return { sel, text: e.textContent.trim(), h: Math.round(b.height * 10) / 10, w: Math.round(b.width * 10) / 10, top: Math.round(b.top * 10) / 10, left: Math.round(b.left * 10) / 10, fs: cs.fontSize, fw: cs.fontWeight, ff: cs.fontFamily.slice(0, 20), rad: cs.borderRadius, tt: cs.textTransform, icon: sb ? Math.round(sb.width) + 'x' + Math.round(sb.height) : null, d, hit: !!t && (t === e || e.contains(t)), vis: cs.display !== 'none' && b.width > 0 }; }, UNDO[g]);
+        check(T(`${g}: Undo is a labeled pill ('Undo' text + rotate-ccw icon), >= 44px tall and wide, tappable`), u && u.vis && u.text === 'Undo' && u.h >= 44 && u.w >= 44 && u.d === UNDO_D && u.hit, u);
+        check(T(`${g}: Undo pill clears the status bar inset (${u && u.top} >= ${vp.top} + 8)`), u && u.top >= vp.top + 8 - 0.5, u);
+        undoSig[g] = u;
+      }
+      const geo = await P.evaluate(([sat, sab]) => {
+        const H = document.documentElement.clientHeight, dock = document.getElementById('v262-ctl').getBoundingClientRect(), nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+        const btns = ['v262-leave', 'v262-log', 'v262-delete'].map((id) => document.getElementById(id).getBoundingClientRect());
+        const inDock = (e) => e.closest('#v262-ctl, .bottom-nav, #v262-del-modal, #v21-end-game-modal');
+        const visible = (e) => { const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05 && cs.pointerEvents !== 'none' && r.width > 3 && r.height > 3; };
+        const sel = '#view-active button, #view-active a, #view-active input, #view-active select, #view-active textarea, #view-active [onclick], #view-active h1, #view-active h2, #view-active h3, #view-active p, #view-active span, #view-active label, #view-active div';
+        const leafy = (e) => /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.hasAttribute('onclick') || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        let minTop = 9999; const offenders = [], pinned = [];
+        for (const e of document.querySelectorAll(sel)) {
+          if (inDock(e) || !visible(e) || !leafy(e)) continue;
+          const r = e.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < H) minTop = Math.min(minTop, r.top);
+          const cs = getComputedStyle(e);
+          let isPinned = cs.position === 'fixed'; if (cs.position === 'sticky') { const t0 = r.top; e.style.position = 'static'; const t1 = e.getBoundingClientRect().top; e.style.position = ''; isPinned = Math.abs(t0 - t1) > 1; }
+          if (isPinned && r.bottom > dock.top + 1 && r.top < dock.bottom - 1) pinned.push(e.tagName + '#' + e.id + '.' + (e.className + '').slice(0, 24));
+        }
+        return { H, dockTop: dock.top, dockBottom: dock.bottom, navTop: nav.top, minTop, btnH: btns.map((r) => r.height), btnTop: btns.map((r) => Math.round(r.top * 10) / 10), pinned: pinned.slice(0, 5), sab };
+      }, [vp.top, vp.bottom]);
+      check(T(`${g}: dock sits flush above the bottom nav (dock bottom ${Math.round(geo.dockBottom)} <= nav top ${Math.round(geo.navTop)}) and above the ${vp.bottom}px home-indicator inset`), geo.dockBottom <= geo.navTop + 1 && geo.dockBottom <= geo.H - vp.bottom + 1, geo);
+      check(T(`${g}: dock buttons are >= 44px tall (${geo.btnH.join('/')})`), geo.btnH.every((h) => h >= 44), geo);
+      check(T(`${g}: topmost content clears the status bar by >= 8px (${Math.round(geo.minTop)}px vs inset ${vp.top})`), geo.minTop >= vp.top + 8 - 0.5, geo);
+      check(T(`${g}: no pinned (fixed/sticky) game control sits under the dock at scroll 0`), geo.pinned.length === 0, geo);
       check(T(`${g}: no sideways scroll`), info.sw <= info.W, info);
+      // v26.2 dock, option C (themed tray): one geometry in every game, 2px frame, radius set 16/12, 15px/600 system type, 1.75px icons, AA labels
+      const tray = await P.evaluate((sab) => {
+        const H = document.documentElement.clientHeight, W = document.documentElement.clientWidth, inn = document.querySelector('#v262-ctl .v262-ctl-in'), cs = getComputedStyle(inn), b = inn.getBoundingClientRect();
+        const btns = [...inn.querySelectorAll('.v262-btn')], bs = btns.map((e) => e.getBoundingClientRect()), bc = btns.map((e) => getComputedStyle(e));
+        const lum = (c) => { const m = (c.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+        const solid = (c) => { const m = c.match(/[\d.]+/g) || []; return m.length < 4 || parseFloat(m[3]) > 0.9; };
+        const cr = btns.map((e, i) => { const fg = getComputedStyle(e.querySelector('.v262-lbl')).color; const bg = solid(bc[i].backgroundColor) ? bc[i].backgroundColor : cs.backgroundColor; const a = lum(fg), c = lum(bg); return Math.round(((Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05)) * 100) / 100; });
+        const stroke = [...inn.querySelectorAll('.v262-ico, .v262-ico *')].map((e) => getComputedStyle(e).strokeWidth);
+        const dockH = getComputedStyle(document.documentElement).getPropertyValue('--v262-dock-h').trim();
+        return { W, H, l: b.left, w: b.width, h: b.height, bottom: b.bottom, expBottom: H - (82 + sab + 6), expW: Math.min(W - 28, 340), bw: cs.borderTopWidth, rad: cs.borderTopLeftRadius,
+          brad: bc.map((c) => c.borderTopLeftRadius), fs: bc.map((c) => c.fontSize + '/' + c.fontWeight), ff: bc.map((c) => c.fontFamily.slice(0, 14)), bw3: bs.map((r) => Math.round(r.width * 10) / 10), bh: bs.map((r) => r.height),
+          cr, stroke: [...new Set(stroke)], dockH, pad: parseFloat(getComputedStyle(document.body).paddingBottom), expPad: 78 + 82 + sab - 8, filt: [inn, ...btns].every((e) => { const c = getComputedStyle(e); return (c.backdropFilter || 'none') === 'none' && c.filter === 'none'; }), surfSolid: solid(cs.backgroundColor) };
+      }, vp.bottom);
+      check(T(`${g}: dock tray ${Math.round(tray.w)}x${Math.round(tray.h)} = min(viewport - 28, 340) x 56, centered, bottom edge ${Math.round(tray.bottom)} = 6px above the tallest-nav line`), Math.abs(tray.w - tray.expW) < 0.6 && Math.abs(tray.h - 56) < 0.6 && Math.abs(tray.l - (tray.W - tray.w) / 2) < 0.6 && Math.abs(tray.bottom - tray.expBottom) < 0.6, tray);
+      check(T(`${g}: tray uses the one radius set and frame (16px tray, 12px segments, 2px frame)`), tray.rad === '16px' && tray.bw === '2px' && tray.brad.every((r) => r === '12px'), tray);
+      check(T(`${g}: dock labels are the shared 15px/600 system type (no per-game face or size)`), tray.fs.every((f) => f === '15px/600') && new Set(tray.ff).size === 1 && /apple-system/.test(tray.ff[0]), tray);
+      check(T(`${g}: three equal segments, each >= 44px (${tray.bw3.join('/')} x ${tray.bh.join('/')})`), Math.max(...tray.bw3) - Math.min(...tray.bw3) < 0.6 && tray.bw3.every((x) => x >= 44) && tray.bh.every((x) => x >= 44), tray);
+      check(T(`${g}: dock icons are 1.75px stroke`), tray.stroke.length > 0 && tray.stroke.every((x) => x === '1.75px'), tray.stroke);
+      check(T(`${g}: dock labels meet AA contrast (${tray.cr.join('/')})`), tray.cr.every((x) => x >= 4.5), tray);
+      check(T(`${g}: no blur/filter on the dock, tray surface opaque`), tray.filt && tray.surfSolid, tray);
+      check(T(`${g}: --v262-dock-h is the tray's real reserve (78px) and page bottom padding = ${tray.expPad}px`), tray.dockH === '78px' && Math.abs(tray.pad - tray.expPad) < 0.6, tray);
+      // v26.2: no blur behind anything pinned. Every element (and ::before/::after) whose computed position is sticky or fixed, visible or not,
+      // at the top and at the bottom of the scroll: backdrop-filter and -webkit-backdrop-filter must be none and filter must not blur.
+      const blurScan = async () => P.evaluate(() => {
+        const bad = []; const d = (e, ps) => (e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + (ps || '')).slice(0, 80);
+        let n = 0;
+        for (const e of document.querySelectorAll('*')) {
+          for (const ps of [null, '::before', '::after']) {
+            const c = getComputedStyle(e, ps); if (c.position !== 'sticky' && c.position !== 'fixed') continue; if (ps && (c.content === 'none' || c.content === 'normal')) continue;
+            n++; const bf = c.backdropFilter || 'none', wbf = c.webkitBackdropFilter || 'none', f = c.filter || 'none';
+            if (bf !== 'none' || wbf !== 'none' || /blur\(/.test(f)) bad.push(d(e, ps) + ' bf=' + bf + ' wbf=' + wbf + ' f=' + f);
+          }
+        }
+        return { n, bad };
+      });
+      const bz0 = await blurScan(); await P.evaluate(() => window.scrollTo(0, 999999)); await L.sleep(200); const bz1 = await blurScan(); await P.evaluate(() => window.scrollTo(0, 0)); await L.sleep(120);
+      check(T(`${g}: no sticky/fixed element has a backdrop-filter or blur filter (${bz0.n} pinned elements checked, top and bottom of scroll)`), bz0.bad.length === 0 && bz1.bad.length === 0, { top: bz0.bad.slice(0, 6), bottom: bz1.bad.slice(0, 6) });
+      // iOS top edge (v26.2): empty fixed strip carries this game's page colour (tested in standalone mode via html[data-standalone])
+      const es = await P.evaluate(() => { const e = document.querySelector('.tt-edge-strip'); if (!e) return null; document.documentElement.setAttribute('data-standalone', '1'); const c = getComputedStyle(e), r = e.getBoundingClientRect(); const m = (c.backgroundColor.match(/[\d.]+/g) || []);
+        const o = { first: document.body.firstElementChild === e, pos: c.position, top: r.top, h: r.height, w: r.width, W: innerWidth, a: m.length > 3 ? parseFloat(m[3]) : (m.length ? 1 : 0), bg: c.backgroundColor, pe: c.pointerEvents, z: c.zIndex, op: parseFloat(c.opacity), vis: c.visibility, bf: c.backdropFilter, f: c.filter };
+        document.documentElement.removeAttribute('data-standalone'); o.hiddenOutside = getComputedStyle(e).display === 'none'; return o; });
+      check(T(`${g}: top edge strip (standalone): first body child, fixed at top 0, >10px tall, >=90% wide, opaque page colour, no blur, inert`), !!es && es.first && es.pos === 'fixed' && Math.abs(es.top) < 0.5 && es.h > 10 && es.w >= 0.9 * es.W && es.a >= 0.75 && es.pe === 'none' && es.op >= 0.1 && es.vis === 'visible' && es.bf === 'none' && es.f === 'none', es);
+      check(T(`${g}: top edge strip is display:none outside a standalone app`), !!es && es.hiddenOutside, es);
       sig[g] = info;
       await probeTop('score-' + g); await probeLayout('score-' + g);
       await shot('score_' + g);
       if (g === 'flip7') await P.screenshot({ path: `${OUT}/${vp.n}_FLIP7_controls.png` });
+      if (g === 'flip7') {
+        const f7 = await P.evaluate(() => ({ gear: !!document.getElementById('f7-options'), top: [...document.querySelectorAll('#flip7-board .f7-top button')].map((e) => e.id) }));
+        check(T('flip7: gear button (#f7-options) is gone; top bar = Undo | 200 PTS | +'), !f7.gear && f7.top.join() === 'f7-undo,f7-target,f7-add-player', f7);
+        await P.click('#f7-target'); await L.sleep(250);
+        const sh = await P.evaluate(() => { const s = document.getElementById('f7-sheet'); return { open: !s.hidden, tgt: s.querySelectorAll('.f7-tgt').length, fin: !!document.getElementById('f7-opt-finish'), btns: [...s.querySelectorAll('.f7-sbtn')].map((b) => b.textContent.trim()) }; });
+        check(T('flip7: the 200 PTS pill opens the target picker; no duplicate Finish & Save in that sheet'), sh.open && sh.tgt === 3 && !sh.fin && !sh.btns.some((t) => /Finish/i.test(t)), sh);
+        check(T('flip7: the target sheet has no Discard Game (dock Delete covers it); targets, Reset Scores and Close remain'), sh.open && sh.tgt === 3 && !sh.btns.some((t) => /Discard/i.test(t)) && sh.btns.some((t) => /Reset Scores/.test(t)) && sh.btns.some((t) => /^Close$/.test(t)), sh);
+        const noDisc = await P.evaluate(() => !document.getElementById('f7-opt-discard') && typeof window.discardGame === 'function');
+        check(T('flip7: #f7-opt-discard is not in the DOM and discardGame() still exists'), noDisc, noDisc);
+        await P.evaluate(() => window.f7CloseSheet()); await L.sleep(150);
+      }
       // sticky: scroll and make sure the bar holds the top
-      const stick = await P.evaluate(async () => { window.scrollTo(0, 400); await new Promise((r) => setTimeout(r, 150)); const b = document.getElementById('v262-ctl').getBoundingClientRect(); const sy = scrollY; window.scrollTo(0, 0); return { top: b.top, sy }; });
-      check(T(`${g}: bar stays pinned to the top while scrolling (top=${stick.top}, scrollY=${stick.sy})`), stick.sy === 0 || Math.abs(stick.top) < 1, stick);
+      const r0 = info.barRect;
+      const stick = await P.evaluate(async () => { window.scrollTo(0, 999999); await new Promise((r) => setTimeout(r, 250)); const dock = document.getElementById('v262-ctl').getBoundingClientRect(), H = document.documentElement.clientHeight; const sy = scrollY;
+        const inDock = (e) => e.closest('#v262-ctl, .bottom-nav, #v262-del-modal, #v21-end-game-modal');
+        const visible = (e) => { const cs = getComputedStyle(e), r = e.getBoundingClientRect(); return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.05 && cs.pointerEvents !== 'none' && r.width > 3 && r.height > 3; };
+        const leafy = (e) => /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(e.tagName) || e.hasAttribute('onclick') || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        const nav = document.querySelector('.bottom-nav').getBoundingClientRect(); const hid = [];
+        for (const e of document.querySelectorAll('#view-active button, #view-active a, #view-active input, #view-active select, #view-active textarea, #view-active [onclick], #view-active h1, #view-active h2, #view-active h3, #view-active p, #view-active span, #view-active label, #view-active div')) {
+          if (inDock(e) || !visible(e) || !leafy(e)) continue; const r = e.getBoundingClientRect(); if (r.height > 400) continue;
+          if (r.bottom > dock.top + 1 && r.top < H && r.top < nav.bottom) hid.push(e.tagName + '#' + e.id + '.' + (e.className + '').slice(0, 24) + '@' + Math.round(r.top) + '-' + Math.round(r.bottom));
+        }
+        window.scrollTo(0, 0); return { top: dock.top, bottom: dock.bottom, sy, hid: hid.slice(0, 6), dockTop: dock.top }; });
+      check(T(`${g}: dock does not move while scrolling (fixed; top ${Math.round(stick.top)} vs ${Math.round(r0[1])})`), Math.abs(stick.top - r0[1]) < 1.5, { stick, r0 });
+      check(T(`${g}: scrolled to the very bottom nothing is hidden behind the dock or nav`), stick.hid.length === 0, stick);
       if (FULLFLOW(vp.n)) {
         // Leave keeps the game in progress
         await P.click('#v262-leave'); await L.sleep(500);
@@ -138,10 +241,12 @@ let server;
     }
     // identical bar across games (same position/size/typography; only colors differ)
     const ref = sig['flip7'];
-    const same = GAMES.every((g) => JSON.stringify(sig[g].rects) === JSON.stringify(ref.rects) && JSON.stringify(sig[g].sty) === JSON.stringify(ref.sty) && JSON.stringify(sig[g].barRect) === JSON.stringify(ref.barRect));
-    check(T('control bar identical in all 11 games: same rects, same size/type/radius'), same, GAMES.map((g) => [g, sig[g].rects.join(';'), sig[g].barRect.join(',')]));
+    const same = GAMES.every((g) => JSON.stringify(sig[g].rects) === JSON.stringify(ref.rects) && JSON.stringify(sig[g].sty) === JSON.stringify(ref.sty) && JSON.stringify(sig[g].barRect.slice(0, 3)) === JSON.stringify(ref.barRect.slice(0, 3)));
+    check(T('dock identical in all 11 games: same top edge, width, button rects, size/type/radius'), same, GAMES.map((g) => [g, sig[g].rects.join(';'), sig[g].barRect.join(',')]));
+    const uk = Object.keys(undoSig); const u0 = undoSig[uk[0]];
+    check(T(`Undo pill identical across ${uk.join('/')}: same height, font size/weight/family, radius, icon size`), uk.length === 5 && uk.every((g) => ['h', 'fs', 'fw', 'ff', 'rad', 'tt', 'icon'].every((k) => undoSig[g][k] === u0[k])), uk.map((g) => [g, undoSig[g].h, undoSig[g].w, undoSig[g].fs, undoSig[g].fw, undoSig[g].ff, undoSig[g].rad, undoSig[g].icon]));
     const colors = new Set(GAMES.map((g) => sig[g].barBg));
-    check(T(`control bar keeps each game's theme color (${colors.size} distinct backgrounds)`), colors.size >= 9, [...colors]);
+    check(T(`dock tray keeps each game's own surface colour (${colors.size} distinct tray backgrounds)`), colors.size >= 9, [...colors]);
     // Play with a game started then left: still safe
     await P.evaluate(() => window.showView('new')); await L.sleep(400); await probeTop('play-after');
     check(T('zero console/page errors'), errs.length === 0, errs);

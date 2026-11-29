@@ -33,7 +33,7 @@ One owner per module and per shared file in a given task. Shared files (`v3/engi
 | `v3/assets/games/` | Play tile sources; build copies them to `assets/games/` |
 | `v3/tests/` | Node unit tests for game logic and record tools |
 | `tests/` | Backend JS tests, SQL scenarios, local Postgres harness scripts |
-| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql` | Numbered, idempotent migrations (apply in this order) |
+| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql`, `supabase_v27_*.sql`, `supabase_v28_*.sql` | Numbered, idempotent migrations (apply in this order) |
 | `sw.js` | Service worker; `CACHE_NAME` must change every ship |
 | `docs/research/ai_slop_ui.md` | Full anti-slop research and the 20-rule checklist |
 | `docs/TEAM.md` | This file |
@@ -64,6 +64,7 @@ Always rebuild from `v3/` sources. Do not hand-edit `game_tracker.html`.
 node v3/tests/spoons_tests.js
 node v3/tests/v24_tests.js
 node v3/tests/v26_record_tools_tests.js
+node v3/tests/catan_board_tests.js
 
 # Backend adapters
 node tests/v24_backend.test.js
@@ -127,7 +128,11 @@ Example of a prior value: `v26.2-uniform-controls-safe-top-2026-11-28`. HTML is 
 ./tests/run_vNN_sql.sh
 ```
 
-Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, then the new `supabase_vNN_*.sql`.
+Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, `supabase_v27_test_account_exclusion.sql`, `supabase_v28_pgcrypto_search_path.sql`, then the new `supabase_vNN_*.sql`.
+
+`tests/supabase_auth_stub.sql` creates pgcrypto in schema `extensions` (mirroring Supabase), so functions with `search_path=public` must call `extensions.gen_random_bytes`. Without v28, `create_participant_claim` fails the same way it does on live.
+
+`tests/run_v28_sql.sh` (port 54334) first reproduces the v24 claim bug on a database that has only stopped at v27, applies v28 three times, runs `tests/v28_sql_scenarios.sql`, and re-runs the v24-v27 scenario files with v28 applied. When `supabase_v29_account_deletion.sql` is in the tree, that harness applies it after v28.
 
 ### Live SQL (Release & QA only)
 

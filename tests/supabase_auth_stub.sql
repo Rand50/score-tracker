@@ -7,3 +7,11 @@ create or replace function auth.role() returns text language sql stable as $$ se
 grant usage on schema auth to anon, authenticated;
 grant execute on all functions in schema auth to anon, authenticated;
 grant select on auth.users to authenticated;
+
+-- Mirror Supabase: pgcrypto lives in schema extensions, not public.
+-- Migrations may still run "create extension if not exists pgcrypto;" which is a
+-- no-op once it exists here. Functions with search_path=public must call
+-- extensions.gen_random_bytes (see supabase_v28_pgcrypto_search_path.sql).
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+

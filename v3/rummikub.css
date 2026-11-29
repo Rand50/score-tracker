@@ -51,7 +51,7 @@ body.theme-rummikub #rk-shell {
 body.theme-rummikub #view-active {
   max-width: 470px;
   margin: 0 auto;
-  padding: calc(10px + var(--tt-sat-c)) 12px 1rem;
+  padding: calc(12px + var(--tt-sat-c)) 12px 1rem;
 }
 
 body.theme-rummikub #rk-shell button,
