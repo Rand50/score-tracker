@@ -2,6 +2,7 @@
 
 Goal:
   A signed-in player can delete their TallyIt account from inside the app, download their data first, and land on a goodbye screen. Shared games stay in friends' History with their seat shown as "Deleted player".
+  The backend also sets `game_participants.deleted_at` on that seat (a living user or guest named "Deleted player" is not locked and cannot relink a deleted seat). UI can read `deleted_at` on `get_game_detail` participants; do not treat the display name as the lock.
 
 Context links:
   - Decisions (Rand, 2026-11-28 6:47 PM CT): Option A; delete right away (no grace period, no confirmation email); groups go to their longest-standing remaining member; the admin account cannot be deleted in the app. Manager to log these in `docs/DECISIONS.md`.

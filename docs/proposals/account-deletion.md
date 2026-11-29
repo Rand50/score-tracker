@@ -276,3 +276,10 @@ Safer implementation: also iterate `localStorage` and `sessionStorage` and remov
 4. Confirm the admin account stays undeletable in-app.
 
 No build until those are answered.
+
+
+## Follow-up (2026-11-28): lock deleted seats with `deleted_at`
+
+The Option A display name `'Deleted player'` is a label only. v24 claim and suggest paths match `user_id is null` plus `_v24_name_key(display_name)`, so a living user whose name_key is `deleted player` could relink a deleted seat, and a guest typed as `'Deleted player'` would be blocked by a name-only check.
+
+`_v29_anonymize_user` now also sets `game_participants.deleted_at = now()` (nullable timestamptz, default null). Claim, suggest, link, payload-link, and `update_game_record` skip or refuse rows with `deleted_at` set. An edit that tries to change a locked seat returns `{ok:false, error:'seat_deleted', message, participant_id}`; omitting the seat leaves it stored. Guest seats with `deleted_at` null stay editable and claimable even when the display name is `'Deleted player'`. `get_game_detail` exposes `deleted_at` as ISO timestamptz or null (not a name-derived flag). See `docs/DECISIONS.md`.

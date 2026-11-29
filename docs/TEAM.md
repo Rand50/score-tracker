@@ -138,6 +138,8 @@ Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_m
 
 `tests/run_v29_sql.sh` (port 54335) applies social..v28, applies v29 three times, runs `tests/v29_sql_scenarios.sql`, and re-runs the v24-v28 scenario files with v29 applied, diffed against a run without it.
 
+v29 also adds `game_participants.deleted_at` (set in `_v29_anonymize_user`) so a deleted seat is locked by the timestamp, not by the display name 'Deleted player'. See `docs/DECISIONS.md` (2026-11-28 Manager call) and the v29 header comment.
+
 ### Live SQL (Release & QA only)
 
 - Credentials come from the environment (for example `SUPABASE_ACCESS_TOKEN` for the Management API on project `lezfdnqqfejqyxqwlcfg`). **Never print, log, commit, or paste tokens.**
