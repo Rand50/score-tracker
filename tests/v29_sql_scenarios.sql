@@ -163,6 +163,10 @@ select pg_temp.chk('schema: exactly one creator FK per table after 3 applies',
 select pg_temp.chk('schema: creator columns nullable',
   (select count(*) from information_schema.columns where table_schema='public' and column_name='created_by'
      and table_name in ('games','groups') and is_nullable='YES') = 2);
+select pg_temp.chk('schema: game_participants.deleted_at is nullable timestamptz',
+  exists (select 1 from information_schema.columns
+           where table_schema='public' and table_name='game_participants'
+             and column_name='deleted_at' and data_type='timestamp with time zone' and is_nullable='YES'));
 select pg_temp.chk('schema: one v28 trigger on profiles',
   (select count(*) from pg_trigger where tgrelid='public.profiles'::regclass and tgname='trg_v29_profiles_anonymize') = 1);
 select pg_temp.chk('grants: anon cannot execute prepare/export',
@@ -262,9 +266,9 @@ select pg_temp.chk('GS: game row kept', exists (select 1 from public.games where
 select pg_temp.chk('GS: all 3 participant rows kept, scores unchanged',
   (select count(*) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000001') = 3
   and (select sum(score) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000001') = 21);
-select pg_temp.chk('GS: Alice seat -> Deleted player, user_id null, still winner',
+select pg_temp.chk('GS: Alice seat -> Deleted player, user_id null, deleted_at set, still winner',
   exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000001' and seat_order=0
-          and user_id is null and display_name='Deleted player' and score=10 and is_winner));
+          and user_id is null and display_name='Deleted player' and score=10 and is_winner and deleted_at is not null));
 select pg_temp.chk('GS: Bob seat untouched',
   exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000001'
           and user_id='00000000-0000-0000-0000-0000000000b1' and display_name='Bob'));
@@ -298,14 +302,14 @@ select pg_temp.chk('GT: team member anonymized, team label and guest kept',
    from public.games where id='aaaaaaaa-0000-0000-0000-000000000002'));
 select pg_temp.chk('GT: 4 participant rows, Alice row anonymized',
   (select count(*) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000002') = 4
-  and exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000002' and seat_order=0 and display_name='Deleted player' and user_id is null));
+  and exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000002' and seat_order=0 and display_name='Deleted player' and user_id is null and deleted_at is not null));
 select pg_temp.chk('GO: Bob''s game keeps creator, tie winner -> "Deleted player, Bob"',
   (select created_by = '00000000-0000-0000-0000-0000000000b1' and winner = 'Deleted player, Bob'
       and payload#>>'{players,1,name}' = 'Deleted player' and payload#>>'{players,0,name}' = 'Bob'
    from public.games where id='aaaaaaaa-0000-0000-0000-000000000003'));
 select pg_temp.chk('GO: Alice v24 link removed, seat anonymized',
   not exists (select 1 from public.game_participant_links where user_id='00000000-0000-0000-0000-0000000000a1')
-  and exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000003' and seat_order=1 and display_name='Deleted player' and user_id is null));
+  and exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000003' and seat_order=1 and display_name='Deleted player' and user_id is null and deleted_at is not null));
 select pg_temp.chk('GX: game only Alice was in is deleted (with its participants)',
   not exists (select 1 from public.games where id='aaaaaaaa-0000-0000-0000-000000000004')
   and not exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000004'));
@@ -363,6 +367,312 @@ select pg_temp.chk('auth delete (Alice): no game or participant rows lost',
 select pg_temp.chk('auth delete (Alice): grp1 still exists under Bob',
   (select created_by from public.groups where id='99999999-0000-0000-0000-000000000001') = '00000000-0000-0000-0000-0000000000b1');
 
+-- ------------------------------------------------------------------ deleted_at contract (Manager 2026-11-28)
+-- Living guest named 'Deleted player' stays editable/claimable; a deleted seat is locked
+-- by deleted_at, not by the display name; omit keeps the locked row; a living user whose
+-- name_key is 'deleted player' cannot attach to a deleted seat.
+
+select id::text as go_alice from public.game_participants
+ where game_id='aaaaaaaa-0000-0000-0000-000000000003' and seat_order=1 \gset
+select id::text as go_bob from public.game_participants
+ where game_id='aaaaaaaa-0000-0000-0000-000000000003' and user_id='00000000-0000-0000-0000-0000000000b1' \gset
+select score::text as go_alice_score, is_winner::text as go_alice_win, seat_order::text as go_alice_seat,
+       deleted_at::text as go_alice_del
+  from public.game_participants where id = :'go_alice'::uuid \gset
+select score::text as go_bob_score from public.game_participants where id = :'go_bob'::uuid \gset
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.get_game_detail('aaaaaaaa-0000-0000-0000-000000000003') as d_go \gset
+reset role;
+
+select pg_temp.chk('detail: deleted seat exposes ISO deleted_at, not a name-derived flag',
+  (select (x->>'display_name') = 'Deleted player' and x->>'user_id' is null and x->>'deleted_at' is not null
+        and (x->>'deleted_at')::timestamptz = (select deleted_at from public.game_participants where id=:'go_alice'::uuid)
+   from jsonb_array_elements(:'d_go'::jsonb#>'{game,participants}') x
+   where x->>'id' = :'go_alice'));
+select pg_temp.chk('detail: living seat has deleted_at null',
+  (select x->>'deleted_at' is null and x->>'user_id' = '00000000-0000-0000-0000-0000000000b1'
+   from jsonb_array_elements(:'d_go'::jsonb#>'{game,participants}') x
+   where x->>'id' = :'go_bob'));
+select pg_temp.chk('detail: players[] carries deleted_at from the participant row',
+  (select (x->>'name') = 'Deleted player' and x->>'deleted_at' is not null
+   from jsonb_array_elements(:'d_go'::jsonb#>'{game,players}') x
+   where x->>'name' = 'Deleted player'));
+
+-- owner tries to change the locked seat
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 8, 'is_winner', true),
+      jsonb_build_object('id', :'go_alice'::uuid, 'seat_order', 1, 'display_name', 'Alice again',
+                         'score', 99, 'is_winner', false)
+    ))) as ed_rename \gset
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 8, 'is_winner', true),
+      jsonb_build_object('id', :'go_alice'::uuid, 'seat_order', 1, 'display_name', 'Deleted player',
+                         'score', 50, 'is_winner', true)
+    ))) as ed_score \gset
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 8, 'is_winner', true),
+      jsonb_build_object('id', :'go_alice'::uuid, 'seat_order', 1, 'display_name', 'Deleted player',
+                         'score', (:'go_alice_score')::numeric, 'is_winner', false)
+    ))) as ed_win \gset
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 1, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 8, 'is_winner', true),
+      jsonb_build_object('id', :'go_alice'::uuid, 'seat_order', 0, 'display_name', 'Deleted player',
+                         'score', (:'go_alice_score')::numeric, 'is_winner', true)
+    ))) as ed_seat \gset
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 8, 'is_winner', true),
+      jsonb_build_object('id', :'go_alice'::uuid, 'seat_order', 1, 'display_name', 'Deleted player',
+                         'score', (:'go_alice_score')::numeric, 'is_winner', true,
+                         'user_id', '00000000-0000-0000-0000-0000000000c1')
+    ))) as ed_relink \gset
+reset role;
+
+select pg_temp.chk('edit: rename locked seat -> seat_deleted',
+  :'ed_rename'::jsonb->>'ok' = 'false' and :'ed_rename'::jsonb->>'error' = 'seat_deleted'
+  and :'ed_rename'::jsonb->>'participant_id' = :'go_alice');
+select pg_temp.chk('edit: change locked score -> seat_deleted',
+  :'ed_score'::jsonb->>'ok' = 'false' and :'ed_score'::jsonb->>'error' = 'seat_deleted');
+select pg_temp.chk('edit: clear locked is_winner -> seat_deleted',
+  :'ed_win'::jsonb->>'ok' = 'false' and :'ed_win'::jsonb->>'error' = 'seat_deleted');
+select pg_temp.chk('edit: reorder locked seat -> seat_deleted',
+  :'ed_seat'::jsonb->>'ok' = 'false' and :'ed_seat'::jsonb->>'error' = 'seat_deleted');
+select pg_temp.chk('edit: reassign locked user_id -> seat_deleted',
+  :'ed_relink'::jsonb->>'ok' = 'false' and :'ed_relink'::jsonb->>'error' = 'seat_deleted');
+select pg_temp.chk('edit: failed locked edits left the seat exactly as stored',
+  (select display_name='Deleted player' and user_id is null and score = :'go_alice_score'::numeric
+        and is_winner = :'go_alice_win'::boolean and seat_order = :'go_alice_seat'::int
+        and deleted_at = :'go_alice_del'::timestamptz
+   from public.game_participants where id=:'go_alice'::uuid)
+  and (select display_name='Bob' and score=:'go_bob_score'::numeric and user_id='00000000-0000-0000-0000-0000000000b1'
+       from public.game_participants where id=:'go_bob'::uuid));
+
+-- omit the locked seat; change Bob's score; winner string kept (includes Deleted player)
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 11, 'is_winner', true)
+    ))) as ed_omit \gset
+reset role;
+select pg_temp.chk('edit: omitting locked seat succeeds and the row survives unchanged',
+  :'ed_omit'::jsonb->>'ok' = 'true'
+  and (select score=11 and display_name='Bob' from public.game_participants where id=:'go_bob'::uuid)
+  and (select display_name='Deleted player' and user_id is null and score=:'go_alice_score'::numeric
+        and is_winner=:'go_alice_win'::boolean and seat_order=:'go_alice_seat'::int and deleted_at is not null
+       from public.game_participants where id=:'go_alice'::uuid)
+  and (select count(*) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000003') = 2);
+
+-- planted name_key link must not refill the locked seat
+insert into public.game_participant_links (game_id, name_key, display_name, user_id, linked_by, linked_via)
+values ('aaaaaaaa-0000-0000-0000-000000000003', 'deleted player', 'Deleted player',
+        '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000b1', 'creator')
+on conflict (game_id, name_key) do update set user_id = excluded.user_id;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 12, 'is_winner', true)
+    ))) as ed_refill \gset
+reset role;
+select pg_temp.chk('edit: post-write link refill skips the locked seat',
+  :'ed_refill'::jsonb->>'ok' = 'true'
+  and (select user_id is null and deleted_at is not null from public.game_participants where id=:'go_alice'::uuid)
+  and (select score=12 from public.game_participants where id=:'go_bob'::uuid));
+delete from public.game_participant_links
+ where game_id='aaaaaaaa-0000-0000-0000-000000000003' and name_key='deleted player';
+
+-- include locked seat with identical stored fields: ack, no duplicate, no error
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 12, 'is_winner', true),
+      jsonb_build_object('id', :'go_alice'::uuid, 'seat_order', :'go_alice_seat'::int, 'display_name', 'Deleted player',
+                         'score', :'go_alice_score'::numeric, 'is_winner', :'go_alice_win'::boolean)
+    ))) as ed_ack \gset
+reset role;
+select pg_temp.chk('edit: echoing the locked seat unchanged is accepted, no extra row',
+  :'ed_ack'::jsonb->>'ok' = 'true'
+  and (select count(*) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000003') = 2
+  and (select user_id is null and score=:'go_alice_score'::numeric from public.game_participants where id=:'go_alice'::uuid));
+
+-- claims / suggest / link against the deleted seat
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.create_participant_claim('aaaaaaaa-0000-0000-0000-000000000003', :'go_alice') as cl_id \gset
+select public.create_participant_claim('aaaaaaaa-0000-0000-0000-000000000003', 'Deleted player') as cl_name \gset
+select public.link_game_participant('aaaaaaaa-0000-0000-0000-000000000003', :'go_alice',
+                                   '00000000-0000-0000-0000-0000000000c1') as ln_id \gset
+reset role;
+select pg_temp.chk('claim: create by deleted seat id -> seat_deleted',
+  :'cl_id'::jsonb->>'ok' = 'false' and :'cl_id'::jsonb->>'code' = 'seat_deleted');
+select pg_temp.chk('claim: create by name Deleted player (only locked seat) -> seat_deleted',
+  :'cl_name'::jsonb->>'ok' = 'false' and :'cl_name'::jsonb->>'code' = 'seat_deleted');
+select pg_temp.chk('link: creator cannot attach a friend to a deleted seat',
+  :'ln_id'::jsonb->>'ok' = 'false' and :'ln_id'::jsonb->>'code' = 'seat_deleted');
+
+insert into public.participant_claims (token, game_id, name_key, participant_name, created_by, expires_at)
+values ('tok-deleted-seat', 'aaaaaaaa-0000-0000-0000-000000000003', 'deleted player', 'Deleted player',
+        '00000000-0000-0000-0000-0000000000b1', now() + interval '7 days');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1','cara@example.com');
+set role authenticated;
+select public.claim_game_participant('tok-deleted-seat') as cl_tok \gset
+select public.claim_suggested_participant(:'go_alice'::uuid) as cl_sug \gset
+reset role;
+select pg_temp.chk('claim: leftover token for a deleted seat -> seat_deleted',
+  :'cl_tok'::jsonb->>'ok' = 'false' and :'cl_tok'::jsonb->>'code' = 'seat_deleted'
+  and (select user_id is null from public.game_participants where id=:'go_alice'::uuid)
+  and (select claimed_at is null from public.participant_claims where token='tok-deleted-seat'));
+select pg_temp.chk('claim: claim_suggested on a deleted seat -> seat_deleted',
+  :'cl_sug'::jsonb->>'ok' = 'false' and :'cl_sug'::jsonb->>'code' = 'seat_deleted');
+delete from public.participant_claims where token='tok-deleted-seat';
+
+-- living user whose name_key is 'deleted player'
+insert into auth.users (id, email, last_sign_in_at) values
+ ('00000000-0000-0000-0000-0000000000d1','dan@example.com', now())
+on conflict (id) do update set last_sign_in_at = excluded.last_sign_in_at;
+-- Dan already exists from seed; just rename him.
+update public.profiles set display_name = 'Deleted player' where id = '00000000-0000-0000-0000-0000000000d1';
+insert into public.friendships (requester_id, addressee_id, status) values
+ ('00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-0000000000d1','accepted')
+on conflict do nothing;
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1','dan@example.com');
+set role authenticated;
+select coalesce((select count(*) from public.suggest_my_unlinked_games()
+                  where participant_id = :'go_alice'::uuid), 0) as sug_n \gset
+select public.claim_suggested_participant(:'go_alice'::uuid) as cl_delia \gset
+reset role;
+select pg_temp.chk('suggest: living "Deleted player" does not see the deleted seat', :'sug_n'::int = 0);
+select pg_temp.chk('claim: living "Deleted player" cannot attach to the deleted seat',
+  :'cl_delia'::jsonb->>'ok' = 'false' and :'cl_delia'::jsonb->>'code' = 'seat_deleted'
+  and (select user_id is null from public.game_participants where id=:'go_alice'::uuid));
+
+-- guest named 'Deleted player' on a new game stays fully editable and claimable
+insert into public.games (id, client_game_id, created_by, game_type, winner, payload)
+values ('aaaaaaaa-0000-0000-0000-0000000000a0','gh','00000000-0000-0000-0000-0000000000b1','catan','Bob',
+        '{"players":[{"name":"Bob","userId":"00000000-0000-0000-0000-0000000000b1","score":5,"is_winner":true},{"name":"Deleted player","score":2,"is_winner":false}]}'::jsonb);
+insert into public.game_participants (game_id, user_id, display_name, score, is_winner, seat_order) values
+ ('aaaaaaaa-0000-0000-0000-0000000000a0','00000000-0000-0000-0000-0000000000b1','Bob',5,true,0),
+ ('aaaaaaaa-0000-0000-0000-0000000000a0',null,'Deleted player',2,false,1);
+select id::text as gh_guest from public.game_participants
+ where game_id='aaaaaaaa-0000-0000-0000-0000000000a0' and display_name='Deleted player' and deleted_at is null \gset
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-0000000000a0',
+  jsonb_build_object('game', jsonb_build_object('winner','Pat'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 5, 'is_winner', false),
+      jsonb_build_object('id', :'gh_guest'::uuid, 'seat_order', 1, 'display_name', 'Pat',
+                         'score', 9, 'is_winner', true)
+    ))) as ed_guest \gset
+reset role;
+select id::text as gh_pat from public.game_participants
+ where game_id='aaaaaaaa-0000-0000-0000-0000000000a0' and display_name='Pat' and deleted_at is null \gset
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+-- restore the guest name for the claim test via another edit
+select public.update_game_record('aaaaaaaa-0000-0000-0000-0000000000a0',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 5, 'is_winner', false),
+      jsonb_build_object('id', :'gh_pat'::uuid, 'seat_order', 1, 'display_name', 'Deleted player',
+                         'score', 9, 'is_winner', true)
+    ))) as ed_guest2 \gset
+reset role;
+select id::text as gh_guest from public.game_participants
+ where game_id='aaaaaaaa-0000-0000-0000-0000000000a0' and display_name='Deleted player' and deleted_at is null \gset
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.create_participant_claim('aaaaaaaa-0000-0000-0000-0000000000a0', :'gh_guest') as cl_guest \gset
+reset role;
+
+
+select pg_temp.chk('guest "Deleted player": rename, score, is_winner all accepted',
+  :'ed_guest'::jsonb->>'ok' = 'true'
+  and exists (select 1 from jsonb_array_elements(:'ed_guest'::jsonb#>'{game,participants}') x
+              where x->>'display_name' = 'Pat' and x->>'score' = '9' and (x->>'is_winner')::boolean
+                and x->>'deleted_at' is null and x->>'user_id' is null));
+select pg_temp.chk('guest "Deleted player": can be renamed back and claimed',
+  :'ed_guest2'::jsonb->>'ok' = 'true' and (:'cl_guest'::jsonb->>'ok')::boolean
+  and :'cl_guest'::jsonb->>'participant_name' = 'Deleted player'
+  and exists (select 1 from public.game_participants
+              where game_id='aaaaaaaa-0000-0000-0000-0000000000a0'
+                and display_name='Deleted player' and score=9 and is_winner and deleted_at is null));
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1','cara@example.com');
+set role authenticated;
+select public.claim_game_participant(:'cl_guest'::jsonb->>'token') as cl_guest_ok \gset
+reset role;
+select pg_temp.chk('guest "Deleted player": claim token links the living guest, not any locked seat',
+  (:'cl_guest_ok'::jsonb->>'ok')::boolean
+  and (select user_id='00000000-0000-0000-0000-0000000000c1' and deleted_at is null
+       from public.game_participants where id=:'gh_guest'::uuid)
+  and (select user_id is null and deleted_at is not null from public.game_participants where id=:'go_alice'::uuid));
+
+-- guest + locked seat in the same game (GO): add a guest named Deleted player, edit them, leave locked alone
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 12, 'is_winner', true),
+      jsonb_build_object('seat_order', 2, 'display_name', 'Deleted player', 'score', 1, 'is_winner', false)
+    ))) as ed_addg \gset
+reset role;
+select id::text as go_guest from public.game_participants
+ where game_id='aaaaaaaa-0000-0000-0000-000000000003' and display_name='Deleted player' and deleted_at is null \gset
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1','bob@example.com');
+set role authenticated;
+select public.update_game_record('aaaaaaaa-0000-0000-0000-000000000003',
+  jsonb_build_object('game', jsonb_build_object('winner','Deleted player, Bob'),
+    'participants', jsonb_build_array(
+      jsonb_build_object('id', :'go_bob'::uuid, 'seat_order', 0, 'user_id', '00000000-0000-0000-0000-0000000000b1',
+                         'display_name', 'Bob', 'score', 12, 'is_winner', true),
+      jsonb_build_object('id', :'go_guest'::uuid, 'seat_order', 2, 'display_name', 'Guest D',
+                         'score', 4, 'is_winner', false)
+    ))) as ed_editg \gset
+reset role;
+
+select pg_temp.chk('same game: guest "Deleted player" is added and later renamed; locked seat untouched',
+  :'ed_addg'::jsonb->>'ok' = 'true' and :'ed_editg'::jsonb->>'ok' = 'true'
+  and exists (select 1 from public.game_participants
+              where game_id='aaaaaaaa-0000-0000-0000-000000000003'
+                and display_name='Guest D' and score=4 and deleted_at is null and user_id is null)
+  and (select display_name='Deleted player' and user_id is null and deleted_at is not null
+        and score=:'go_alice_score'::numeric
+       from public.game_participants where id=:'go_alice'::uuid)
+  and (select count(*) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000003') = 3);
+
 -- ------------------------------------------------------------------ Eve: deleted straight from auth.users, no RPC (dashboard / admin API)
 select count(*) as games_e from public.games \gset
 select count(*) as bob_rows_e from public.game_participants where user_id = '00000000-0000-0000-0000-0000000000b1' \gset
@@ -370,7 +680,7 @@ delete from auth.users where id = '00000000-0000-0000-0000-0000000000f1';
 select pg_temp.chk('direct auth delete (Eve): no cascade wipe of games', (select count(*) from public.games) = :games_e);
 select pg_temp.chk('direct auth delete (Eve): GE kept, 2 participants, Eve seat anonymized by trigger',
   (select count(*) from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000006') = 2
-  and exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000006' and seat_order=0 and user_id is null and display_name='Deleted player')
+  and exists (select 1 from public.game_participants where game_id='aaaaaaaa-0000-0000-0000-000000000006' and seat_order=0 and user_id is null and display_name='Deleted player' and deleted_at is not null)
   and (select created_by is null and winner = 'Deleted player' and position('00000000-0000-0000-0000-0000000000f1' in payload::text) = 0
        from public.games where id='aaaaaaaa-0000-0000-0000-000000000006'));
 select pg_temp.chk('direct auth delete (Eve): Bob''s rows unchanged', (select count(*) from public.game_participants where user_id='00000000-0000-0000-0000-0000000000b1') = :bob_rows_e);
