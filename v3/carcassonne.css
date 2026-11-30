@@ -175,6 +175,11 @@ body.theme-carcassonne .cc-finish {
   transition: transform .08s ease, box-shadow .08s ease, filter .15s; }
 body.theme-carcassonne .cc-finish::before { content: ""; position: absolute; inset: 5px 8px; border: 1.5px dashed rgba(255,255,255,0.22); border-radius: 999px; pointer-events: none; }
 body.theme-carcassonne .cc-finish:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 1px 0 #18380f, 0 4px 10px rgba(16,30,8,.35); }
+/* v26.2.1: Undo pill row above the banner (size/shape/type come from the shared .tt-undo rule in v262_controls.css; only the colours are themed) */
+body.theme-carcassonne .cc-top { display: flex; justify-content: flex-start; margin: 0 0 10px; }
+body.theme-carcassonne .cc-top[hidden] { display: none; }
+body.theme-carcassonne .cc-undo { border: 1px solid rgba(94,68,36,.45); background: #f5e9c8; color: var(--cc-walnut); box-shadow: 0 2px 6px rgba(34,24,8,.22), inset 0 1px 0 rgba(255,255,255,.55); }
+body.theme-carcassonne .cc-undo:active:not(:disabled) { transform: translateY(1px); }
 body.theme-carcassonne .cc-mini { display: flex; justify-content: center; gap: 10px; margin: 14px 0 0; }
 body.theme-carcassonne .cc-pill {
   height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(94,68,36,.45);

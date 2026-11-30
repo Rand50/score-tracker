@@ -2,7 +2,7 @@ import re, pathlib
 D = pathlib.Path(__file__).resolve().parent.parent
 V = D/'v3'
 auth = (D/'auth.html').read_text()
-BUILD = 'v27-catan-board-2026-11-28'
+BUILD = 'v27-catan-board-v27h-2026-11-30'
 catan_css = re.sub(r'/\*.*?\*/', '', (V/'catan.css').read_text(), flags=re.S)
 # every rule must be scoped to body.theme-catan (keyframes excepted)
 flip7_css = re.sub(r'/\*.*?\*/', '', (V/'flip7.css').read_text(), flags=re.S)
@@ -20,6 +20,8 @@ check_scope(catan_css, 'body.theme-catan')
 check_scope(flip7_css, 'body.theme-flip7')
 carc_css = re.sub(r'/\*.*?\*/', '', (V/'carcassonne.css').read_text(), flags=re.S)
 check_scope(carc_css, 'body.theme-carcassonne')
+carc_logic = (V/'carcassonne_logic.js').read_text()
+assert 'global.CarcassonneLogic' in carc_logic and 'global.carcUndo' in carc_logic and 'global.carcCanUndo' in carc_logic
 nertz_css = re.sub(r'/\*.*?\*/', '', (V/'nertz.css').read_text(), flags=re.S)
 check_scope(nertz_css, 'body.theme-nertz')
 nertz_markup = re.sub(r'^<!--.*?-->\s*', '', (V/'nertz_markup.html').read_text(), flags=re.S)
@@ -376,7 +378,7 @@ html = html.replace('__SP_CSS__', sp_css).replace('__SP_MARKUP__', sp_markup).re
 html = html.replace('__BUILD__', BUILD).replace('__CATAN_CSS__', catan_css).replace('__FLIP7_CSS__', flip7_css).replace('__CARC_CSS__', carc_css) \
            .replace('__NERTZ_CSS__', nertz_css).replace('__NERTZ_MARKUP__', nertz_markup).replace('__NERTZ_LOGIC__', nertz_logic) \
            .replace('__RK_CSS__', rk_css).replace('__RK_MARKUP__', rk_markup).replace('__RK_LOGIC__', rk_logic) \
-           .replace('__SW_CSS__', sw_css).replace('__SW_MARKUP__', sw_markup).replace('__SW_LOGIC__', sw_logic) \
+           .replace('__SW_CSS__', sw_css).replace('__SW_MARKUP__', sw_markup).replace('__SW_LOGIC__', sw_logic).replace('__CARC_LOGIC__', carc_logic) \
            .replace('__HOME_CSS__', home_css).replace('__SOCIAL_CSS__', social_css).replace('__FRIENDS_QR_CSS__', fq_css) \
            .replace('__FRIENDS_VIEW__', fq_view).replace('__FRIENDS_MODALS__', fq_modals).replace('__QR_SVG__', qr_svg).replace('__QR_DECODER__', qr_decoder) \
            .replace('__SOCIAL_SCORING__', (V/'social_scoring.js').read_text()) \
@@ -549,6 +551,37 @@ if 'id="v262-controls-css"' not in html:
 assert 'viewport-fit=cover' in html
 (D/'game_tracker.html').write_text(html)
 print('v262 controls ok', len(html))
+
+# ---- v27 hybrid History list (mini scorecards in each game's palette, date groups, search + multi-select game strip,
+# Filter sheet/popover with date/player/group). Engine renderHistory() delegates to window.TallyItV27HistoryList when present;
+# Delete + Link players moved into the v26 detail sheet (owner-only). Inlined after the v26.2 block. ----
+_v27_css = re.sub(r'/\*.*?\*/', '', (V/'v27_history_list.css').read_text(), flags=re.S)
+_v27_th = re.sub(r'/\*.*?\*/', '', (V/'v27_history_list_themes.css').read_text(), flags=re.S)
+_v27_js = (V/'v27_history_list.js').read_text(); assert 'global.TallyItV27HistoryList' in _v27_js
+if re.search(r'theme-|@media|@container|@supports', _v27_css): raise SystemExit('v27_history_list.css must stay neutral: no theme-*, @media, @container or @supports')
+if re.search(r'@media|@container|@supports', _v27_th): raise SystemExit('v27_history_list_themes.css: no @media')
+def _v27_selectors(css):
+    depth, out = 0, []
+    for m in re.finditer(r'([^{}]*)([{}])', css):
+        sel, br = m.group(1).strip(), m.group(2)
+        if br == '{':
+            if depth == 0: out += [p.strip() for p in sel.split(',') if p.strip()]
+            depth += 1
+        else: depth -= 1
+    return out
+for _s in _v27_selectors(_v27_css):   # no bare element selectors: every compound starts with . # [ : or *
+    for _c in re.split(r'\s*[>+~]\s*|\s+', _s):
+        if _c and not re.match(r'[.#\[:*]', _c): raise SystemExit('v27_history_list.css: bare element selector: ' + _s)
+for _s in _v27_selectors(_v27_th):
+    if not (_s.startswith('.v27-hl-card[data-game="') or re.match(r'body\.theme-[a-z0-9-]+ \.v26-hist-sheet$', _s)):
+        raise SystemExit('v27_history_list_themes.css: unexpected selector ' + _s)
+for _n, _t in [('css', _v27_css), ('themes', _v27_th), ('js', _v27_js)]:
+    assert not _emoji.search(_t), 'emoji in v27 history list ' + _n
+if 'id="v27-history-list-css"' not in html:
+    html = html.replace('</head>', '<style id="v27-history-list-css">\n' + _v27_css + '\n' + _v27_th + '\n</style>\n</head>', 1)
+    html = html.replace('</body>', '<script id="v27-history-list">\n' + _v27_js + '\n</script>\n</body>', 1)
+(D/'game_tracker.html').write_text(html)
+print('v27 history list ok', len(html))
 
 # ---- v27 Catan board generator (UI: v27_catan_board.{css,_themes.css,_markup.html,js}). Board logic = window.TallyItCatanBoard from
 # Score Tracker Scoring (v3/catan_board.js, from scoring/catan_board.js). The build fails if it is missing. ----

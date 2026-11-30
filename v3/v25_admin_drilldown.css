@@ -75,7 +75,7 @@
   align-items: center;
   gap: 10px;
   flex: 0 0 auto;
-  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 12px;
+  padding: calc(var(--tt-sat-c) + 12px) 14px 12px;
   border-bottom: 1px solid var(--v25-border);
   background: var(--v25-surface);
 }
