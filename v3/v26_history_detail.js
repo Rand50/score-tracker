@@ -128,6 +128,9 @@
     (game.participants || []).forEach(addLink);
     (game.players || []).forEach((p) => { addLink(p); (p.members || []).forEach(addLink); });
     rec._v26links = links;
+    // Payload players are anonymized without deleted_at. Stamp it from this detail game.
+    const RT = global.TallyItRecordTools;
+    if (RT && typeof RT.stampDeletedAt === 'function') RT.stampDeletedAt(rec, game);
     return rec;
   }
 
@@ -143,25 +146,36 @@
       const r = await ADAPTER.getDetail(sharedId);
       if (r.ok && r.game) {
         const rec = fromDetail(r.game, fallback);
-        const be = !!(r.game.can_edit || r.game.is_owner);
+        // v29: a shared game whose created_by is null belongs to a deleted account; it is never editable here
+        // (canEditRecord treats a missing created_by as a local record, so check it before asking the tools)
+        const creatorGone = creatorDeleted(r.game, entry);
+        const be = r.game.can_edit === false || r.game.canEdit === false ? false : !!(r.game.can_edit || r.game.is_owner);
         let rt = true; try { rt = TOOLS.ready() ? !!TOOLS.canEdit(rec, user).canEdit : be; } catch (_) { rt = be; }
-        return { ok: true, record: rec, original: clone(rec), game: r.game, source: 'cloud', sharedId, localId: local ? local.id : null, canEdit: be && rt, notice: '' };
+        return { ok: true, record: rec, original: clone(rec), game: r.game, source: 'cloud', sharedId, localId: local ? local.id : null, canEdit: be && rt && !creatorGone, creatorGone, notice: '' };
       }
       if (!fallback) return { ok: false, forbidden: !!r.forbidden, error: r.error || 'error' };
       const notice = r.forbidden ? 'You can view this game but only its creator can change it.'
         : r.unavailable ? '' : 'Showing the copy saved on this device.';
-      return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null, canEdit: false, notice };
+      return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null, canEdit: false, creatorGone: creatorDeleted(null, entry), notice };
     }
     if (!fallback) return { ok: false, error: 'not_found' };
     // local-only game (never synced): the creator is this device
     let can = false; try { can = !!(local && TOOLS.ready() && TOOLS.canEdit(local, user).canEdit); } catch (_) { can = false; }
     if (sharedId) can = false; // a cloud game with no signed-in user stays read-only
-    return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId: '', localId: local ? local.id : null, canEdit: can, notice: '' };
+    const gone = creatorDeleted(null, entry);
+    if (gone) can = false; // v29: a shared copy without a creator is a deleted player's game, not a local record
+    return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId: '', localId: local ? local.id : null, canEdit: can, creatorGone: gone, notice: '' };
+  }
+  // v29: the shared row (or the merged History entry built from it) says created_by is null
+  function creatorDeleted(game, entry) {
+    if (game && Object.prototype.hasOwnProperty.call(game, 'created_by')) return game.created_by == null && !game.is_owner;
+    if (entry && (entry.source === 'shared' || entry.isShared) && entry.sharedGameId && !entry.createdBy && !entry.created_by) return true;
+    return false;
   }
   function isOwner(record, game) {
     const user = ADAPTER.user();
     let rt = false; try { rt = !!(TOOLS.ready() && TOOLS.canEdit(record, user).canEdit); } catch (_) { rt = false; }
-    if (game) return rt && !!(game.can_edit || game.is_owner);
+    if (game) return rt && game.can_edit !== false && !creatorDeleted(game, null) && !!(game.can_edit || game.is_owner);
     const b = BE(); if (b && typeof b.canEditGame === 'function' && record && (record.sharedGameId || record.created_by)) { try { return rt && !!b.canEditGame(record); } catch (_) { return false; } }
     return rt;
   }
@@ -184,6 +198,7 @@
     // v27: "Link players" now opens from this sheet. Its sheet is injected inside #app-shell (a z-index 1 stacking context), so at z-index 900 it still
     // paints UNDER this sheet (z-index 450) and cannot be tapped. Hoist it to <body> so its own z-index applies.
     const lk = doc.getElementById('v24-link-sheet'); if (lk && lk.parentElement !== doc.body) doc.body.appendChild(lk);
+    watchLinkRows();
     root.addEventListener('click', onSheetClick);
     root.addEventListener('input', onSheetInput);
     root.addEventListener('change', onSheetInput);
@@ -247,7 +262,8 @@
     LINKS = (d.record && d.record._v26links) || {};
     root.setAttribute('data-game', model.gameKey);
     root.setAttribute('data-mode', S.mode);
-    if (S.mode === 'view') root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', viewBody(model, d));
+    const lockNote = S.mode === 'view' && S.msg ? `<div class="v26-hist-locknote" role="alert">${IC.lock}<span>${esc(S.msg)}</span></div>` : '';
+    if (S.mode === 'view') root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', lockNote + viewBody(model, d));
     else if (S.mode === 'edit') root.innerHTML = frame('Edit ' + model.gameName, '', editBody(model, d), editFoot());
     else root.innerHTML = frame('Review changes', '', reviewBody(model, d), reviewFoot());
   }
@@ -374,7 +390,7 @@
     return headerCard(model, d) + winnerBanner(model)
       + (notes.length ? `<div class="v26-hist-note" role="note">${IC.info}<span>${notes.map(esc).join(' ')}</span></div>` : '')
       + standings(model) + main
-      + (!d.canEdit ? `<p class="v26-hist-ro">${IC.lock}<span>Read-only${d.record && (d.record.createdByName) ? '. Only ' + esc(d.record.createdByName) + ' can edit this game.' : '. Only the player who recorded this game can edit it.'}</span></p>` : '')
+      + (!d.canEdit ? `<p class="v26-hist-ro">${IC.lock}<span>${d.creatorGone ? 'Read-only. The player who recorded this game deleted their account.' : 'Read-only' + (d.record && (d.record.createdByName) ? '. Only ' + esc(d.record.createdByName) + ' can edit this game.' : '. Only the player who recorded this game can edit it.')}</span></p>` : '')
       + footerArea(d);
   }
   // v27: muted dice-roll line in the detail footer when meta.diceStats has rolls (list cards no longer show this)
@@ -401,13 +417,59 @@
   // v27: quiet owner-only actions at the end of the scorecard. Non-owners (group members, friends) never get them.
   function ownerActions(d) {
     const e = entryFor(d);
-    if (!e || !ADAPTER.canDelete(e)) return '';
-    const link = ADAPTER.linkButton(e);
+    if (!e || !ADAPTER.canDelete(e) || readOnlyGame(d)) return '';
+    const link = linkHtml(ADAPTER.linkButton(e), d);
     return `<div class="v26-hist-owner">${link || ''}<button type="button" class="v26-hist-del" data-act="delete"${S && S.deleting ? ' disabled aria-busy="true"' : ''}>${IC.trash}<span>${S && S.deleting ? 'Deleting...' : 'Delete game'}</span></button></div>`;
+  }
+  // v29: a shared game whose creator deleted their account (created_by null), or one the server marks can_edit === false,
+  // is fully read-only here: no Edit, no Delete game, no Link players.
+  function readOnlyGame(d) {
+    if (!d) return false;
+    if (d.creatorGone) return true;
+    const g = d.game; return !!(g && (g.can_edit === false || g.canEdit === false));
+  }
+  // v29: deleted seats in the same flattened order Link players uses (team members first, else the seat itself).
+  // Locked only when deleted_at / deletedAt is set (isDeletedSeat); never by the name "Deleted player".
+  function goneFlat(rec) {
+    const RT = global.TallyItRecordTools; if (!RT || typeof RT.isDeletedSeat !== 'function' || !rec || !Array.isArray(rec.players)) return [];
+    const out = [];
+    const gone = (x) => { try { return !!RT.isDeletedSeat(x); } catch (_) { return false; } };
+    rec.players.forEach((p) => {
+      if (p && Array.isArray(p.members) && p.members.length) p.members.forEach((m) => out.push(gone(m) || gone(p)));
+      else out.push(gone(p));
+    });
+    return out;
+  }
+  // Link players counts guests; a deleted seat (user_id null) is not a guest anyone can claim, so it leaves the count
+  function linkHtml(html, d) {
+    if (!html) return '';
+    const n = goneFlat(d && d.record).filter(Boolean).length; if (!n) return html;
+    const m = /<span class="v24-link-count">(\d+)<\/span>/.exec(html); if (!m) return html;
+    const left = Number(m[1]) - n;
+    return left > 0 ? html.replace(m[0], `<span class="v24-link-count">${left}</span>`) : '';
+  }
+  // Link players sheet (v24_link_players.js) renders every user_id-null seat as a pickable guest; lock the deleted ones
+  function lockLinkRows() {
+    const list = doc.getElementById('v24-player-list'); if (!list || !S || !S.data) return;
+    const flags = goneFlat(S.data.record); const rows = list.querySelectorAll('.v24-row');
+    if (!flags.some(Boolean) || rows.length !== flags.length) return;
+    rows.forEach((row, i) => {
+      if (!flags[i] || row.classList.contains('v26-hist-link-gone')) return;
+      row.classList.add('v26-hist-link-gone'); row.disabled = true; row.removeAttribute('onclick'); row.setAttribute('aria-disabled', 'true');
+      const pill = row.querySelector('.v24-pill'); if (pill) { pill.className = 'v24-pill v26-hist-pill-gone'; pill.textContent = 'Account deleted'; }
+      const av = row.querySelector('.v24-avatar'); if (av) { av.classList.remove('v24-avatar-guest'); av.innerHTML = IC.lock; }
+      row.querySelectorAll(':scope > svg').forEach((x) => x.remove());
+    });
+  }
+  let linkObs = null;
+  function watchLinkRows() {
+    if (linkObs || !global.MutationObserver) return;
+    const list = doc.getElementById('v24-player-list'); if (!list) return;
+    linkObs = new MutationObserver(lockLinkRows); linkObs.observe(list, { childList: true });
   }
   async function removeGame() {
     if (!S || !S.data || S.deleting) return;
-    const e = entryFor(S.data); if (!e || !ADAPTER.canDelete(e)) return;
+    const e = entryFor(S.data); if (!e || !ADAPTER.canDelete(e) || readOnlyGame(S.data)) return;
     const sid = e.sharedGameId || (e.source === 'shared' ? e.id : '');
     const id = S.id; S.deleting = true;
     // engine's deleteHistoryEntry shows the existing "Delete this game from history?" confirm and drops the entry
@@ -424,7 +486,8 @@
   function startEdit() {
     const model = TOOLS.describe(S.data.record);
     const rec = S.data.record;
-    const draft = { mode: model.mode, names: model.players.map((p) => p.name), locked: model.players.map((p) => !!p.userId || !!(p.members && p.members.some((m) => m.userId))),
+    const gone = model.players.map((p) => seatGone(rec, p.index));
+    const draft = { mode: model.mode, names: model.players.map((p) => p.name), gone, locked: model.players.map((p, i) => gone[i] || !!p.userId || !!(p.members && p.members.some((m) => m.userId))),
       scores: model.players.map((p) => p.score), rounds: [], del: {}, add: [], cats: {}, order: [] };
     if (model.mode === 'rounds') {
       draft.rounds = model.rounds.map((r) => ({ index: r.index, label: r.label, deltas: r.deltas.slice(), entries: entriesFor(model, rec, r) }));
@@ -441,6 +504,22 @@
     S.draft = draft; S.mode = 'edit'; S.result = null; S.msg = '';
     render();
   }
+  // v29: a seat is locked only when deleted_at / deletedAt is set (TallyItRecordTools.canEditSeat / isDeletedSeat).
+  // The display name "Deleted player" is never the signal: a guest with that name stays editable.
+  function seatGone(rec, i) {
+    const RT = global.TallyItRecordTools; if (!RT || !rec || !Array.isArray(rec.players)) return false;
+    const seat = rec.players[i]; if (!seat) return false;
+    try {
+      if (typeof RT.canEditSeat === 'function') {
+        const c = RT.canEditSeat(rec, i);
+        if (c && c.reason === 'seat_deleted') return true;
+        if (c && c.canEdit) return false;
+      }
+      if (typeof RT.isDeletedSeat === 'function') return RT.isDeletedSeat(seat) || (Array.isArray(seat.members) && seat.members.some((m) => RT.isDeletedSeat(m)));
+    } catch (_) {}
+    return false;
+  }
+  const lockVal = (v, label) => `<span class="v26-hist-lockval" aria-label="${esc(label)}, locked">${esc(v)}</span>`;
   function entriesFor(model, rec, r) {
     const raw = (rec.rounds || [])[r.index] || {};
     if (model.gameKey === 'ohhell' && Array.isArray(raw.entries)) return raw.entries.map((e) => ({ bid: num(e.bid), tricksWon: num(e.tricksWon) }));
@@ -450,6 +529,7 @@
   const numIn = (attrs, v, label) => `<input class="v26-hist-in" type="number" inputmode="numeric" step="1" ${attrs} value="${esc(v)}" aria-label="${esc(label)}" enterkeyhint="next">`;
   function nameCell(i) {
     const D = S.draft;
+    if (D.gone && D.gone[i]) return `<th scope="row" class="v26-hist-sticky"><span class="v26-hist-lockname is-gone">${IC.lock}<span class="v26-hist-gone-txt"><span class="v26-hist-pname">${esc(D.names[i])}</span><span class="v26-hist-gone">Account deleted</span></span></span></th>`;
     return D.locked[i]
       ? `<th scope="row" class="v26-hist-sticky"><span class="v26-hist-lockname" title="Linked account; name comes from their profile">${IC.lock}<span class="v26-hist-pname">${esc(D.names[i])}</span></span></th>`
       : `<th scope="row" class="v26-hist-sticky"><input class="v26-hist-in v26-hist-in-name" type="text" data-k="name" data-i="${i}" value="${esc(D.names[i])}" aria-label="Player ${i + 1} name" maxlength="40" autocomplete="off" enterkeyhint="next"></th>`;
@@ -459,17 +539,27 @@
     let main = '';
     if (gk === 'spoons') {
       const n = D.order.length;
+      const goneName = (nm) => { const ix = D.names.indexOf(nm); return ix >= 0 && !!D.gone[ix]; };
+      const cantMove = (k, j) => j < 0 || j >= n || goneName(D.order[k]) || goneName(D.order[j]);
       main = `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Elimination order</h3><span class="v26-hist-hint">First out at the top</span></div>
-        <ol class="v26-hist-order">${D.order.map((nm, k) => `<li class="${k === n - 1 ? 'is-winner' : ''}" data-k="${k}">
-          <span class="v26-hist-order-r">${k === n - 1 ? 'Winner' : 'Out in round ' + (k + 1)}</span><span class="v26-hist-order-n">${esc(nm)}</span>
-          <span class="v26-hist-order-btns"><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="up" data-k="${k}" aria-label="Move ${esc(nm)} earlier"${k === 0 ? ' disabled' : ''}>${IC.up}</button><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="down" data-k="${k}" aria-label="Move ${esc(nm)} later"${k === n - 1 ? ' disabled' : ''}>${IC.down}</button></span>
+        <ol class="v26-hist-order">${D.order.map((nm, k) => `<li class="${k === n - 1 ? 'is-winner' : ''}${goneName(nm) ? ' is-gone' : ''}" data-k="${k}">
+          <span class="v26-hist-order-r">${k === n - 1 ? 'Winner' : 'Out in round ' + (k + 1)}</span><span class="v26-hist-order-n">${goneName(nm) ? `<span class="v26-hist-lockname is-gone">${IC.lock}<span class="v26-hist-gone-txt"><span class="v26-hist-pname">${esc(nm)}</span><span class="v26-hist-gone">Account deleted</span></span></span>` : esc(nm)}</span>
+          <span class="v26-hist-order-btns"><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="up" data-k="${k}" aria-label="Move ${esc(nm)} earlier"${cantMove(k, k - 1) ? ' disabled' : ''}>${IC.up}</button><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="down" data-k="${k}" aria-label="Move ${esc(nm)} later"${cantMove(k, k + 1) ? ' disabled' : ''}>${IC.down}</button></span>
         </li>`).join('')}</ol></section>`;
     } else if (model.mode === 'rounds' && !(gk === 'catan' && model.categories)) {
       const card = gk === 'hearts' || gk === 'ohhell';
       const live = D.rounds.filter((r) => !D.del[r.index]);
-      const head = live.map((r) => { const s = shortLabel({ label: r.label, number: r.index + 1 }); return `<th scope="col" title="${esc(r.label)}"><span class="v26-hist-th">${esc(s.top)}</span><button type="button" class="v26-hist-iconbtn v26-hist-xs" data-act="delround" data-r="${r.index}" aria-label="Delete ${esc(r.label)}">${IC.trash}</button></th>`; }).join('')
+      const anyGone = D.gone.some(Boolean);
+      const roundLocked = (r) => anyGone && (card || D.gone.some((g, i) => g && num(r.deltas[i]) !== 0));
+      const head = live.map((r) => { const s = shortLabel({ label: r.label, number: r.index + 1 }); const lk = roundLocked(r); return `<th scope="col" title="${esc(r.label)}"><span class="v26-hist-th">${esc(s.top)}</span><button type="button" class="v26-hist-iconbtn v26-hist-xs" data-act="delround" data-r="${r.index}" aria-label="${lk ? 'Cannot delete ' + esc(r.label) + ': it holds a deleted player\'s points' : 'Delete ' + esc(r.label)}"${lk ? ' disabled' : ''}>${IC.trash}</button></th>`; }).join('')
         + D.add.map((a, k) => `<th scope="col"><span class="v26-hist-th">New</span><button type="button" class="v26-hist-iconbtn v26-hist-xs" data-act="delnew" data-a="${k}" aria-label="Remove new round">${IC.trash}</button></th>`).join('');
-      const rows = model.players.map((p, i) => `<tr>${nameCell(i)}${live.map((r) => {
+      const rows = model.players.map((p, i) => `<tr${D.gone[i] ? ' class="is-gone"' : ''}>${nameCell(i)}${live.map((r) => {
+        if (D.gone[i]) {
+          const e = card && r.entries ? r.entries[i] : null;
+          if (e && gk === 'ohhell') return `<td class="v26-hist-ecell">${lockVal('Bid ' + num(e.bid) + ', took ' + num(e.tricksWon), D.names[i] + ', ' + r.label)}</td>`;
+          if (e) return `<td class="v26-hist-ecell">${lockVal(num(e.hearts) + ' hearts' + (e.queenOfSpades ? ', Queen' : ''), D.names[i] + ', ' + r.label)}</td>`;
+          return `<td>${lockVal(num(r.deltas[i]), D.names[i] + ', ' + r.label)}</td>`;
+        }
         if (card && r.entries) {
           const e = r.entries[i];
           return gk === 'ohhell'
@@ -477,7 +567,7 @@
             : `<td class="v26-hist-ecell"><label class="v26-hist-mini"><span>Hearts</span>${numIn(`data-k="hearts" data-r="${r.index}" data-i="${i}" min="0" max="13"`, e.hearts, D.names[i] + ' hearts, ' + r.label)}</label><label class="v26-hist-chk"><input type="checkbox" data-k="queen" data-r="${r.index}" data-i="${i}"${e.queenOfSpades ? ' checked' : ''}><span>Queen</span></label></td>`;
         }
         return `<td>${numIn(`data-k="delta" data-r="${r.index}" data-i="${i}"`, r.deltas[i], D.names[i] + ', ' + r.label)}</td>`;
-      }).join('')}${D.add.map((a, k) => `<td>${numIn(`data-k="adddelta" data-a="${k}" data-i="${i}"`, a[i], D.names[i] + ', new round')}</td>`).join('')}</tr>`).join('');
+      }).join('')}${D.add.map((a, k) => `<td>${D.gone[i] ? lockVal(0, D.names[i] + ', new round') : numIn(`data-k="adddelta" data-a="${k}" data-i="${i}"`, a[i], D.names[i] + ', new round')}</td>`).join('')}</tr>`).join('');
       main = `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Rounds</h3>${card ? '<span class="v26-hist-hint">Points are recalculated from each hand</span>' : '<span class="v26-hist-hint">Points per round</span>'}</div>
         <div class="v26-hist-scroll" tabindex="0" role="region" aria-label="Editable rounds table, scrolls sideways"><table class="v26-hist-table v26-hist-table-edit"><thead><tr><th scope="col" class="v26-hist-sticky">Player</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
         ${card ? '' : `<button type="button" class="v26-hist-btn v26-hist-btn-ghost" data-act="addround">${IC.plus}<span>Add a round</span></button>`}</section>`;
@@ -485,8 +575,9 @@
       const cats = gk === '7wonders' ? model.categories.filter((c) => c.key !== 'treasury' && c.key !== 'coins').concat([{ key: 'coins', label: 'Coins' }]) : model.categories;
       const keyFor = (c) => (gk === '7wonders' && c.key === 'science' ? 'science.override' : c.key);
       const head = cats.map((c) => `<th scope="col"><span class="v26-hist-th v26-hist-th-cat">${esc(c.label)}</span>${c.vp ? `<span class="v26-hist-thsub">${c.vp} VP each</span>` : c.key === 'coins' ? '<span class="v26-hist-thsub">3 = 1 VP</span>' : c.key === 'science' ? '<span class="v26-hist-thsub">VP</span>' : ''}</th>`).join('');
-      const rows = model.players.map((p, i) => `<tr>${nameCell(i)}${cats.map((c) => {
+      const rows = model.players.map((p, i) => `<tr${D.gone[i] ? ' class="is-gone"' : ''}>${nameCell(i)}${cats.map((c) => {
         const k = c.key, v = (D.cats[k] || [])[i];
+        if (D.gone[i]) return `<td>${lockVal(v == null ? 0 : v, D.names[i] + ', ' + c.label)}</td>`;
         const lim = k === 'longestRoad' || k === 'largestArmy' ? ' min="0" max="1"' : gk === 'catan' ? ' min="0"' : '';
         return `<td>${numIn(`data-k="cat" data-c="${esc(keyFor(c))}" data-ck="${esc(k)}" data-i="${i}"${lim}`, v == null ? 0 : v, D.names[i] + ', ' + c.label)}</td>`;
       }).join('')}</tr>`).join('');
@@ -495,13 +586,15 @@
     } else {
       main = `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Final scores</h3></div>
         <div class="v26-hist-scroll" tabindex="0" role="region" aria-label="Editable final scores"><table class="v26-hist-table v26-hist-table-edit"><thead><tr><th scope="col" class="v26-hist-sticky">Player</th><th scope="col">Score</th></tr></thead>
-        <tbody>${model.players.map((p, i) => `<tr>${nameCell(i)}<td>${numIn(`data-k="score" data-i="${i}"`, D.scores[i], D.names[i] + ' final score')}</td></tr>`).join('')}</tbody></table></div></section>`;
+        <tbody>${model.players.map((p, i) => `<tr${D.gone[i] ? ' class="is-gone"' : ''}>${nameCell(i)}<td>${D.gone[i] ? lockVal(D.scores[i], D.names[i] + ' final score') : numIn(`data-k="score" data-i="${i}"`, D.scores[i], D.names[i] + ' final score')}</td></tr>`).join('')}</tbody></table></div></section>`;
     }
     const names = gk === 'spoons' ? `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Player names</h3></div><div class="v26-hist-names">${model.players.map((p, i) => D.locked[i]
-      ? `<span class="v26-hist-lockname">${IC.lock}<span class="v26-hist-pname">${esc(D.names[i])}</span></span>`
+      ? `<span class="v26-hist-lockname${D.gone[i] ? ' is-gone' : ''}">${IC.lock}<span class="v26-hist-pname">${esc(D.names[i])}</span>${D.gone[i] ? '<span class="v26-hist-gone">Account deleted</span>' : ''}</span>`
       : `<input class="v26-hist-in v26-hist-in-name" type="text" data-k="name" data-i="${i}" value="${esc(D.names[i])}" aria-label="Player ${i + 1} name" maxlength="40" autocomplete="off">`).join('')}</div></section>` : '';
     const err = S.result && !S.result.ok ? `<div class="v26-hist-err" role="alert">${S.result.errors.map((e) => `<div>${esc(e)}</div>`).join('')}</div>` : '';
-    return `${err}<p class="v26-hist-legend">${model.players.some((p, i) => D.locked[i]) ? 'Names with a lock belong to linked accounts and come from their profile. ' : ''}Winner, totals and placements are recalculated when you review.</p>${main}${names}`;
+    const anyGone = D.gone && D.gone.some(Boolean);
+    const anyLinked = model.players.some((p, i) => D.locked[i] && !(D.gone && D.gone[i]));
+    return `${err}<p class="v26-hist-legend">${anyGone ? 'Rows marked Account deleted belong to a player who deleted their account; their name, scores and seat stay as recorded. ' : ''}${anyLinked ? 'Names with a lock belong to linked accounts and come from their profile. ' : ''}Winner, totals and placements are recalculated when you review.</p>${main}${names}`;
   }
   function editFoot() {
     return `<button type="button" class="v26-hist-btn v26-hist-btn-ghost" data-act="cancel">Cancel</button><button type="button" class="v26-hist-btn v26-hist-btn-primary" data-act="review">${IC.check}<span>Review changes</span></button>`;
@@ -615,6 +708,14 @@
       else if (r.forbidden) S.msg = 'Only the player who recorded this game can edit it.';
       else if (r.error === 'not_signed_in') S.msg = 'Sign in again to save changes.';
       else if (r.error === 'not_found') S.msg = 'This game no longer exists.';
+      else if (r.error === 'seat_deleted' || r.code === 'seat_deleted') {
+        const RT = global.TallyItRecordTools;
+        const back = RT && RT.applyServerLock ? RT.applyServerLock(d.original || d.record, r) : null;
+        const restored = (back && back.record) || d.original || d.record;
+        S.data = { ...d, record: restored, original: clone(restored) };
+        S.result = null; S.draft = null; S.mode = 'view';
+        S.msg = (back && back.errors && back.errors[0]) || r.message || 'This seat belongs to a deleted account and cannot be changed.';
+      }
       else if (r.error === 'invalid_payload' || r.error === 'invalid_input') S.msg = 'These changes could not be saved. Check the numbers and try again.';
       else if (r.tooMany) S.msg = 'Too many changes at once. Try again in a moment.';
       else if (r.unavailable) S.msg = 'Editing is not available yet.';
@@ -637,7 +738,7 @@
     const b = e.target.closest('[data-act]'); if (!b || !root.contains(b) || b.disabled) return;
     const a = b.getAttribute('data-act');
     if (a === 'close') close();
-    else if (a === 'edit') startEdit();
+    else if (a === 'edit') { S.msg = ''; startEdit(); }
     else if (a === 'delete') removeGame();
     else if (a === 'cancel') { S.mode = 'view'; S.result = null; S.draft = null; S.conflict = false; S.msg = ''; render(); }
     else if (a === 'review') review();
@@ -689,6 +790,11 @@
         row.setAttribute('aria-label', 'Open ' + (t ? t.textContent : 'game') + ' details');
         const foot = doc.createElement('div'); foot.className = 'v26-hist-rowfoot'; foot.innerHTML = `<span class="v26-hist-edchip" hidden>Edited</span><span class="v26-hist-more">Details${IC.chev}</span>`;
         row.appendChild(foot);
+      }
+      // v29: a shared game whose creator deleted their account is read-only: no Delete on the row
+      if (g && creatorDeleted(null, g)) {
+        row.classList.add('v26-hist-row-ro');
+        row.querySelectorAll('button[aria-label="Delete game"]').forEach((b) => b.remove());
       }
       const chip = row.querySelector('.v26-hist-edchip');
       const ed = g && ((g.meta && g.meta.edited && g.meta.edited.at) || g.edited_at || g.editedAt);

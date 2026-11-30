@@ -199,3 +199,23 @@
 .v26-hist-ic-xs { width: 12px; height: 12px; }
 .v26-hist-link { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--v26-surface2); color: var(--v26-muted); font-size: 0.66rem; font-weight: 700; vertical-align: 2px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .v26-hist-member { display: inline-flex; align-items: center; flex-wrap: wrap; margin-right: 8px; }
+
+/* v29 deleted-account seats: locked rows read as text, not fields (tokens only, so every game theme applies) */
+.v26-hist-lockname.is-gone { align-items: flex-start; }
+.v26-hist-lockname.is-gone .v26-hist-ic { margin-top: 2px; color: var(--v26-text); }
+.v26-hist-gone-txt { display: inline-flex; flex-direction: column; min-width: 0; }
+.v26-hist-gone { display: block; font-size: 0.72rem; font-weight: 600; color: var(--v26-text); opacity: 1; letter-spacing: 0.01em; }
+.v26-hist-names .v26-hist-lockname.is-gone { flex-direction: row; align-items: center; gap: 6px; }
+.v26-hist-names .v26-hist-lockname.is-gone .v26-hist-gone { display: inline; font-weight: 500; }
+.v26-hist-lockval { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; color: var(--v26-text); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.v26-hist-table-edit tr.is-gone th, .v26-hist-table-edit tr.is-gone td { background: var(--v26-surface2); }
+.v26-hist-order li.is-gone .v26-hist-order-n { min-width: 0; }
+.v26-hist-locknote { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--v26-surface); border: 1px solid var(--v26-neg); color: var(--v26-text); font-size: 0.88rem; line-height: 1.4; }
+.v26-hist-locknote .v26-hist-ic { margin-top: 2px; flex: none; color: var(--v26-neg); }
+
+/* v29: Link players - a deleted seat (deleted_at set) is not a guest; it is shown locked, not pickable */
+.v26-hist-link-gone.v24-row, .v26-hist-link-gone.v24-row:disabled { opacity: 1; cursor: default; background: transparent; }
+.v26-hist-link-gone .v24-row-name { color: var(--v24-text, #f4f1ea); }
+.v26-hist-link-gone .v24-avatar { color: var(--v24-muted, #b4bac4); }
+.v26-hist-link-gone .v24-avatar svg { width: 16px; height: 16px; }
+.v26-hist-pill-gone.v24-pill { background: transparent; color: var(--v24-muted, #b4bac4); border: 1px dashed var(--v24-line, rgba(255,255,255,0.22)); }

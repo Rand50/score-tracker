@@ -582,3 +582,23 @@ if 'id="v27-history-list-css"' not in html:
     html = html.replace('</body>', '<script id="v27-history-list">\n' + _v27_js + '\n</script>\n</body>', 1)
 (D/'game_tracker.html').write_text(html)
 print('v27 history list ok', len(html))
+
+# ---- v29 account deletion: Backend's adapter (window.TallyItAccount) + UI (option A sheet, goodbye view) ----
+# Markup lives in shell.html (#ad-modal, #ad-bye, #ad-entry-menu) and friends_qr_markup.html (#ad-entry-profile).
+_ad_css = (V/'account_deletion.css').read_text()
+_ad_api = (V/'account_deletion.js').read_text(); assert 'global.TallyItAccount' in _ad_api
+_ad_ui = (V/'account_deletion_ui.js').read_text(); assert 'global.TallyItAccountUI' in _ad_ui
+for _n, _t in [('css', _ad_css), ('ui', _ad_ui)]:
+    assert not _emoji.search(_t), 'emoji in account deletion ' + _n
+_ad_css_nc = re.sub(r'/\*.*?\*/', '', _ad_css, flags=re.S)
+if re.search(r'theme-|backdrop-filter|blur\(', _ad_css_nc): raise SystemExit('account_deletion.css must stay neutral: no theme-*, no blur')
+html = (D/'game_tracker.html').read_text()
+assert html.count('</head>') == 1 and html.count('</body>') == 1
+assert 'id="ad-modal"' in html and 'id="ad-entry-profile"' in html and 'id="ad-entry-menu"' in html and 'id="ad-bye"' in html
+if 'id="account-deletion-css"' not in html:
+    _ad_css_out = re.sub(r'env\(safe-area-inset-top(?:,\s*0px)?\)', 'var(--tt-sat)', _ad_css)
+    _ad_css_out = re.sub(r'env\(safe-area-inset-bottom(?:,\s*0px)?\)', 'var(--tt-sab)', _ad_css_out)
+    html = html.replace('</head>', '<style id="account-deletion-css">\n' + _ad_css_out + '\n</style>\n</head>', 1)
+    html = html.replace('</body>', '<script id="account-deletion">\n' + _ad_api + '\n</script>\n<script id="account-deletion-ui">\n' + _ad_ui + '\n</script>\n</body>', 1)
+(D/'game_tracker.html').write_text(html)
+print('v29 account deletion ok', len(html))
