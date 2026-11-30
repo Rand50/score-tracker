@@ -12038,6 +12038,26 @@ html.v21-sheet-open, html.v21-sheet-open body { overscroll-behavior: contain; }
 .v26-hist-member { display: inline-flex; align-items: center; flex-wrap: wrap; margin-right: 8px; }
 
 
+.v26-hist-lockname.is-gone { align-items: flex-start; }
+.v26-hist-lockname.is-gone .v26-hist-ic { margin-top: 2px; color: var(--v26-text); }
+.v26-hist-gone-txt { display: inline-flex; flex-direction: column; min-width: 0; }
+.v26-hist-gone { display: block; font-size: 0.72rem; font-weight: 600; color: var(--v26-text); opacity: 1; letter-spacing: 0.01em; }
+.v26-hist-names .v26-hist-lockname.is-gone { flex-direction: row; align-items: center; gap: 6px; }
+.v26-hist-names .v26-hist-lockname.is-gone .v26-hist-gone { display: inline; font-weight: 500; }
+.v26-hist-lockval { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; color: var(--v26-text); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; }
+.v26-hist-table-edit tr.is-gone th, .v26-hist-table-edit tr.is-gone td { background: var(--v26-surface2); }
+.v26-hist-order li.is-gone .v26-hist-order-n { min-width: 0; }
+.v26-hist-locknote { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--v26-surface); border: 1px solid var(--v26-neg); color: var(--v26-text); font-size: 0.88rem; line-height: 1.4; }
+.v26-hist-locknote .v26-hist-ic { margin-top: 2px; flex: none; color: var(--v26-neg); }
+
+
+.v26-hist-link-gone.v24-row, .v26-hist-link-gone.v24-row:disabled { opacity: 1; cursor: default; background: transparent; }
+.v26-hist-link-gone .v24-row-name { color: var(--v24-text, #f4f1ea); }
+.v26-hist-link-gone .v24-avatar { color: var(--v24-muted, #b4bac4); }
+.v26-hist-link-gone .v24-avatar svg { width: 16px; height: 16px; }
+.v26-hist-pill-gone.v24-pill { background: transparent; color: var(--v24-muted, #b4bac4); border: 1px dashed var(--v24-line, rgba(255,255,255,0.22)); }
+
+
 body.theme-flip7 .v26-hist-sheet {
   --v26-bg: #2f9693; --v26-bg2: #3aa9a6; --v26-surface: #f5f1e4; --v26-surface2: #ebe3cc; --v26-text: #223266; --v26-muted: #5a6690;
   --v26-border: rgba(34, 50, 102, 0.16); --v26-accent: #d9269e; --v26-accent-ink: #ffffff; --v26-win: #e0a800; --v26-win-soft: rgba(255, 200, 21, 0.2);
@@ -12619,6 +12639,87 @@ body.theme-qwirkle .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #838b9d; --
 body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v27-link: #fff3d0; }
 
 </style>
+<style id="account-deletion-css">
+/* TallyIt v29 - account deletion UI (option A, Rand 2026-11-28).
+   Neutral only: every selector starts with #ad-, .ad- or .v20-hmenu-item.ad-hmenu-del. No theme-*, no emoji,
+   no blur. The sheet uses the same material, radius, 46px buttons and Cancel-left / Delete-right layout as the
+   "Delete this game?" sheet (.v262-del-card). The goodbye view matches the grey and brass login. */
+
+/* ---- entry points ---- */
+.ad-entry { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 4px 0 -8px; padding: 6px 0 0; border: 0;
+  border-top: 1px solid var(--border, rgba(255,255,255,0.08)); border-radius: 0; background: transparent; color: #f08a8a;
+  font: 600 15px/1.2 var(--font); text-align: left; cursor: pointer; touch-action: manipulation; }
+.ad-entry[hidden] { display: none !important; }
+.ad-entry svg, .ad-hmenu-del svg { width: 18px; height: 18px; flex: none; }
+.ad-entry:disabled { color: #8b909c; cursor: default; }
+.ad-entry-note { margin-left: auto; font-weight: 500; font-size: 13px; color: #8b909c; }
+.ad-entry-note[hidden] { display: none; }
+.v20-hmenu-item.ad-hmenu-del { color: #f08a8a; min-height: 44px; }
+.v20-hmenu-item.ad-hmenu-del svg { color: #f08a8a; }
+.v20-hmenu-item.ad-hmenu-del:disabled { color: #8b909c; cursor: default; }
+.v20-hmenu-item.ad-hmenu-del:disabled svg { color: #8b909c; }
+.v20-hmenu-item.ad-hmenu-del[hidden] { display: none !important; }
+
+/* ---- confirm sheet (same material as .v262-del-card) ---- */
+#ad-modal { position: fixed; inset: 0; z-index: 9150; display: flex; align-items: flex-end; justify-content: center; box-sizing: border-box;
+  padding: calc(var(--tt-sat-c, 0px) + 12px) 12px calc(max(var(--tt-sab, 0px), var(--ad-kb, 0px)) + 12px); overscroll-behavior: contain; }
+#ad-modal[hidden] { display: none !important; }
+.ad-scrim { position: absolute; inset: 0; background: rgba(8,10,14,0.62); }
+.ad-card { position: relative; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; box-sizing: border-box;
+  background: #14161b; color: #f2f3f5; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 20px 18px 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
+.ad-title { margin: 0 0 8px; font-size: 19px; font-weight: 700; letter-spacing: 0; outline: none; }
+.ad-body { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: #b4bac4; }
+.ad-note { margin: 0 0 12px; font-size: 15px; line-height: 1.4; color: #f2f3f5; }
+.ad-note[hidden], .ad-err[hidden], #ad-confirm-step[hidden], #ad-reauth-step[hidden], .ad-btn[hidden] { display: none !important; }
+.ad-dl { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 46px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22);
+  background: transparent; color: #f2f3f5; font-family: inherit; font-weight: 600; font-size: 15px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.ad-dl svg { width: 18px; height: 18px; }
+.ad-dl:disabled { color: #6b7080; border-color: rgba(255,255,255,0.12); cursor: default; }
+.ad-msg { min-height: 18px; margin: 6px 0 14px; font-size: 13px; line-height: 1.35; color: #b4bac4; }
+.ad-msg[data-tone="ok"] { color: #6ee7b7; }
+.ad-msg[data-tone="error"] { color: #f39a9a; }
+.ad-label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #c9ced6; }
+#ad-input { width: 100%; box-sizing: border-box; height: 46px; padding: 0 12px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: #0c0d10;
+  color: #f4f4f6; font-family: inherit; font-weight: 600; font-size: 16px; line-height: 1; font-size: 16px !important; letter-spacing: 1px; -webkit-appearance: none; appearance: none; }
+#ad-input:focus { outline: none; border-color: #d4a853; box-shadow: none; }
+#ad-input:disabled { color: #8b909c; }
+.ad-err { margin: 10px 0 0; font-size: 14px; line-height: 1.4; color: #f39a9a; }
+.ad-reauth { display: grid; gap: 10px; }
+.ad-google { display: flex; align-items: center; justify-content: center; gap: 10px; height: 46px; border-radius: 12px; background: #ffffff; color: #1f2937;
+  border: 1px solid #e2e8f0; font-family: inherit; font-weight: 600; font-size: 15px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.ad-google svg { width: 18px; height: 18px; }
+/* actions stay pinned to the bottom of the card, so the keyboard lift never hides them */
+.ad-actions { position: sticky; bottom: 0; display: flex; gap: 10px; margin: 6px -18px 0; padding: 10px 18px 16px; background: #14161b; }
+.ad-btn { flex: 1; height: 46px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: transparent; color: #f2f3f5;
+  font-family: inherit; font-weight: 600; font-size: 15px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.ad-reauth .ad-btn { flex: none; width: 100%; }
+.ad-danger { background: #c0392b; border-color: #c0392b; color: #ffffff; }
+.ad-danger:disabled { background: transparent; border-color: rgba(255,255,255,0.12); color: #6b7080; cursor: default; }
+.ad-btn:disabled:not(.ad-danger) { color: #6b7080; cursor: default; }
+.ad-btn:focus-visible, .ad-dl:focus-visible, .ad-google:focus-visible, .ad-entry:focus-visible, .ad-bye-btn:focus-visible { outline: 2px solid #d4a853; outline-offset: 2px; }
+html.ad-lock, html.ad-lock body { overflow: hidden; }
+@media (min-width: 700px) { #ad-modal { align-items: center; padding: 24px; } }
+
+/* ---- goodbye (same look as the login screen; no game theme) ---- */
+#ad-bye { position: fixed; inset: 0; z-index: 9400; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  padding: calc(var(--tt-sat-c, 0px) + 24px) 20px calc(var(--tt-sab, 0px) + 24px); color: #f4f4f6;
+  background: radial-gradient(120% 60% at 50% 0%, rgba(212,168,83,0.10), transparent 62%), linear-gradient(180deg, #111318 0%, #0c0d10 55%, #08090b 100%);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; }
+#ad-bye[hidden] { display: none !important; }
+.ad-bye-card { width: 100%; max-width: 390px; box-sizing: border-box; background: #14161b; border: 1px solid rgba(255,255,255,0.14); border-radius: 16px;
+  padding: 30px 24px 24px; text-align: center; }
+.ad-crest { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 12px; background: #1c1f26; border: 1px solid rgba(255,255,255,0.14); color: #d4a853;
+  display: flex; align-items: center; justify-content: center; }
+.ad-bye-h { margin: 0 0 8px; font-size: 22px; font-weight: 700; outline: none; }
+.ad-bye-sub { margin: 0 0 22px; font-size: 15px; color: #b4bac4; }
+.ad-bye-btn { width: 100%; height: 48px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.2); background: #f4f1ea; color: #0c0d10;
+  font-family: inherit; font-weight: 600; font-size: 16px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+#ad-reauth-step .ad-note { margin: 0; }
+#ad-reauth-msg { margin-bottom: 0; }
+#ad-reauth-msg:empty { display: none; }
+
+</style>
 </head>
 <body>
 <!-- Build: v27-history-list-v263-2026-11-28 -->
@@ -12729,6 +12830,10 @@ body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v
           <button type="button" id="btn-signout" class="v20-hmenu-item v20-hmenu-signout" role="menuitem" onclick="window.closeHeaderMenu && closeHeaderMenu(); signOut()">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5"/><line x1="15" y1="12" x2="3.5" y2="12"/><path d="M14.5 4.5h4a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>
             <span>Sign out</span>
+          </button>
+          <button type="button" id="ad-entry-menu" class="v20-hmenu-item ad-hmenu-del" role="menuitem" data-ad="open" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7"/></svg>
+            <span>Delete account</span><span class="ad-entry-note" hidden>Not available yet</span>
           </button>
         </div>
       </div>
@@ -14452,6 +14557,12 @@ body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v
     </div>
 
     <p id="soc-profile-msg" class="soc-status-msg" role="status" aria-live="polite"></p>
+
+    <!-- v29 account deletion entry (account_deletion_ui.js shows it once canDeleteAccount() answers; hidden signed out and for the admin) -->
+    <button type="button" id="ad-entry-profile" class="ad-entry" data-ad="open" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7"/></svg>
+      <span>Delete account</span><span class="ad-entry-note" hidden>Not available yet</span>
+    </button>
   </div>
 
   <!-- Sub-tabs: Friends | Groups -->
@@ -15124,6 +15235,44 @@ body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v
     </div>
   </div>
 </div>
+
+<!-- v29 account deletion: confirm sheet (option A, same material as "Delete this game?") + goodbye view. Driven by account_deletion_ui.js -->
+<div id="ad-modal" role="dialog" aria-modal="true" aria-labelledby="ad-title" aria-describedby="ad-body" hidden>
+  <div class="ad-scrim" data-ad="cancel"></div>
+  <div class="ad-card">
+    <h2 id="ad-title" class="ad-title" tabindex="-1">Delete your account?</h2>
+    <p id="ad-body" class="ad-body">This removes your profile, friends, groups you're alone in, favorites and the games only you played. Games you played with other people stay in their History with your scores, shown as 'Deleted player'. Groups you started move to the member who has been in them longest. This can't be undone.</p>
+    <p id="ad-resume-note" class="ad-note" role="status" hidden>Signed in again. Type DELETE to finish.</p>
+    <div id="ad-confirm-step">
+      <button type="button" id="ad-download" class="ad-dl" data-ad="download">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>
+        <span>Download my data</span>
+      </button>
+      <p id="ad-dl-msg" class="ad-msg" role="status" aria-live="polite"></p>
+      <label class="ad-label" for="ad-input">Type DELETE to confirm</label>
+      <input id="ad-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="12">
+      <p id="ad-err" class="ad-err" role="alert" hidden></p>
+    </div>
+    <div id="ad-reauth-step" class="ad-reauth" hidden>
+      <p class="ad-note">For your security, sign in again to delete your account.</p>
+      <button type="button" id="ad-google" class="ad-google" data-ad="google"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.96 10.71A5.41 5.41 0 0 1 3.68 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"/></svg><span>Continue with Google</span></button>
+      <button type="button" id="ad-email" class="ad-btn" data-ad="email">Email me a sign-in link</button>
+      <p id="ad-reauth-msg" class="ad-msg" role="status" aria-live="polite"></p>
+    </div>
+    <div class="ad-actions">
+      <button type="button" id="ad-cancel" class="ad-btn" data-ad="cancel">Cancel</button>
+      <button type="button" id="ad-confirm" class="ad-btn ad-danger" data-ad="confirm" disabled>Delete account</button>
+    </div>
+  </div>
+</div>
+<section id="ad-bye" aria-labelledby="ad-bye-h" hidden>
+  <div class="ad-bye-card">
+    <div class="ad-crest" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><line x1="11" y1="5" x2="11" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/><line x1="4" y1="17" x2="20" y2="7"/></svg></div>
+    <h1 id="ad-bye-h" class="ad-bye-h" tabindex="-1">Your account has been deleted.</h1>
+    <p class="ad-bye-sub">Thanks for playing.</p>
+    <button type="button" id="ad-bye-btn" class="ad-bye-btn" data-ad="bye">Back to start</button>
+  </div>
+</section>
 
 <div id="v25-admin-drill" class="v25-admin-overlay" hidden>
   <div class="v25-admin-scrim" data-v25-close="1"></div>
@@ -17105,7 +17254,8 @@ body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v
       name: p.display_name,
       score: Number(p.score) || 0,
       user_id: p.user_id || null,
-      is_winner: !!p.is_winner
+      is_winner: !!p.is_winner,
+      deleted_at: p.deleted_at != null ? p.deleted_at : null
     }));
     const players = isTeamMode && Array.isArray(payload.players) && payload.players.length
       ? payload.players
@@ -17333,7 +17483,7 @@ body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v
       // RLS automatically returns games where user is creator, participant, or group member
       const { data: rows, error } = await client
         .from('games')
-        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order)')
+        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order, deleted_at)')
         .order('ended_at', { ascending: false })
         .limit(limit);
 
@@ -17370,7 +17520,7 @@ body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v
     try {
       const { data: rows, error } = await client
         .from('games')
-        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order)')
+        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order, deleted_at)')
         .eq('group_id', groupId)
         .order('ended_at', { ascending: false })
         .limit(limit);
@@ -33641,6 +33791,10 @@ if ('serviceWorker' in navigator) {
    describeRecord(record, opts)          -> display model (players, placements, rounds, totals)
    recomputeRecord(record, edits, opts)  -> { ok, record, errors, warnings, changes }
    canEditRecord(record, user)           -> { canEdit, readOnly, reason }
+   canEditSeat(game, seat)               -> { canEdit, readOnly, reason }
+   isDeletedSeat(seat)                   -> true only when deleted_at / deletedAt is set
+   stampDeletedAt(record, detailGame)    -> copies deleted_at from get_game_detail onto seats
+   applyServerLock(record, serverResult) -> restores the stored record on seat_deleted
    buildSharedEdit(before, after)        -> { game_id, game, participants } for the Supabase save path
 
    Works with local history records (players + rounds[{prev,deltas,...}]) and
@@ -33703,6 +33857,346 @@ if ('serviceWorker' in navigator) {
     return String(p.name || p.display_name || '').trim();
   }
   function playerUserId(p) { return (p && (p.userId || p.user_id)) || null; }
+
+  // Deleted-account seats are locked only by a timestamp. Display name is not a
+  // signal: a guest can be typed as "Deleted player", and a null user id is every guest.
+  // deleted_at (or deletedAt) must be non-null and non-empty. Check this predicate
+  // for participants, players, members, and roster entries.
+  function isDeletedSeat(seat) {
+    if (!seat || typeof seat !== 'object') return false;
+    const stamps = [seat.deleted_at, seat.deletedAt];
+    return stamps.some((at) => at != null && !(typeof at === 'string' && at.trim() === ''));
+  }
+  function hasOwn(obj, key) { return !!obj && Object.prototype.hasOwnProperty.call(obj, key); }
+  function participantRows(rec) {
+    if (!rec || typeof rec !== 'object') return null;
+    if (Array.isArray(rec.participants)) return rec.participants;
+    if (Array.isArray(rec.game_participants)) return rec.game_participants;
+    return null;
+  }
+  function rosterLists(rec) {
+    const out = [];
+    if (!rec || typeof rec !== 'object') return out;
+    ['roster', 'rosters', 'nzRoster'].forEach((key) => {
+      if (Array.isArray(rec[key])) out.push({ key, meta: false, list: rec[key] });
+      if (rec.meta && Array.isArray(rec.meta[key])) out.push({ key, meta: true, list: rec.meta[key] });
+    });
+    return out;
+  }
+  function sameSeat(a, b) {
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (a === b) return true;
+    const ida = a.user_id ?? a.userId ?? null;
+    const idb = b.user_id ?? b.userId ?? null;
+    if (ida != null && ida !== '' && idb != null && idb !== '' && String(ida) === String(idb)) return true;
+    const na = a.display_name ?? a.displayName ?? a.name ?? '';
+    const nb = b.display_name ?? b.displayName ?? b.name ?? '';
+    return na !== '' && na === nb;
+  }
+  function winFlag(part, seat, player) {
+    if (part && typeof part.is_winner === 'boolean') return part.is_winner;
+    if (seat && typeof seat.is_winner === 'boolean') return seat.is_winner;
+    if (seat && typeof seat.isWinner === 'boolean') return seat.isWinner;
+    if (player && player !== seat && typeof player.is_winner === 'boolean') return player.is_winner;
+    if (player && player !== seat && typeof player.isWinner === 'boolean') return player.isWinner;
+    return false;
+  }
+  // One snapshot per expanded seat (team members are their own seats) that has deleted_at.
+  function lockedSnapshots(rec) {
+    if (!rec || typeof rec !== 'object') return [];
+    const parts = participantRows(rec) || [];
+    const rows = [];
+    let n = 0;
+    const players = Array.isArray(rec.players) ? rec.players : [];
+    const push = (player, member, part, pi, mi) => {
+      const seat = member || player;
+      if (!isDeletedSeat(seat) && !isDeletedSeat(player) && !isDeletedSeat(part)) return;
+      const scoreFrom = (part && part.score != null && part.score !== '' && Number.isFinite(Number(part.score))) ? part
+        : ((player && player.score != null && player.score !== '' && Number.isFinite(Number(player.score))) ? player : seat);
+      const order = (part && part.seat_order != null && part.seat_order !== '' && Number.isFinite(Number(part.seat_order)))
+        ? Number(part.seat_order)
+        : ((seat && seat.seat_order != null && seat.seat_order !== '' && Number.isFinite(Number(seat.seat_order))) ? Number(seat.seat_order) : n);
+      const uidSrc = (part && (hasOwn(part, 'user_id') || hasOwn(part, 'userId'))) ? part : seat;
+      const stampSrc = [part, seat, player].find((s) => s && (s.deleted_at != null || s.deletedAt != null));
+      const stamp = stampSrc ? (stampSrc.deleted_at != null ? stampSrc.deleted_at : stampSrc.deletedAt) : null;
+      rows.push({
+        pi, mi, seat, player, member, part,
+        id: (part && part.id != null) ? part.id : (seat && seat.id != null ? seat.id : null),
+        seat_order: order,
+        user_id: uidSrc.user_id ?? uidSrc.userId ?? null,
+        display_name: (part && (part.display_name || part.displayName || part.name)) || (seat.display_name ?? seat.displayName ?? seat.name) || '',
+        score: num(scoreFrom && scoreFrom.score),
+        is_winner: winFlag(isDeletedSeat(part) ? part : null, seat, player),
+        deleted_at: (stamp != null && !(typeof stamp === 'string' && stamp.trim() === '')) ? stamp : null
+      });
+    };
+    if (players.length) {
+      players.forEach((p, pi) => {
+        if (Array.isArray(p.members) && p.members.length) p.members.forEach((m, mi) => { push(p, m, parts[n] || null, pi, mi); n += 1; });
+        else { push(p, null, parts[n] || null, pi, null); n += 1; }
+      });
+    } else {
+      parts.forEach((part, i) => { push(part, null, part, i, null); });
+    }
+    return rows;
+  }
+  function nameKeyOf(seat) {
+    if (!seat || typeof seat !== 'object') return '';
+    const raw = seat.name_key != null ? seat.name_key : (seat.display_name ?? seat.displayName ?? seat.name ?? '');
+    return String(raw).trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+  function detailGameOf(record, opts) {
+    opts = opts || {};
+    const candidates = [opts.detail, opts.game, record && record._v26detail, record && record.game];
+    for (let i = 0; i < candidates.length; i++) {
+      const g = candidates[i];
+      if (g && typeof g === 'object' && (Array.isArray(g.participants) || Array.isArray(g.players))) return g;
+    }
+    return null;
+  }
+  // Copy deleted_at from a get_game_detail game onto the edit record. games.payload
+  // does not carry the column. Names and scores are left alone. Idempotent.
+  function stampDeletedAt(record, detailGame) {
+    if (!record || typeof record !== 'object' || !detailGame || typeof detailGame !== 'object') return record;
+    const pools = [];
+    (Array.isArray(detailGame.participants) ? detailGame.participants : []).forEach((p) => pools.push(p));
+    (Array.isArray(detailGame.players) ? detailGame.players : []).forEach((p) => {
+      pools.push(p);
+      (p && p.members || []).forEach((m) => pools.push(m));
+    });
+    const findSrc = (seat, index) => {
+      if (!seat || typeof seat !== 'object') return null;
+      if (seat.id != null) {
+        const byId = pools.find((s) => s && s.id != null && String(s.id) === String(seat.id));
+        if (byId) return byId;
+      }
+      const key = nameKeyOf(seat);
+      if (!key) return null;
+      const named = pools.filter((s) => s && nameKeyOf(s) === key);
+      const order = (seat.seat_order != null && seat.seat_order !== '' && Number.isFinite(Number(seat.seat_order)))
+        ? Number(seat.seat_order) : (Number.isInteger(index) ? index : null);
+      if (order != null) {
+        const byOrder = named.filter((s) => s.seat_order != null && Number(s.seat_order) === order);
+        if (byOrder.length) return byOrder[0];
+      }
+      return named.length === 1 ? named[0] : null;
+    };
+    const applyStamp = (seat, src) => {
+      if (!seat || !src) return;
+      const at = src.deleted_at != null ? src.deleted_at : src.deletedAt;
+      if (at == null || (typeof at === 'string' && at.trim() === '')) return;
+      if (seat.deleted_at == null || (typeof seat.deleted_at === 'string' && seat.deleted_at.trim() === '')) seat.deleted_at = at;
+      if (seat.id == null && src.id != null) seat.id = src.id;
+      if ((seat.seat_order == null || seat.seat_order === '') && src.seat_order != null) seat.seat_order = src.seat_order;
+    };
+    (record.players || []).forEach((p, i) => {
+      applyStamp(p, findSrc(p, i));
+      (p && p.members || []).forEach((m, mi) => applyStamp(m, findSrc(m, m && m.seat_order != null ? Number(m.seat_order) : mi)));
+    });
+    (participantRows(record) || []).forEach((p, i) => applyStamp(p, findSrc(p, p && p.seat_order != null ? Number(p.seat_order) : i)));
+    rosterLists(record).forEach((r) => r.list.forEach((s, i) => applyStamp(s, findSrc(s, s && s.seat_order != null ? Number(s.seat_order) : i))));
+    const existingParts = participantRows(record);
+    if ((!existingParts || !existingParts.length) && Array.isArray(detailGame.participants)) {
+      record.participants = detailGame.participants.map((p) => ({
+        id: p.id != null ? p.id : null,
+        seat_order: p.seat_order,
+        user_id: p.user_id ?? p.userId ?? null,
+        display_name: p.display_name ?? p.displayName ?? p.name,
+        score: p.score,
+        is_winner: typeof p.is_winner === 'boolean' ? p.is_winner : !!p.isWinner,
+        deleted_at: (p.deleted_at != null && !(typeof p.deleted_at === 'string' && p.deleted_at.trim() === '')) ? p.deleted_at
+          : ((p.deletedAt != null && !(typeof p.deletedAt === 'string' && p.deletedAt.trim() === '')) ? p.deletedAt : null),
+        name_key: p.name_key
+      }));
+    }
+    return record;
+  }
+  function stampFromOpts(record, opts) {
+    const detail = detailGameOf(record, opts);
+    if (detail) stampDeletedAt(record, detail);
+    return record;
+  }
+  // Server said this edit hit a locked seat. Drop the refused edit and keep the stored record.
+  function applyServerLock(record, serverResult) {
+    const res = serverResult || {};
+    const locked = res.ok === false && (res.error === 'seat_deleted' || res.code === 'seat_deleted');
+    if (!locked) return { ok: true, locked: false, record: record, errors: [] };
+    const restored = record && typeof record === 'object' ? clone(record) : record;
+    const pid = res.participant_id != null ? res.participant_id : res.participantId;
+    if (restored && pid != null) {
+      const seats = [];
+      (restored.players || []).forEach((p) => { seats.push(p); (p && p.members || []).forEach((m) => seats.push(m)); });
+      (participantRows(restored) || []).forEach((p) => seats.push(p));
+      const hit = seats.find((s) => s && s.id != null && String(s.id) === String(pid));
+      if (hit && !isDeletedSeat(hit)) hit.deleted_at = res.deleted_at || new Date(0).toISOString();
+    }
+    return {
+      ok: false, error: 'seat_deleted', locked: true, record: restored, participant_id: pid != null ? pid : null,
+      errors: [res.message || 'This seat belongs to a deleted account and cannot be changed.']
+    };
+  }
+  function isLocator(seat) {
+    if (!seat || typeof seat !== 'object' || Array.isArray(seat) || !Number.isInteger(seat.index)) return false;
+    return Object.keys(seat).every((k) => k === 'index' || k === 'memberIndex');
+  }
+  function resolveSeat(game, seat) {
+    if (!game || typeof game !== 'object' || seat == null) return null;
+    if (typeof seat === 'number') {
+      if (game.players && game.players[seat]) return game.players[seat];
+      const parts = participantRows(game);
+      return (parts && parts[seat]) || null;
+    }
+    if (isLocator(seat)) {
+      const p = game.players && game.players[seat.index];
+      if (!p) return null;
+      if (Number.isInteger(seat.memberIndex)) return (p.members && p.members[seat.memberIndex]) || null;
+      return p;
+    }
+    if (typeof seat !== 'object') return null;
+    let found = null;
+    const scan = (s) => { if (!found && s === seat) found = s; };
+    (game.players || []).forEach((p) => { scan(p); (p && p.members || []).forEach(scan); });
+    (participantRows(game) || []).forEach(scan);
+    rosterLists(game).forEach((r) => r.list.forEach(scan));
+    if (found) return found;
+    if (isDeletedSeat(seat) || seat.name != null || seat.display_name != null || seat.displayName != null || hasOwn(seat, 'user_id') || hasOwn(seat, 'userId')) return seat;
+    return null;
+  }
+  function findSeatPath(game, target) {
+    const players = (game && game.players) || [];
+    for (let i = 0; i < players.length; i++) {
+      if (players[i] === target) return { kind: 'player', index: i };
+      const members = (players[i] && players[i].members) || [];
+      for (let m = 0; m < members.length; m++) if (members[m] === target) return { kind: 'member', index: i, memberIndex: m };
+    }
+    const parts = participantRows(game) || [];
+    for (let i = 0; i < parts.length; i++) if (parts[i] === target) return { kind: 'participant', index: i };
+    const rosters = rosterLists(game);
+    for (let r = 0; r < rosters.length; r++) {
+      for (let i = 0; i < rosters[r].list.length; i++) {
+        if (rosters[r].list[i] === target) return { kind: 'roster', key: rosters[r].key, meta: rosters[r].meta, index: i };
+      }
+    }
+    return null;
+  }
+  function seatAtPath(game, path) {
+    if (!path || !game) return null;
+    if (path.kind === 'player') return game.players && game.players[path.index];
+    if (path.kind === 'member') return game.players && game.players[path.index] && game.players[path.index].members && game.players[path.index].members[path.memberIndex];
+    if (path.kind === 'participant') { const parts = participantRows(game); return parts && parts[path.index]; }
+    if (path.kind === 'roster') { const bag = path.meta ? game.meta : game; return bag && bag[path.key] && bag[path.key][path.index]; }
+    return null;
+  }
+  function canEditSeat(game, seat, opts) {
+    if (!game || typeof game !== 'object') return { canEdit: false, readOnly: true, reason: 'unknown_seat' };
+    stampFromOpts(game, opts);
+    if (game.can_edit === false || game.canEdit === false) return { canEdit: false, readOnly: true, reason: 'read_only' };
+    const s = resolveSeat(game, seat);
+    if (!s) return { canEdit: false, readOnly: true, reason: 'unknown_seat' };
+    if (isDeletedSeat(s) || (Array.isArray(s.members) && s.members.some(isDeletedSeat))) return { canEdit: false, readOnly: true, reason: 'seat_deleted' };
+    return { canEdit: true, readOnly: false, reason: null };
+  }
+  function refuse(record, code, message) {
+    return { ok: false, error: code, record, errors: [message], warnings: [], changes: [] };
+  }
+  // Reassign and relink (including a claim) attach a user_id. Both refuse a deleted_at seat.
+  function assignSeat(record, seat, user, opts) {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) return refuse(record, 'invalid_input', 'No game record.');
+    stampFromOpts(record, opts);
+    if (record.can_edit === false || record.canEdit === false) return refuse(record, 'read_only', 'This game is read-only');
+    const target = resolveSeat(record, seat);
+    if (!target) return refuse(record, 'unknown_seat', 'Unknown seat');
+    if (isDeletedSeat(target)) return refuse(record, 'seat_deleted', 'A deleted player cannot be reassigned or relinked.');
+    const uid = user && (user.user_id ?? user.userId ?? user.id);
+    if (uid == null || String(uid).trim() === '') return refuse(record, 'invalid_input', 'A user_id is required.');
+    const path = (typeof seat === 'number' || isLocator(seat)) ? null : findSeatPath(record, target);
+    const rec = clone(record);
+    const dest = path ? seatAtPath(rec, path) : resolveSeat(rec, seat);
+    if (!dest || dest === seat) return refuse(record, 'unknown_seat', 'Unknown seat');
+    if (isDeletedSeat(dest)) return refuse(record, 'seat_deleted', 'A deleted player cannot be reassigned or relinked.');
+    dest.user_id = uid;
+    dest.userId = uid;
+    const nm = user.display_name ?? user.displayName ?? user.name;
+    if (nm) {
+      if ('name' in dest) dest.name = nm;
+      else if (!('display_name' in dest) && !('displayName' in dest)) dest.name = nm;
+      if ('display_name' in dest) dest.display_name = nm;
+      if ('displayName' in dest) dest.displayName = nm;
+    }
+    return { ok: true, record: rec };
+  }
+  function reassignSeat(record, seat, user, opts) { return assignSeat(record, seat, user, opts); }
+  function relinkSeat(record, seat, user, opts) { return assignSeat(record, seat, user, opts); }
+  function lockedEditMessage(rec, e) {
+    const p = rec.players[e.index];
+    if (!p) return null;
+    const member = Number.isInteger(e.memberIndex) ? (p.members && p.members[e.memberIndex]) : null;
+    if (Number.isInteger(e.memberIndex) && !member) return null;
+    const seatDeleted = member ? isDeletedSeat(member) : isDeletedSeat(p);
+    const scoreLocked = seatDeleted || (!member && Array.isArray(p.members) && p.members.some(isDeletedSeat));
+    const currentName = member
+      ? String((member.display_name ?? member.displayName ?? member.name) || '').trim()
+      : playerName(rec, p);
+    const rename = e.name != null && String(e.name).trim() !== currentName;
+    const assign = hasOwn(e, 'user_id') || hasOwn(e, 'userId') || e.reassign || e.relink || e.claim;
+    const drop = e.delete === true || e.omit === true;
+    const result = e.score != null || hasOwn(e, 'is_winner') || hasOwn(e, 'isWinner') || hasOwn(e, 'seat_order') || hasOwn(e, 'seatOrder');
+    if ((drop || result) && scoreLocked) return drop
+      ? 'A deleted player cannot be removed from the game.'
+      : 'A deleted player\'s score, result, and seat cannot be edited.';
+    if (rename && seatDeleted) return 'A deleted player cannot be renamed.';
+    if (assign && (seatDeleted || scoreLocked)) return 'A deleted player cannot be reassigned or relinked.';
+    return null;
+  }
+  // Keep deleted seats in player / member / roster lists. Living rows come from `after`.
+  function mergeLockedList(beforeList, afterList) {
+    const before = Array.isArray(beforeList) ? beforeList : [];
+    const after = Array.isArray(afterList) ? afterList : [];
+    const locked = before.some((s) => s && (isDeletedSeat(s) || (Array.isArray(s.members) && s.members.some(isDeletedSeat))));
+    if (!locked) return after;
+    const used = new Set();
+    const take = (pred) => {
+      const idx = after.findIndex((s, i) => !used.has(i) && pred(s, i));
+      if (idx < 0) return null;
+      used.add(idx);
+      return after[idx];
+    };
+    const out = [];
+    before.forEach((b, i) => {
+      if (!b || typeof b !== 'object') return;
+      const rowLocked = isDeletedSeat(b) || (Array.isArray(b.members) && b.members.some(isDeletedSeat));
+      if (rowLocked) {
+        take((s) => isDeletedSeat(s) || sameSeat(s, b));
+        const copy = clone(b);
+        if (Array.isArray(b.members)) copy.members = b.members.map((m) => clone(m));
+        out.push(copy);
+      } else if (after[i] && !used.has(i) && !isDeletedSeat(after[i])) {
+        used.add(i);
+        const copy = clone(after[i]);
+        if (Array.isArray(b.members)) copy.members = mergeLockedList(b.members, copy.members);
+        out.push(copy);
+      } else {
+        const a = take((s) => sameSeat(s, b));
+        if (a) {
+          const copy = clone(a);
+          if (Array.isArray(b.members)) copy.members = mergeLockedList(b.members, copy.members);
+          out.push(copy);
+        }
+      }
+    });
+    after.forEach((s, i) => { if (!used.has(i)) out.push(clone(s)); });
+    return out;
+  }
+  function restoreRosters(dst, src) {
+    if (!src || !dst) return;
+    ['roster', 'rosters', 'nzRoster'].forEach((key) => {
+      if (Array.isArray(src[key]) && src[key].some(isDeletedSeat)) dst[key] = mergeLockedList(src[key], dst[key]);
+      if (src.meta && Array.isArray(src.meta[key]) && src.meta[key].some(isDeletedSeat)) {
+        dst.meta = dst.meta || {};
+        dst.meta[key] = mergeLockedList(src.meta[key], dst.meta[key]);
+      }
+    });
+  }
 
   // ---------------- round data detection ----------------
   // Converts module-style qwirkle rounds ({playerIdx, score}) to engine deltas.
@@ -33916,6 +34410,9 @@ if ('serviceWorker' in navigator) {
   // ======================= permissions =======================
   function canEditRecord(record, user) {
     const rec = record || {};
+    // The server sets can_edit false when the deleted account recorded the game
+    // (created_by is null). A local record has no created_by and no can_edit flag.
+    if (rec.can_edit === false || rec.canEdit === false) return { canEdit: false, readOnly: true, reason: 'read_only' };
     const uid = user && (user.id || user.user_id || user.userId || (typeof user === 'string' ? user : null));
     const creator = rec.created_by || rec.createdBy || (rec.meta && rec.meta.created_by) || null;
     if (!creator) return { canEdit: true, readOnly: false, reason: 'local' };          // local-only record on this device
@@ -33937,7 +34434,10 @@ if ('serviceWorker' in navigator) {
   function recomputeRecord(record, edits, opts) {
     edits = edits || {}; opts = opts || {};
     const errors = [], warnings = [], changes = [];
+    let errorCode = null;
     if (!record || !Array.isArray(record.players)) return { ok: false, record: record, errors: ['Record has no players'], warnings, changes };
+    stampFromOpts(record, opts);
+    if (record.can_edit === false || record.canEdit === false) return refuse(record, 'read_only', 'This game is read-only');
     if (opts.user && opts.enforcePermission !== false) {
       const perm = canEditRecord(record, opts.user);
       if (!perm.canEdit) return { ok: false, record: record, errors: ['Only the game creator can edit this game (' + perm.reason + ')'], warnings, changes };
@@ -33945,6 +34445,8 @@ if ('serviceWorker' in navigator) {
     const rec = clone(record);
     const gk = gameKeyOf(rec);
     const n = rec.players.length;
+    const storedDeleted = lockedSnapshots(record);
+    const lockedIdx = new Set(storedDeleted.map((s) => s.pi));
     const oldNames = rec.players.map((p) => playerName(rec, p));
     const hadRounds = usableRounds(rec, gk);
     if (hadRounds) rec.rounds = normalizeRounds(rec);
@@ -33957,6 +34459,8 @@ if ('serviceWorker' in navigator) {
     (edits.players || []).forEach((e) => {
       const p = rec.players[e.index];
       if (!p) { errors.push('Unknown player index ' + e.index); return; }
+      const lockedMsg = lockedEditMessage(rec, e);
+      if (lockedMsg) { errorCode = errorCode || 'seat_deleted'; errors.push(lockedMsg); return; }
       if (e.name != null && String(e.name).trim() !== oldNames[e.index]) {
         const nm = String(e.name).trim();
         if (!nm) errors.push('Name cannot be blank');
@@ -33990,6 +34494,7 @@ if ('serviceWorker' in navigator) {
       (edits.categories || []).forEach((c) => {
         const p = rec.players[c.index];
         if (!p) { errors.push('Unknown player index ' + c.index); return; }
+        if (lockedIdx.has(c.index)) { errorCode = errorCode || 'seat_deleted'; errors.push('A deleted player\'s score, result, and seat cannot be edited.'); return; }
         const v = num(c.value);
         if (c.key === 'coins') { p.scores = p.scores || {}; p.scores.treasury = v; }
         else if (/^science\./.test(c.key)) { p.science = p.science || {}; p.science[c.key.split('.')[1]] = v; }
@@ -34004,6 +34509,7 @@ if ('serviceWorker' in navigator) {
         (edits.categories || []).forEach((c) => {
           const p = rec.players[c.index];
           if (!p) { errors.push('Unknown player index ' + c.index); return; }
+          if (lockedIdx.has(c.index)) { errorCode = errorCode || 'seat_deleted'; errors.push('A deleted player\'s score, result, and seat cannot be edited.'); return; }
           if (!CATAN_CATS.some((x) => x.key === c.key)) { errors.push('Unknown Catan category ' + c.key); return; }
           const v = num(c.value);
           if (v < 0) { errors.push('Catan counts cannot be negative'); return; }
@@ -34026,15 +34532,20 @@ if ('serviceWorker' in navigator) {
           if (r.delete) { cur._delete = true; changes.push('delround:' + r.index); return; }
           if (r.deltas) {
             if (!Array.isArray(r.deltas) || r.deltas.length !== n || r.deltas.some((d) => !Number.isFinite(Number(d)))) { errors.push('Round ' + (r.index + 1) + ' needs ' + n + ' numeric scores'); return; }
+            if ([...lockedIdx].some((i) => num(r.deltas[i]) !== num((cur.deltas || [])[i]))) { errorCode = errorCode || 'seat_deleted'; errors.push('A deleted player\'s score, result, and seat cannot be edited.'); return; }
             cur.deltas = r.deltas.map(num);
             if (cur.detail && Array.isArray(cur.detail.entries)) cur.detail.entries.forEach((en) => { if (en && typeof en.idx === 'number') { en.delta = cur.deltas[en.idx]; if ('net' in en) en.net = en.delta; } });
             cur.edited = true; changes.push('round:' + r.index);
           }
-          if (r.entries) { cur.entries = clone(r.entries); cur.edited = true; changes.push('entries:' + r.index); }
+          if (r.entries) {
+            if ([...lockedIdx].some((i) => JSON.stringify((r.entries || [])[i]) !== JSON.stringify((cur.entries || [])[i]))) { errorCode = errorCode || 'seat_deleted'; errors.push('A deleted player\'s score, result, and seat cannot be edited.'); return; }
+            cur.entries = clone(r.entries); cur.edited = true; changes.push('entries:' + r.index);
+          }
         });
         rec.rounds = rec.rounds.filter((r) => !r._delete);
         (edits.addRounds || []).forEach((a) => {
           if (!Array.isArray(a.deltas) || a.deltas.length !== n) { errors.push('New round needs ' + n + ' scores'); return; }
+          if ([...lockedIdx].some((i) => num(a.deltas[i]) !== 0)) { errorCode = errorCode || 'seat_deleted'; errors.push('A deleted player\'s score, result, and seat cannot be edited.'); return; }
           rec.rounds.push({ ts: opts.now || new Date().toISOString(), by: typeof a.by === 'number' ? a.by : null, mode: 'manual', deltas: a.deltas.map(num), detail: a.label ? { label: a.label } : null, edited: true });
           changes.push('addround');
         });
@@ -34054,7 +34565,11 @@ if ('serviceWorker' in navigator) {
       }
     }
 
-    if (errors.length) return { ok: false, record: clone(record), errors, warnings, changes: [] };
+    if (errors.length) {
+      const out = { ok: false, record: clone(record), errors, warnings, changes: [] };
+      if (errorCode) out.error = errorCode;
+      return out;
+    }
 
     // ---- recompute totals ----
     let scores = rec.players.map((p) => num(p.score));
@@ -34080,13 +34595,39 @@ if ('serviceWorker' in navigator) {
       scores = rec.players.map((p) => catanScore(p.breakdown));
     }
 
+    if (storedDeleted.length && gk !== 'spoons') storedDeleted.forEach((s) => { scores[s.pi] = s.score; });
     const ranked = computePlacements(rec, gk, scores, extra);
+    // A deleted seat's stored score is not rewritten, including when another
+    // seat's edit would move points onto it (a shared hand or a team total).
+    if (storedDeleted.length && storedDeleted.some((s) => num(gk === 'spoons' ? ranked[s.pi].score : scores[s.pi]) !== num(s.score))) {
+      return refuse(clone(record), 'seat_deleted', 'A deleted player\'s score, result, and seat cannot be edited.');
+    }
+    // Placement uses the frozen score. A locked non-winner who would now finish
+    // first is refused (that would publish no honest winner). A locked winner
+    // who is tied or outranked stays a winner, and the other seat can too.
+    if (storedDeleted.some((s) => !s.is_winner && !!ranked[s.pi].isWinner)) {
+      return refuse(clone(record), 'seat_deleted', 'This edit would change the deleted player\'s recorded result.');
+    }
     rec.players.forEach((p, i) => {
       p.score = gk === 'spoons' ? ranked[i].score : scores[i];
       p.place = ranked[i].place;
       p.isWinner = ranked[i].isWinner;
       if (gk === 'spoons') p.eliminatedRound = ranked[i].eliminatedRound;
     });
+    // Winner recompute may change other seats. The deleted seat's is_winner
+    // stays exactly as stored, and every row still receives a boolean later.
+    if (storedDeleted.length) {
+      const seen = new Set();
+      storedDeleted.forEach((s) => {
+        if (seen.has(s.pi)) return;
+        seen.add(s.pi);
+        const p = rec.players[s.pi];
+        if (!p) return;
+        p.score = s.score;
+        p.isWinner = s.is_winner;
+        p.is_winner = s.is_winner;
+      });
+    }
     const winners = rec.players.filter((p) => p.isWinner);
     const winnerNames = winners.map((p) => (gk === 'nertz' && Array.isArray(p.members) && p.members.length ? (p.name || p.members.map((m) => m.name).join(' & ')) : playerName(rec, p)));
     rec.winner = winnerNames.join(', ');
@@ -34116,7 +34657,8 @@ if ('serviceWorker' in navigator) {
         const p = rec.players[k];
         if (!p || (Array.isArray(p.members) && p.members.length)) return;
         pp.score = p.score; pp.is_winner = p.isWinner;
-        if (!pp.user_id) pp.display_name = playerName(rec, p);
+        if (p.deleted_at != null && (pp.deleted_at == null || pp.deleted_at === '')) pp.deleted_at = p.deleted_at;
+        if (!pp.user_id && !isDeletedSeat(p) && !isDeletedSeat(pp)) pp.display_name = playerName(rec, p);
       });
       if (gk === 'nertz') syncNertzParticipants(rec);
     }
@@ -34171,31 +34713,93 @@ if ('serviceWorker' in navigator) {
 
   // ======================= shared save helper =======================
   // Shape for social_auth saveSharedGame / an UPDATE of score_history + game_participants.
+  function lockedParticipantRow(snap) {
+    const row = {
+      seat_order: snap.seat_order,
+      user_id: snap.user_id ?? null,
+      display_name: snap.display_name,
+      score: snap.score,
+      is_winner: !!snap.is_winner
+    };
+    if (snap.id != null) row.id = snap.id;
+    if (snap.deleted_at != null) row.deleted_at = snap.deleted_at;
+    return row;
+  }
   function buildSharedEdit(before, after) {
-    const rec = after || {};
+    stampFromOpts(before, null);
+    stampFromOpts(after, null);
+    const snaps = lockedSnapshots(before || {});
+    // The server deletes a participant row left out of the payload. A deleted
+    // seat is put back with its stored score, is_winner, and seat_order.
+    const omitted = snaps.length > lockedSnapshots(after || {}).length;
+    const rec = clone(after || {});
+    if (snaps.length && before) {
+      rec.players = mergeLockedList(before.players, rec.players);
+      restoreRosters(rec, before);
+    }
     const gk = gameKeyOf(rec);
     const payload = clone(rec);
     ['id', 'client_game_id', 'group_name', 'participants'].forEach((k) => delete payload[k]);
+    const used = new Set();
+    const takeSnap = (seat) => {
+      const idx = snaps.findIndex((s, i) => !used.has(i) && (sameSeat(s.member || s.seat, seat) || sameSeat(s.player, seat)));
+      if (idx < 0) return null;
+      used.add(idx);
+      return snaps[idx];
+    };
     const participants = [];
     let seat = 0;
     (rec.players || []).forEach((p) => {
       if (Array.isArray(p.members) && p.members.length) {
-        p.members.forEach((m) => participants.push({ seat_order: seat++, user_id: m.userId || m.user_id || null, display_name: m.name, score: p.score, is_winner: !!p.isWinner }));
+        p.members.forEach((m) => {
+          const snap = (isDeletedSeat(m) || isDeletedSeat(p)) ? takeSnap(m) || takeSnap(p) : null;
+          if (snap) participants.push(lockedParticipantRow(snap));
+          else participants.push({ seat_order: seat, user_id: m.userId || m.user_id || null, display_name: m.name, score: p.score, is_winner: !!p.isWinner });
+          seat += 1;
+        });
       } else {
-        participants.push({ seat_order: seat++, user_id: playerUserId(p), display_name: playerName(rec, p), score: num(p.score), is_winner: !!p.isWinner });
+        const snap = isDeletedSeat(p) ? takeSnap(p) : null;
+        if (snap) participants.push(lockedParticipantRow(snap));
+        else participants.push({ seat_order: seat, user_id: playerUserId(p), display_name: playerName(rec, p), score: num(p.score), is_winner: !!p.isWinner });
+        seat += 1;
       }
     });
+    let restored = false;
+    snaps.forEach((s, i) => {
+      if (used.has(i)) return;
+      restored = true;
+      participants.push(lockedParticipantRow(s));
+    });
     const prevWinner = before ? (before.winner || '') : null;
-    return {
+    const result = {
       game_id: rec.id || null,
       client_game_id: rec.client_game_id || (before && before.client_game_id) || null,
       game: { game_type: gk, winner: rec.winner || '', target: rec.target != null ? rec.target : null, payload },
       participants,
       winnerChanged: before ? prevWinner !== (rec.winner || '') : true
     };
+    const teamGame = (rec.players || []).some((p) => Array.isArray(p.members) && p.members.length);
+    if (!teamGame && snaps.length) {
+      // Player order, same join as recomputeRecord. A locked winner left out of
+      // the string makes update_game_record return invalid_payload.
+      const names = participants.filter((p) => p.is_winner).map((p) => p.display_name);
+      const have = String(result.game.winner || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+      const missing = names.filter((n) => n && have.indexOf(String(n).trim().toLowerCase()) < 0);
+      if (missing.length || have.length !== names.length) {
+        result.game.winner = names.join(', ');
+        if (payload && typeof payload === 'object') payload.winner = result.game.winner;
+        result.winnerChanged = before ? String(before.winner || '') !== result.game.winner : true;
+      }
+    }
+    if (omitted || restored) {
+      result.ok = false;
+      result.error = 'seat_deleted';
+      result.errors = ['A deleted player cannot be removed from the game.'];
+    }
+    return result;
   }
 
-  const api = { GAMES, CATAN_CATS, gameKeyOf, describeRecord, recomputeRecord, canEditRecord, buildSharedEdit };
+  const api = { GAMES, CATAN_CATS, gameKeyOf, describeRecord, recomputeRecord, canEditRecord, canEditSeat, isDeletedSeat, stampDeletedAt, applyServerLock, reassignSeat, relinkSeat, buildSharedEdit };
   global.TallyItRecordTools = api;
   // Convenience aliases requested by Score Tracker UI
   function roundsFor(record) {
@@ -34207,7 +34811,7 @@ if ('serviceWorker' in navigator) {
         : d.rounds.map((r) => ({ label: r.label, cells: r.deltas.slice(), running: r.running.slice(), index: r.index, detail: r.detail }));
     return { columns: d.columns, rows, totals: d.totals, placements: d.placements, mode: d.mode, notes: d.notes, describe: d };
   }
-  global.TallyItScoring = Object.assign(global.TallyItScoring || {}, { roundsFor, recompute: recomputeRecord, describeRecord, canEditRecord });
+  global.TallyItScoring = Object.assign(global.TallyItScoring || {}, { roundsFor, recompute: recomputeRecord, describeRecord, canEditRecord, canEditSeat, isDeletedSeat, stampDeletedAt, applyServerLock });
   api.roundsFor = roundsFor;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -34746,6 +35350,9 @@ if ('serviceWorker' in navigator) {
     (game.participants || []).forEach(addLink);
     (game.players || []).forEach((p) => { addLink(p); (p.members || []).forEach(addLink); });
     rec._v26links = links;
+    // Payload players are anonymized without deleted_at. Stamp it from this detail game.
+    const RT = global.TallyItRecordTools;
+    if (RT && typeof RT.stampDeletedAt === 'function') RT.stampDeletedAt(rec, game);
     return rec;
   }
 
@@ -34761,25 +35368,36 @@ if ('serviceWorker' in navigator) {
       const r = await ADAPTER.getDetail(sharedId);
       if (r.ok && r.game) {
         const rec = fromDetail(r.game, fallback);
-        const be = !!(r.game.can_edit || r.game.is_owner);
+        // v29: a shared game whose created_by is null belongs to a deleted account; it is never editable here
+        // (canEditRecord treats a missing created_by as a local record, so check it before asking the tools)
+        const creatorGone = creatorDeleted(r.game, entry);
+        const be = r.game.can_edit === false || r.game.canEdit === false ? false : !!(r.game.can_edit || r.game.is_owner);
         let rt = true; try { rt = TOOLS.ready() ? !!TOOLS.canEdit(rec, user).canEdit : be; } catch (_) { rt = be; }
-        return { ok: true, record: rec, original: clone(rec), game: r.game, source: 'cloud', sharedId, localId: local ? local.id : null, canEdit: be && rt, notice: '' };
+        return { ok: true, record: rec, original: clone(rec), game: r.game, source: 'cloud', sharedId, localId: local ? local.id : null, canEdit: be && rt && !creatorGone, creatorGone, notice: '' };
       }
       if (!fallback) return { ok: false, forbidden: !!r.forbidden, error: r.error || 'error' };
       const notice = r.forbidden ? 'You can view this game but only its creator can change it.'
         : r.unavailable ? '' : 'Showing the copy saved on this device.';
-      return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null, canEdit: false, notice };
+      return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null, canEdit: false, creatorGone: creatorDeleted(null, entry), notice };
     }
     if (!fallback) return { ok: false, error: 'not_found' };
     // local-only game (never synced): the creator is this device
     let can = false; try { can = !!(local && TOOLS.ready() && TOOLS.canEdit(local, user).canEdit); } catch (_) { can = false; }
     if (sharedId) can = false; // a cloud game with no signed-in user stays read-only
-    return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId: '', localId: local ? local.id : null, canEdit: can, notice: '' };
+    const gone = creatorDeleted(null, entry);
+    if (gone) can = false; // v29: a shared copy without a creator is a deleted player's game, not a local record
+    return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId: '', localId: local ? local.id : null, canEdit: can, creatorGone: gone, notice: '' };
+  }
+  // v29: the shared row (or the merged History entry built from it) says created_by is null
+  function creatorDeleted(game, entry) {
+    if (game && Object.prototype.hasOwnProperty.call(game, 'created_by')) return game.created_by == null && !game.is_owner;
+    if (entry && (entry.source === 'shared' || entry.isShared) && entry.sharedGameId && !entry.createdBy && !entry.created_by) return true;
+    return false;
   }
   function isOwner(record, game) {
     const user = ADAPTER.user();
     let rt = false; try { rt = !!(TOOLS.ready() && TOOLS.canEdit(record, user).canEdit); } catch (_) { rt = false; }
-    if (game) return rt && !!(game.can_edit || game.is_owner);
+    if (game) return rt && game.can_edit !== false && !creatorDeleted(game, null) && !!(game.can_edit || game.is_owner);
     const b = BE(); if (b && typeof b.canEditGame === 'function' && record && (record.sharedGameId || record.created_by)) { try { return rt && !!b.canEditGame(record); } catch (_) { return false; } }
     return rt;
   }
@@ -34802,6 +35420,7 @@ if ('serviceWorker' in navigator) {
     // v27: "Link players" now opens from this sheet. Its sheet is injected inside #app-shell (a z-index 1 stacking context), so at z-index 900 it still
     // paints UNDER this sheet (z-index 450) and cannot be tapped. Hoist it to <body> so its own z-index applies.
     const lk = doc.getElementById('v24-link-sheet'); if (lk && lk.parentElement !== doc.body) doc.body.appendChild(lk);
+    watchLinkRows();
     root.addEventListener('click', onSheetClick);
     root.addEventListener('input', onSheetInput);
     root.addEventListener('change', onSheetInput);
@@ -34865,7 +35484,8 @@ if ('serviceWorker' in navigator) {
     LINKS = (d.record && d.record._v26links) || {};
     root.setAttribute('data-game', model.gameKey);
     root.setAttribute('data-mode', S.mode);
-    if (S.mode === 'view') root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', viewBody(model, d));
+    const lockNote = S.mode === 'view' && S.msg ? `<div class="v26-hist-locknote" role="alert">${IC.lock}<span>${esc(S.msg)}</span></div>` : '';
+    if (S.mode === 'view') root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', lockNote + viewBody(model, d));
     else if (S.mode === 'edit') root.innerHTML = frame('Edit ' + model.gameName, '', editBody(model, d), editFoot());
     else root.innerHTML = frame('Review changes', '', reviewBody(model, d), reviewFoot());
   }
@@ -34992,7 +35612,7 @@ if ('serviceWorker' in navigator) {
     return headerCard(model, d) + winnerBanner(model)
       + (notes.length ? `<div class="v26-hist-note" role="note">${IC.info}<span>${notes.map(esc).join(' ')}</span></div>` : '')
       + standings(model) + main
-      + (!d.canEdit ? `<p class="v26-hist-ro">${IC.lock}<span>Read-only${d.record && (d.record.createdByName) ? '. Only ' + esc(d.record.createdByName) + ' can edit this game.' : '. Only the player who recorded this game can edit it.'}</span></p>` : '')
+      + (!d.canEdit ? `<p class="v26-hist-ro">${IC.lock}<span>${d.creatorGone ? 'Read-only. The player who recorded this game deleted their account.' : 'Read-only' + (d.record && (d.record.createdByName) ? '. Only ' + esc(d.record.createdByName) + ' can edit this game.' : '. Only the player who recorded this game can edit it.')}</span></p>` : '')
       + footerArea(d);
   }
   // v27: muted dice-roll line in the detail footer when meta.diceStats has rolls (list cards no longer show this)
@@ -35019,13 +35639,59 @@ if ('serviceWorker' in navigator) {
   // v27: quiet owner-only actions at the end of the scorecard. Non-owners (group members, friends) never get them.
   function ownerActions(d) {
     const e = entryFor(d);
-    if (!e || !ADAPTER.canDelete(e)) return '';
-    const link = ADAPTER.linkButton(e);
+    if (!e || !ADAPTER.canDelete(e) || readOnlyGame(d)) return '';
+    const link = linkHtml(ADAPTER.linkButton(e), d);
     return `<div class="v26-hist-owner">${link || ''}<button type="button" class="v26-hist-del" data-act="delete"${S && S.deleting ? ' disabled aria-busy="true"' : ''}>${IC.trash}<span>${S && S.deleting ? 'Deleting...' : 'Delete game'}</span></button></div>`;
+  }
+  // v29: a shared game whose creator deleted their account (created_by null), or one the server marks can_edit === false,
+  // is fully read-only here: no Edit, no Delete game, no Link players.
+  function readOnlyGame(d) {
+    if (!d) return false;
+    if (d.creatorGone) return true;
+    const g = d.game; return !!(g && (g.can_edit === false || g.canEdit === false));
+  }
+  // v29: deleted seats in the same flattened order Link players uses (team members first, else the seat itself).
+  // Locked only when deleted_at / deletedAt is set (isDeletedSeat); never by the name "Deleted player".
+  function goneFlat(rec) {
+    const RT = global.TallyItRecordTools; if (!RT || typeof RT.isDeletedSeat !== 'function' || !rec || !Array.isArray(rec.players)) return [];
+    const out = [];
+    const gone = (x) => { try { return !!RT.isDeletedSeat(x); } catch (_) { return false; } };
+    rec.players.forEach((p) => {
+      if (p && Array.isArray(p.members) && p.members.length) p.members.forEach((m) => out.push(gone(m) || gone(p)));
+      else out.push(gone(p));
+    });
+    return out;
+  }
+  // Link players counts guests; a deleted seat (user_id null) is not a guest anyone can claim, so it leaves the count
+  function linkHtml(html, d) {
+    if (!html) return '';
+    const n = goneFlat(d && d.record).filter(Boolean).length; if (!n) return html;
+    const m = /<span class="v24-link-count">(\d+)<\/span>/.exec(html); if (!m) return html;
+    const left = Number(m[1]) - n;
+    return left > 0 ? html.replace(m[0], `<span class="v24-link-count">${left}</span>`) : '';
+  }
+  // Link players sheet (v24_link_players.js) renders every user_id-null seat as a pickable guest; lock the deleted ones
+  function lockLinkRows() {
+    const list = doc.getElementById('v24-player-list'); if (!list || !S || !S.data) return;
+    const flags = goneFlat(S.data.record); const rows = list.querySelectorAll('.v24-row');
+    if (!flags.some(Boolean) || rows.length !== flags.length) return;
+    rows.forEach((row, i) => {
+      if (!flags[i] || row.classList.contains('v26-hist-link-gone')) return;
+      row.classList.add('v26-hist-link-gone'); row.disabled = true; row.removeAttribute('onclick'); row.setAttribute('aria-disabled', 'true');
+      const pill = row.querySelector('.v24-pill'); if (pill) { pill.className = 'v24-pill v26-hist-pill-gone'; pill.textContent = 'Account deleted'; }
+      const av = row.querySelector('.v24-avatar'); if (av) { av.classList.remove('v24-avatar-guest'); av.innerHTML = IC.lock; }
+      row.querySelectorAll(':scope > svg').forEach((x) => x.remove());
+    });
+  }
+  let linkObs = null;
+  function watchLinkRows() {
+    if (linkObs || !global.MutationObserver) return;
+    const list = doc.getElementById('v24-player-list'); if (!list) return;
+    linkObs = new MutationObserver(lockLinkRows); linkObs.observe(list, { childList: true });
   }
   async function removeGame() {
     if (!S || !S.data || S.deleting) return;
-    const e = entryFor(S.data); if (!e || !ADAPTER.canDelete(e)) return;
+    const e = entryFor(S.data); if (!e || !ADAPTER.canDelete(e) || readOnlyGame(S.data)) return;
     const sid = e.sharedGameId || (e.source === 'shared' ? e.id : '');
     const id = S.id; S.deleting = true;
     // engine's deleteHistoryEntry shows the existing "Delete this game from history?" confirm and drops the entry
@@ -35042,7 +35708,8 @@ if ('serviceWorker' in navigator) {
   function startEdit() {
     const model = TOOLS.describe(S.data.record);
     const rec = S.data.record;
-    const draft = { mode: model.mode, names: model.players.map((p) => p.name), locked: model.players.map((p) => !!p.userId || !!(p.members && p.members.some((m) => m.userId))),
+    const gone = model.players.map((p) => seatGone(rec, p.index));
+    const draft = { mode: model.mode, names: model.players.map((p) => p.name), gone, locked: model.players.map((p, i) => gone[i] || !!p.userId || !!(p.members && p.members.some((m) => m.userId))),
       scores: model.players.map((p) => p.score), rounds: [], del: {}, add: [], cats: {}, order: [] };
     if (model.mode === 'rounds') {
       draft.rounds = model.rounds.map((r) => ({ index: r.index, label: r.label, deltas: r.deltas.slice(), entries: entriesFor(model, rec, r) }));
@@ -35059,6 +35726,22 @@ if ('serviceWorker' in navigator) {
     S.draft = draft; S.mode = 'edit'; S.result = null; S.msg = '';
     render();
   }
+  // v29: a seat is locked only when deleted_at / deletedAt is set (TallyItRecordTools.canEditSeat / isDeletedSeat).
+  // The display name "Deleted player" is never the signal: a guest with that name stays editable.
+  function seatGone(rec, i) {
+    const RT = global.TallyItRecordTools; if (!RT || !rec || !Array.isArray(rec.players)) return false;
+    const seat = rec.players[i]; if (!seat) return false;
+    try {
+      if (typeof RT.canEditSeat === 'function') {
+        const c = RT.canEditSeat(rec, i);
+        if (c && c.reason === 'seat_deleted') return true;
+        if (c && c.canEdit) return false;
+      }
+      if (typeof RT.isDeletedSeat === 'function') return RT.isDeletedSeat(seat) || (Array.isArray(seat.members) && seat.members.some((m) => RT.isDeletedSeat(m)));
+    } catch (_) {}
+    return false;
+  }
+  const lockVal = (v, label) => `<span class="v26-hist-lockval" aria-label="${esc(label)}, locked">${esc(v)}</span>`;
   function entriesFor(model, rec, r) {
     const raw = (rec.rounds || [])[r.index] || {};
     if (model.gameKey === 'ohhell' && Array.isArray(raw.entries)) return raw.entries.map((e) => ({ bid: num(e.bid), tricksWon: num(e.tricksWon) }));
@@ -35068,6 +35751,7 @@ if ('serviceWorker' in navigator) {
   const numIn = (attrs, v, label) => `<input class="v26-hist-in" type="number" inputmode="numeric" step="1" ${attrs} value="${esc(v)}" aria-label="${esc(label)}" enterkeyhint="next">`;
   function nameCell(i) {
     const D = S.draft;
+    if (D.gone && D.gone[i]) return `<th scope="row" class="v26-hist-sticky"><span class="v26-hist-lockname is-gone">${IC.lock}<span class="v26-hist-gone-txt"><span class="v26-hist-pname">${esc(D.names[i])}</span><span class="v26-hist-gone">Account deleted</span></span></span></th>`;
     return D.locked[i]
       ? `<th scope="row" class="v26-hist-sticky"><span class="v26-hist-lockname" title="Linked account; name comes from their profile">${IC.lock}<span class="v26-hist-pname">${esc(D.names[i])}</span></span></th>`
       : `<th scope="row" class="v26-hist-sticky"><input class="v26-hist-in v26-hist-in-name" type="text" data-k="name" data-i="${i}" value="${esc(D.names[i])}" aria-label="Player ${i + 1} name" maxlength="40" autocomplete="off" enterkeyhint="next"></th>`;
@@ -35077,17 +35761,27 @@ if ('serviceWorker' in navigator) {
     let main = '';
     if (gk === 'spoons') {
       const n = D.order.length;
+      const goneName = (nm) => { const ix = D.names.indexOf(nm); return ix >= 0 && !!D.gone[ix]; };
+      const cantMove = (k, j) => j < 0 || j >= n || goneName(D.order[k]) || goneName(D.order[j]);
       main = `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Elimination order</h3><span class="v26-hist-hint">First out at the top</span></div>
-        <ol class="v26-hist-order">${D.order.map((nm, k) => `<li class="${k === n - 1 ? 'is-winner' : ''}" data-k="${k}">
-          <span class="v26-hist-order-r">${k === n - 1 ? 'Winner' : 'Out in round ' + (k + 1)}</span><span class="v26-hist-order-n">${esc(nm)}</span>
-          <span class="v26-hist-order-btns"><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="up" data-k="${k}" aria-label="Move ${esc(nm)} earlier"${k === 0 ? ' disabled' : ''}>${IC.up}</button><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="down" data-k="${k}" aria-label="Move ${esc(nm)} later"${k === n - 1 ? ' disabled' : ''}>${IC.down}</button></span>
+        <ol class="v26-hist-order">${D.order.map((nm, k) => `<li class="${k === n - 1 ? 'is-winner' : ''}${goneName(nm) ? ' is-gone' : ''}" data-k="${k}">
+          <span class="v26-hist-order-r">${k === n - 1 ? 'Winner' : 'Out in round ' + (k + 1)}</span><span class="v26-hist-order-n">${goneName(nm) ? `<span class="v26-hist-lockname is-gone">${IC.lock}<span class="v26-hist-gone-txt"><span class="v26-hist-pname">${esc(nm)}</span><span class="v26-hist-gone">Account deleted</span></span></span>` : esc(nm)}</span>
+          <span class="v26-hist-order-btns"><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="up" data-k="${k}" aria-label="Move ${esc(nm)} earlier"${cantMove(k, k - 1) ? ' disabled' : ''}>${IC.up}</button><button type="button" class="v26-hist-iconbtn v26-hist-sm" data-act="down" data-k="${k}" aria-label="Move ${esc(nm)} later"${cantMove(k, k + 1) ? ' disabled' : ''}>${IC.down}</button></span>
         </li>`).join('')}</ol></section>`;
     } else if (model.mode === 'rounds' && !(gk === 'catan' && model.categories)) {
       const card = gk === 'hearts' || gk === 'ohhell';
       const live = D.rounds.filter((r) => !D.del[r.index]);
-      const head = live.map((r) => { const s = shortLabel({ label: r.label, number: r.index + 1 }); return `<th scope="col" title="${esc(r.label)}"><span class="v26-hist-th">${esc(s.top)}</span><button type="button" class="v26-hist-iconbtn v26-hist-xs" data-act="delround" data-r="${r.index}" aria-label="Delete ${esc(r.label)}">${IC.trash}</button></th>`; }).join('')
+      const anyGone = D.gone.some(Boolean);
+      const roundLocked = (r) => anyGone && (card || D.gone.some((g, i) => g && num(r.deltas[i]) !== 0));
+      const head = live.map((r) => { const s = shortLabel({ label: r.label, number: r.index + 1 }); const lk = roundLocked(r); return `<th scope="col" title="${esc(r.label)}"><span class="v26-hist-th">${esc(s.top)}</span><button type="button" class="v26-hist-iconbtn v26-hist-xs" data-act="delround" data-r="${r.index}" aria-label="${lk ? 'Cannot delete ' + esc(r.label) + ': it holds a deleted player\'s points' : 'Delete ' + esc(r.label)}"${lk ? ' disabled' : ''}>${IC.trash}</button></th>`; }).join('')
         + D.add.map((a, k) => `<th scope="col"><span class="v26-hist-th">New</span><button type="button" class="v26-hist-iconbtn v26-hist-xs" data-act="delnew" data-a="${k}" aria-label="Remove new round">${IC.trash}</button></th>`).join('');
-      const rows = model.players.map((p, i) => `<tr>${nameCell(i)}${live.map((r) => {
+      const rows = model.players.map((p, i) => `<tr${D.gone[i] ? ' class="is-gone"' : ''}>${nameCell(i)}${live.map((r) => {
+        if (D.gone[i]) {
+          const e = card && r.entries ? r.entries[i] : null;
+          if (e && gk === 'ohhell') return `<td class="v26-hist-ecell">${lockVal('Bid ' + num(e.bid) + ', took ' + num(e.tricksWon), D.names[i] + ', ' + r.label)}</td>`;
+          if (e) return `<td class="v26-hist-ecell">${lockVal(num(e.hearts) + ' hearts' + (e.queenOfSpades ? ', Queen' : ''), D.names[i] + ', ' + r.label)}</td>`;
+          return `<td>${lockVal(num(r.deltas[i]), D.names[i] + ', ' + r.label)}</td>`;
+        }
         if (card && r.entries) {
           const e = r.entries[i];
           return gk === 'ohhell'
@@ -35095,7 +35789,7 @@ if ('serviceWorker' in navigator) {
             : `<td class="v26-hist-ecell"><label class="v26-hist-mini"><span>Hearts</span>${numIn(`data-k="hearts" data-r="${r.index}" data-i="${i}" min="0" max="13"`, e.hearts, D.names[i] + ' hearts, ' + r.label)}</label><label class="v26-hist-chk"><input type="checkbox" data-k="queen" data-r="${r.index}" data-i="${i}"${e.queenOfSpades ? ' checked' : ''}><span>Queen</span></label></td>`;
         }
         return `<td>${numIn(`data-k="delta" data-r="${r.index}" data-i="${i}"`, r.deltas[i], D.names[i] + ', ' + r.label)}</td>`;
-      }).join('')}${D.add.map((a, k) => `<td>${numIn(`data-k="adddelta" data-a="${k}" data-i="${i}"`, a[i], D.names[i] + ', new round')}</td>`).join('')}</tr>`).join('');
+      }).join('')}${D.add.map((a, k) => `<td>${D.gone[i] ? lockVal(0, D.names[i] + ', new round') : numIn(`data-k="adddelta" data-a="${k}" data-i="${i}"`, a[i], D.names[i] + ', new round')}</td>`).join('')}</tr>`).join('');
       main = `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Rounds</h3>${card ? '<span class="v26-hist-hint">Points are recalculated from each hand</span>' : '<span class="v26-hist-hint">Points per round</span>'}</div>
         <div class="v26-hist-scroll" tabindex="0" role="region" aria-label="Editable rounds table, scrolls sideways"><table class="v26-hist-table v26-hist-table-edit"><thead><tr><th scope="col" class="v26-hist-sticky">Player</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
         ${card ? '' : `<button type="button" class="v26-hist-btn v26-hist-btn-ghost" data-act="addround">${IC.plus}<span>Add a round</span></button>`}</section>`;
@@ -35103,8 +35797,9 @@ if ('serviceWorker' in navigator) {
       const cats = gk === '7wonders' ? model.categories.filter((c) => c.key !== 'treasury' && c.key !== 'coins').concat([{ key: 'coins', label: 'Coins' }]) : model.categories;
       const keyFor = (c) => (gk === '7wonders' && c.key === 'science' ? 'science.override' : c.key);
       const head = cats.map((c) => `<th scope="col"><span class="v26-hist-th v26-hist-th-cat">${esc(c.label)}</span>${c.vp ? `<span class="v26-hist-thsub">${c.vp} VP each</span>` : c.key === 'coins' ? '<span class="v26-hist-thsub">3 = 1 VP</span>' : c.key === 'science' ? '<span class="v26-hist-thsub">VP</span>' : ''}</th>`).join('');
-      const rows = model.players.map((p, i) => `<tr>${nameCell(i)}${cats.map((c) => {
+      const rows = model.players.map((p, i) => `<tr${D.gone[i] ? ' class="is-gone"' : ''}>${nameCell(i)}${cats.map((c) => {
         const k = c.key, v = (D.cats[k] || [])[i];
+        if (D.gone[i]) return `<td>${lockVal(v == null ? 0 : v, D.names[i] + ', ' + c.label)}</td>`;
         const lim = k === 'longestRoad' || k === 'largestArmy' ? ' min="0" max="1"' : gk === 'catan' ? ' min="0"' : '';
         return `<td>${numIn(`data-k="cat" data-c="${esc(keyFor(c))}" data-ck="${esc(k)}" data-i="${i}"${lim}`, v == null ? 0 : v, D.names[i] + ', ' + c.label)}</td>`;
       }).join('')}</tr>`).join('');
@@ -35113,13 +35808,15 @@ if ('serviceWorker' in navigator) {
     } else {
       main = `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Final scores</h3></div>
         <div class="v26-hist-scroll" tabindex="0" role="region" aria-label="Editable final scores"><table class="v26-hist-table v26-hist-table-edit"><thead><tr><th scope="col" class="v26-hist-sticky">Player</th><th scope="col">Score</th></tr></thead>
-        <tbody>${model.players.map((p, i) => `<tr>${nameCell(i)}<td>${numIn(`data-k="score" data-i="${i}"`, D.scores[i], D.names[i] + ' final score')}</td></tr>`).join('')}</tbody></table></div></section>`;
+        <tbody>${model.players.map((p, i) => `<tr${D.gone[i] ? ' class="is-gone"' : ''}>${nameCell(i)}<td>${D.gone[i] ? lockVal(D.scores[i], D.names[i] + ' final score') : numIn(`data-k="score" data-i="${i}"`, D.scores[i], D.names[i] + ' final score')}</td></tr>`).join('')}</tbody></table></div></section>`;
     }
     const names = gk === 'spoons' ? `<section class="v26-hist-sec"><div class="v26-hist-sec-h"><h3>Player names</h3></div><div class="v26-hist-names">${model.players.map((p, i) => D.locked[i]
-      ? `<span class="v26-hist-lockname">${IC.lock}<span class="v26-hist-pname">${esc(D.names[i])}</span></span>`
+      ? `<span class="v26-hist-lockname${D.gone[i] ? ' is-gone' : ''}">${IC.lock}<span class="v26-hist-pname">${esc(D.names[i])}</span>${D.gone[i] ? '<span class="v26-hist-gone">Account deleted</span>' : ''}</span>`
       : `<input class="v26-hist-in v26-hist-in-name" type="text" data-k="name" data-i="${i}" value="${esc(D.names[i])}" aria-label="Player ${i + 1} name" maxlength="40" autocomplete="off">`).join('')}</div></section>` : '';
     const err = S.result && !S.result.ok ? `<div class="v26-hist-err" role="alert">${S.result.errors.map((e) => `<div>${esc(e)}</div>`).join('')}</div>` : '';
-    return `${err}<p class="v26-hist-legend">${model.players.some((p, i) => D.locked[i]) ? 'Names with a lock belong to linked accounts and come from their profile. ' : ''}Winner, totals and placements are recalculated when you review.</p>${main}${names}`;
+    const anyGone = D.gone && D.gone.some(Boolean);
+    const anyLinked = model.players.some((p, i) => D.locked[i] && !(D.gone && D.gone[i]));
+    return `${err}<p class="v26-hist-legend">${anyGone ? 'Rows marked Account deleted belong to a player who deleted their account; their name, scores and seat stay as recorded. ' : ''}${anyLinked ? 'Names with a lock belong to linked accounts and come from their profile. ' : ''}Winner, totals and placements are recalculated when you review.</p>${main}${names}`;
   }
   function editFoot() {
     return `<button type="button" class="v26-hist-btn v26-hist-btn-ghost" data-act="cancel">Cancel</button><button type="button" class="v26-hist-btn v26-hist-btn-primary" data-act="review">${IC.check}<span>Review changes</span></button>`;
@@ -35233,6 +35930,14 @@ if ('serviceWorker' in navigator) {
       else if (r.forbidden) S.msg = 'Only the player who recorded this game can edit it.';
       else if (r.error === 'not_signed_in') S.msg = 'Sign in again to save changes.';
       else if (r.error === 'not_found') S.msg = 'This game no longer exists.';
+      else if (r.error === 'seat_deleted' || r.code === 'seat_deleted') {
+        const RT = global.TallyItRecordTools;
+        const back = RT && RT.applyServerLock ? RT.applyServerLock(d.original || d.record, r) : null;
+        const restored = (back && back.record) || d.original || d.record;
+        S.data = { ...d, record: restored, original: clone(restored) };
+        S.result = null; S.draft = null; S.mode = 'view';
+        S.msg = (back && back.errors && back.errors[0]) || r.message || 'This seat belongs to a deleted account and cannot be changed.';
+      }
       else if (r.error === 'invalid_payload' || r.error === 'invalid_input') S.msg = 'These changes could not be saved. Check the numbers and try again.';
       else if (r.tooMany) S.msg = 'Too many changes at once. Try again in a moment.';
       else if (r.unavailable) S.msg = 'Editing is not available yet.';
@@ -35255,7 +35960,7 @@ if ('serviceWorker' in navigator) {
     const b = e.target.closest('[data-act]'); if (!b || !root.contains(b) || b.disabled) return;
     const a = b.getAttribute('data-act');
     if (a === 'close') close();
-    else if (a === 'edit') startEdit();
+    else if (a === 'edit') { S.msg = ''; startEdit(); }
     else if (a === 'delete') removeGame();
     else if (a === 'cancel') { S.mode = 'view'; S.result = null; S.draft = null; S.conflict = false; S.msg = ''; render(); }
     else if (a === 'review') review();
@@ -35307,6 +36012,11 @@ if ('serviceWorker' in navigator) {
         row.setAttribute('aria-label', 'Open ' + (t ? t.textContent : 'game') + ' details');
         const foot = doc.createElement('div'); foot.className = 'v26-hist-rowfoot'; foot.innerHTML = `<span class="v26-hist-edchip" hidden>Edited</span><span class="v26-hist-more">Details${IC.chev}</span>`;
         row.appendChild(foot);
+      }
+      // v29: a shared game whose creator deleted their account is read-only: no Delete on the row
+      if (g && creatorDeleted(null, g)) {
+        row.classList.add('v26-hist-row-ro');
+        row.querySelectorAll('button[aria-label="Delete game"]').forEach((b) => b.remove());
       }
       const chip = row.querySelector('.v26-hist-edchip');
       const ed = g && ((g.meta && g.meta.edited && g.meta.edited.at) || g.edited_at || g.editedAt);
@@ -36552,6 +37262,594 @@ if ('serviceWorker' in navigator) {
     _sectionOf: sectionOf, _dayLabel: dayLabel
   };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script id="account-deletion">
+/**
+ * TallyIt — Account deletion + data export (window.TallyItAccount).
+ * Requires supabase_v29_account_deletion.sql and the delete-account Edge Function
+ * (supabase/functions/delete-account). Uses window.sb (Supabase v2 client).
+ * NEVER throws. Every async call resolves to an object with `ok`:
+ *   { ok:true, ... }
+ *   { ok:false, unavailable:true, error }   SQL or Edge Function not deployed yet (re-probed every 30s)
+ *   { ok:false, error:'not_signed_in'|'invalid_confirmation'|'forbidden'|'reauth_required'|
+ *                    'prepare_failed'|'delete_failed'|'network'|..., message }
+ *
+ *   canDeleteAccount()          -> {ok, allowed, reason?:'admin'|'not_signed_in'}  (admin = public.is_admin())
+ *   exportMyData()              -> {ok, data}       data = export_my_data() JSON (format 'tallyit-export-v1')
+ *   downloadMyData()            -> {ok, filename}   saves tallyit-export-YYYY-MM-DD.json in the browser
+ *   deleteAccount({confirm})    -> {ok:true, cleared:n}   confirm must be exactly 'DELETE'.
+ *        On success the auth user is gone: the adapter signs out (ScoreAuth.signOut, or a local
+ *        sb.auth.signOut) and clears local caches, then fires 'tallyit:account-deleted'.
+ *        On {error:'reauth_required'} send the person through Google / magic link and call again.
+ *        On {error:'delete_failed', prepared:true} the data is already removed; keep the session
+ *        and call deleteAccount again (prepare is idempotent; retry finishes auth.admin.deleteUser).
+ *        Do not sign out on this error — a new sign-in would be required. The Edge Function also
+ *        revokes refresh sessions after prepare, so other devices cannot stay signed in.
+ *   clearLocalData({includeDevicePrefs}) -> number of keys removed (gst_*, active sessions, Spoons,
+ *        Supabase auth token; house rules kept unless includeDevicePrefs)
+ *   isMigrationReady()          -> true | false | null (unknown yet)
+ */
+(function (global) {
+  'use strict';
+
+  const MIGRATION_RETRY_MS = 30 * 1000;
+  const FUNCTION_NAME = 'delete-account';
+  const LOCAL_EXACT = ['tallyit_active_sessions_v1', 'tallyit_focused_session_id_v1', 'tallyit_spoons_active'];
+  const DEVICE_PREFS = ['tallyit_house_rules_v1'];
+  const AUTH_TOKEN_RE = /^sb-.+-auth-token(-code-verifier)?$/;
+
+  let migrationReady = null;
+  let migrationCheckedAt = 0;
+
+  function getClient() { return global.sb || null; }
+
+  async function getAuthUser() {
+    let user = null;
+    if (global.ScoreAuth && typeof global.ScoreAuth.getUser === 'function') {
+      try { const u = await global.ScoreAuth.getUser(); if (u && u.id) user = u; } catch (_) {}
+    }
+    if (!user) {
+      const client = getClient();
+      if (client && client.auth && typeof client.auth.getSession === 'function') {
+        try {
+          const { data: { session } } = await client.auth.getSession();
+          if (session && session.user) user = session.user;
+        } catch (_) {}
+      }
+    }
+    return user;
+  }
+
+  function isMissingMigrationError(err) {
+    if (!err) return false;
+    const code = String(err.code || '').toUpperCase();
+    const msg = String(err.message || err.details || err.hint || '').toLowerCase();
+    if (code === '42P01' || code === '42883' || code === '42703' || code === 'PGRST202' || code === 'PGRST205') return true;
+    return msg.includes('does not exist') || msg.includes('could not find the table') || msg.includes('could not find the function');
+  }
+  function markMissing() { migrationReady = false; migrationCheckedAt = Date.now(); }
+  function shouldSkip(client) {
+    if (!client) return true;
+    if (migrationReady !== false) return false;
+    if (Date.now() - migrationCheckedAt > MIGRATION_RETRY_MS) { migrationReady = null; return false; }
+    return true;
+  }
+  const UNAVAILABLE = 'Account deletion is not available yet. Try again in a bit.';
+  const unavailable = () => ({ ok: false, unavailable: true, error: UNAVAILABLE });
+  const notSignedIn = () => ({ ok: false, error: 'not_signed_in', message: 'Sign in first.' });
+
+  function emit(name, detail) {
+    try {
+      if (typeof global.dispatchEvent === 'function' && typeof global.CustomEvent === 'function') {
+        global.dispatchEvent(new global.CustomEvent(name, { detail }));
+      }
+    } catch (_) {}
+  }
+
+  async function callRpc(name, args) {
+    try {
+      const client = getClient();
+      if (shouldSkip(client)) return unavailable();
+      let res;
+      try { res = await client.rpc(name, args || {}); }
+      catch (e) { return { ok: false, error: 'network', message: (e && e.message) || 'Network error. Try again.' }; }
+      const { data, error } = res || {};
+      if (error) {
+        if (isMissingMigrationError(error)) { markMissing(); return unavailable(); }
+        return { ok: false, code: error.code || null, error: 'rpc_error', message: error.message || 'Something went wrong.' };
+      }
+      migrationReady = true;
+      return { ok: true, data };
+    } catch (e) {
+      return { ok: false, error: 'unknown', message: (e && e.message) || 'Something went wrong.' };
+    }
+  }
+
+  // ------------------------------------------------------------------ local data
+  function keysOf(store) {
+    const out = [];
+    try {
+      if (!store) return out;
+      if (typeof store.length === 'number' && typeof store.key === 'function') {
+        for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k != null) out.push(k); }
+      } else {
+        Object.keys(store).forEach((k) => out.push(k));
+      }
+    } catch (_) {}
+    return out;
+  }
+  function clearLocalData(opts) {
+    let n = 0;
+    const extra = opts && opts.includeDevicePrefs ? DEVICE_PREFS : [];
+    const wipe = (store, all) => {
+      keysOf(store).forEach((k) => {
+        const hit = k.indexOf('gst_') === 0 || (all && (LOCAL_EXACT.includes(k) || extra.includes(k) || AUTH_TOKEN_RE.test(k)));
+        if (!hit) return;
+        try { store.removeItem(k); n++; } catch (_) {}
+      });
+    };
+    try { wipe(global.localStorage, true); } catch (_) {}
+    try { wipe(global.sessionStorage, true); } catch (_) {}
+    return n;
+  }
+
+  // ------------------------------------------------------------------ public API
+  async function canDeleteAccount() {
+    try {
+      const user = await getAuthUser();
+      if (!user) return { ok: true, allowed: false, reason: 'not_signed_in' };
+      const client = getClient();
+      if (!client) return { ok: false, error: 'network', message: 'Not connected.' };
+      let res;
+      try { res = await client.rpc('is_admin'); } catch (e) { return { ok: false, error: 'network', message: (e && e.message) || 'Network error.' }; }
+      if (res && res.error) return { ok: false, error: 'rpc_error', message: res.error.message || 'Could not check the account.' };
+      if (res && res.data === true) return { ok: true, allowed: false, reason: 'admin' };
+      return { ok: true, allowed: true };
+    } catch (e) {
+      return { ok: false, error: 'unknown', message: (e && e.message) || 'Something went wrong.' };
+    }
+  }
+
+  async function exportMyData() {
+    try {
+      const user = await getAuthUser();
+      if (!user) return notSignedIn();
+      const r = await callRpc('export_my_data');
+      if (!r.ok) return r;
+      const d = r.data;
+      if (!d || typeof d !== 'object' || typeof d.ok !== 'boolean') return { ok: false, error: 'unexpected', message: 'Unexpected reply.' };
+      if (!d.ok) return { ok: false, error: d.error || 'export_failed', message: d.message || 'Could not export your data.' };
+      return { ok: true, data: d };
+    } catch (e) {
+      return { ok: false, error: 'unknown', message: (e && e.message) || 'Something went wrong.' };
+    }
+  }
+
+  function exportFilename(d) {
+    const dt = d instanceof Date && !isNaN(d) ? d : new Date();
+    const p = (x) => String(x).padStart(2, '0');
+    return 'tallyit-export-' + dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) + '.json';
+  }
+
+  async function downloadMyData() {
+    try {
+      const r = await exportMyData();
+      if (!r.ok) return r;
+      const filename = exportFilename(new Date());
+      const text = JSON.stringify(r.data, null, 2);
+      const doc = global.document;
+      if (!doc || typeof global.Blob !== 'function' || !global.URL || typeof global.URL.createObjectURL !== 'function') {
+        return { ok: false, error: 'download_unsupported', message: 'This browser cannot save files.', data: r.data };
+      }
+      const url = global.URL.createObjectURL(new global.Blob([text], { type: 'application/json' }));
+      const a = doc.createElement('a');
+      a.href = url; a.download = filename; a.rel = 'noopener';
+      (doc.body || doc.documentElement).appendChild(a);
+      a.click();
+      setTimeout(() => { try { a.remove(); global.URL.revokeObjectURL(url); } catch (_) {} }, 1000);
+      return { ok: true, filename, bytes: text.length };
+    } catch (e) {
+      return { ok: false, error: 'unknown', message: (e && e.message) || 'Could not save the file.' };
+    }
+  }
+
+  async function readFnError(error) {
+    // supabase-js FunctionsHttpError keeps the Response in error.context
+    let status = null; let body = null;
+    try {
+      const ctx = error && error.context;
+      if (ctx) {
+        status = typeof ctx.status === 'number' ? ctx.status : null;
+        if (typeof ctx.clone === 'function') { try { body = await ctx.clone().json(); } catch (_) { body = null; } }
+        else if (typeof ctx.json === 'function') { try { body = await ctx.json(); } catch (_) { body = null; } }
+      }
+    } catch (_) {}
+    return { status, body };
+  }
+
+  async function signOutAfterDelete() {
+    try {
+      if (global.ScoreAuth && typeof global.ScoreAuth.signOut === 'function') { await global.ScoreAuth.signOut(); return true; }
+    } catch (_) {}
+    try {
+      const client = getClient();
+      if (client && client.auth && typeof client.auth.signOut === 'function') { await client.auth.signOut({ scope: 'local' }); return true; }
+    } catch (_) {}
+    return false;
+  }
+
+  async function deleteAccount(opts) {
+    try {
+      const confirm = opts && typeof opts === 'object' ? opts.confirm : opts;
+      if (confirm !== 'DELETE') return { ok: false, error: 'invalid_confirmation', message: 'Type DELETE to confirm.' };
+      const user = await getAuthUser();
+      if (!user) return notSignedIn();
+      const client = getClient();
+      if (shouldSkip(client)) return client ? unavailable() : { ok: false, error: 'network', message: 'Not connected.' };
+      if (!client.functions || typeof client.functions.invoke !== 'function') return unavailable();
+
+      let res;
+      try { res = await client.functions.invoke(FUNCTION_NAME, { body: { confirm: 'DELETE' } }); }
+      catch (e) { return { ok: false, error: 'network', message: (e && e.message) || 'Network error. Try again.' }; }
+      let data = res && res.data; const error = res && res.error;
+      if (typeof data === 'string') { try { data = JSON.parse(data); } catch (_) { data = null; } }
+
+      if (error) {
+        const { status, body } = await readFnError(error);
+        if (status === 404) { markMissing(); return unavailable(); }  // our function never returns 404: not deployed
+        if (body && typeof body === 'object' && body.error) {
+          const out = { ok: false, error: body.error, message: body.message || 'Could not delete the account.' };
+          if (body.prepared) out.prepared = true;
+          if (status) out.status = status;
+          return out;
+        }
+        const name = String((error && error.name) || '');
+        if (/Fetch|Relay/.test(name) || status == null) return { ok: false, error: 'network', message: 'Could not reach the server. Nothing was deleted.' };
+        return { ok: false, error: 'server_error', status, message: (error && error.message) || 'Could not delete the account.' };
+      }
+      if (!data || data.ok !== true) {
+        return { ok: false, error: (data && data.error) || 'unexpected', message: (data && data.message) || 'Unexpected reply.' };
+      }
+
+      migrationReady = true;
+      const signedOut = await signOutAfterDelete();
+      const cleared = clearLocalData();
+      emit('tallyit:account-deleted', { user_id: user.id });
+      return { ok: true, signedOut, cleared };
+    } catch (e) {
+      return { ok: false, error: 'unknown', message: (e && e.message) || 'Something went wrong.' };
+    }
+  }
+
+  global.TallyItAccount = {
+    canDeleteAccount,
+    exportMyData,
+    downloadMyData,
+    deleteAccount,
+    clearLocalData,
+    exportFilename,
+    isMigrationReady: () => migrationReady,
+    FUNCTION_NAME,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script id="account-deletion-ui">
+/* TallyIt v29 - account deletion UI (window.TallyItAccountUI). Option A, Rand 2026-11-28.
+   Calls window.TallyItAccount (v3/account_deletion.js, Backend) only; never edits its logic.
+   - entry points: #ad-entry-profile (Friends profile card) and #ad-entry-menu (header menu, under Sign out)
+     hidden until canDeleteAccount() answers; hidden signed out and for reason 'admin'; shown if the check fails
+     (the server refuses); disabled with "Not available yet" once any call reports unavailable
+   - #ad-modal confirm sheet: Download my data (optional), type DELETE exactly, Cancel | Delete account
+   - reauth_required: Google / email link, sessionStorage tallyit_resume_delete = '1'; on return the sheet reopens
+     with "Signed in again. Type DELETE to finish." and the person types DELETE again (never auto-submits)
+   - success: #ad-bye goodbye view, no game theme classes; the adapter has already signed out and cleared local data
+   - keyboard: the sheet is lifted above the on-screen keyboard from window.visualViewport (--ad-kb)
+   No emoji; icons are 1.75px-stroke SVG in the markup. */
+(function (global) {
+  'use strict';
+  var doc = global.document; if (!doc) return;
+  var RESUME_KEY = 'tallyit_resume_delete';
+  var RESUME_AT = 'tallyit_resume_delete_at';
+  var RESUME_TTL = 15 * 60 * 1000;
+  var THEMES = ['theme-catan', 'theme-flip7', 'theme-carcassonne', 'theme-nertz', 'theme-rummikub', 'theme-seven-wonders', 'theme-hearts', 'theme-ohhell', 'theme-qwirkle', 'theme-spoons'];
+  var COPY = {
+    forbidden: "This account can't be deleted in the app.",
+    failed: "Couldn't delete your account. Nothing was changed. Check your connection and try again.",
+    unknown: "Couldn't delete your account. Check your connection and try again.",
+    partial: "Your data was removed, but we couldn't finish. Tap Delete account again.",
+    unavailable: "Account deletion isn't available yet.",
+    reauthLink: 'Sign-in link sent to ',
+    dlFail: "Couldn't download your data. Try again."
+  };
+  var st = { access: 'unknown', unavailable: false, busy: false, dlBusy: false, step: 'confirm', lockErr: false, prevFocus: null, checkSeq: 0 };
+  var $ = function (id) { return doc.getElementById(id); };
+  var API = function () { return global.TallyItAccount || null; };
+  var entries = function () { return [$('ad-entry-profile'), $('ad-entry-menu')].filter(Boolean); };
+
+  function ss(op, k, v) { try { var s = global.sessionStorage; if (!s) return null; if (op === 'get') return s.getItem(k); if (op === 'set') s.setItem(k, v); else s.removeItem(k); } catch (_) {} return null; }
+  async function signedInUser() {
+    try { if (global.ScoreAuth && typeof global.ScoreAuth.getUser === 'function') { var u = await global.ScoreAuth.getUser(); if (u && u.id) return u; } } catch (_) {}
+    return null;
+  }
+
+  // ---------------- entry points ----------------
+  function paintEntries() {
+    var show = st.access === 'allowed' || st.access === 'check_failed';
+    entries().forEach(function (b) {
+      b.hidden = !show;
+      b.disabled = !!st.unavailable;
+      var note = b.querySelector('.ad-entry-note'); if (note) note.hidden = !st.unavailable;
+      if (st.unavailable) b.setAttribute('aria-label', 'Delete account, not available yet'); else b.removeAttribute('aria-label');
+    });
+  }
+  async function refreshAccess() {
+    var A = API(); var seq = ++st.checkSeq;
+    if (!A || typeof A.canDeleteAccount !== 'function') { st.access = 'none'; paintEntries(); return st.access; }
+    try { if (typeof A.isMigrationReady === 'function' && A.isMigrationReady() === false) st.unavailable = true; } catch (_) {}
+    var r = null; try { r = await A.canDeleteAccount(); } catch (_) { r = null; }
+    if (seq !== st.checkSeq) return st.access;
+    if (r && r.unavailable) { st.unavailable = true; st.access = 'check_failed'; }
+    else if (r && r.ok && r.allowed) st.access = 'allowed';
+    else if (r && r.ok && r.reason === 'admin') st.access = 'admin';
+    else if (r && r.ok && r.reason === 'not_signed_in') st.access = 'signed_out';
+    else if (r && r.ok) st.access = 'none';
+    else st.access = 'check_failed'; // let the server refuse
+    paintEntries();
+    return st.access;
+  }
+  function markUnavailable() { st.unavailable = true; paintEntries(); }
+
+  // ---------------- sheet ----------------
+  function setMsg(id, text, tone) { var el = $(id); if (!el) return; el.textContent = text || ''; if (tone) el.setAttribute('data-tone', tone); else el.removeAttribute('data-tone'); }
+  function setErr(text) { var e = $('ad-err'); if (!e) return; e.textContent = text || ''; e.hidden = !text; }
+  function syncButtons() {
+    var input = $('ad-input'), ok = !!input && input.value === 'DELETE';
+    var confirm = $('ad-confirm'), cancel = $('ad-cancel'), dl = $('ad-download');
+    if (confirm) {
+      confirm.hidden = st.step === 'reauth';
+      confirm.disabled = st.busy || !ok || st.unavailable || st.lockErr;
+      confirm.textContent = st.busy ? 'Deleting...' : 'Delete account';
+      if (st.busy) confirm.setAttribute('aria-busy', 'true'); else confirm.removeAttribute('aria-busy');
+    }
+    if (cancel) cancel.disabled = st.busy;
+    if (dl) dl.disabled = st.busy || st.dlBusy;
+    if (input) input.readOnly = st.busy;
+  }
+  function showStep(step) {
+    st.step = step;
+    var c = $('ad-confirm-step'), r = $('ad-reauth-step');
+    if (c) c.hidden = step !== 'confirm';
+    if (r) r.hidden = step !== 'reauth';
+    syncButtons();
+  }
+  function isOpen() { var m = $('ad-modal'); return !!m && !m.hidden; }
+  function open(opts) {
+    var m = $('ad-modal'); if (!m) return false;
+    opts = opts || {};
+    try { if (typeof global.closeHeaderMenu === 'function') global.closeHeaderMenu(); } catch (_) {}
+    st.prevFocus = opts.returnFocus || doc.activeElement;
+    st.busy = false; st.lockErr = false;
+    var input = $('ad-input'); if (input) input.value = '';
+    setErr(st.unavailable ? COPY.unavailable : ''); setMsg('ad-dl-msg', ''); setMsg('ad-reauth-msg', '');
+    var note = $('ad-resume-note'); if (note) note.hidden = !opts.resumed;
+    showStep('confirm');
+    m.hidden = false;
+    doc.documentElement.classList.add('ad-lock');
+    bindViewport(true);
+    // never autofocus the field: the keyboard would open over the sheet before the person has read it
+    var t = $('ad-title'); if (t) { try { t.focus({ preventScroll: true }); } catch (_) { t.focus(); } }
+    refreshAccess().then(syncButtons);
+    return true;
+  }
+  function close() {
+    var m = $('ad-modal'); if (!m || st.busy) return;
+    m.hidden = true;
+    doc.documentElement.classList.remove('ad-lock');
+    bindViewport(false);
+    var pf = st.prevFocus; st.prevFocus = null;
+    if (pf && pf.focus && doc.body.contains(pf) && !pf.hidden) { try { pf.focus({ preventScroll: true }); } catch (_) {} }
+  }
+
+  async function download() {
+    var A = API(); if (!A || st.dlBusy || st.busy) return;
+    st.dlBusy = true; syncButtons(); setMsg('ad-dl-msg', 'Preparing your file...');
+    var r = null; try { r = await A.downloadMyData(); } catch (_) { r = null; }
+    st.dlBusy = false;
+    if (r && r.ok) setMsg('ad-dl-msg', 'Saved ' + (r.filename || 'your data'), 'ok');
+    else if (r && r.unavailable) { markUnavailable(); setMsg('ad-dl-msg', COPY.unavailable, 'error'); setErr(COPY.unavailable); }
+    else setMsg('ad-dl-msg', (r && r.message) || COPY.dlFail, 'error');
+    syncButtons();
+  }
+
+  async function confirmDelete() {
+    var A = API(), input = $('ad-input');
+    if (!A || st.busy || !input || input.value !== 'DELETE' || st.unavailable) return;
+    st.busy = true; setErr(''); syncButtons();
+    var r = null; try { r = await A.deleteAccount({ confirm: 'DELETE' }); } catch (_) { r = null; }
+    st.busy = false;
+    if (r && r.ok) { showGoodbye(r); return; }
+    var e = (r && r.error) || 'unknown';
+    if (r && r.unavailable) { markUnavailable(); setErr(COPY.unavailable); }
+    else if (e === 'reauth_required') { showStep('reauth'); var g = $('ad-google'); if (g) { try { g.focus({ preventScroll: true }); } catch (_) {} } return; }
+    else if (e === 'not_signed_in') { st.access = 'signed_out'; paintEntries(); close(); toLogin(); return; }
+    else if (e === 'forbidden') { st.lockErr = true; setErr(COPY.forbidden); }
+    else if (e === 'delete_failed' && r.prepared) setErr(COPY.partial);
+    else if (e === 'prepare_failed' || e === 'server_error' || e === 'network') setErr(COPY.failed);
+    else if (e === 'delete_failed') setErr(COPY.failed);
+    else setErr(COPY.unknown);
+    syncButtons();
+  }
+
+  function toLogin() {
+    try { if (global.ScoreAuth && typeof global.ScoreAuth.signOut === 'function') { global.ScoreAuth.signOut(); return; } } catch (_) {}
+    var lv = $('login-view'), as = $('app-shell');
+    if (as) { as.hidden = true; as.classList.add('auth-hidden'); }
+    if (lv) { lv.hidden = false; lv.classList.remove('auth-hidden'); lv.style.display = 'flex'; }
+  }
+
+  // ---------------- re-sign-in ----------------
+  function setResume() { ss('set', RESUME_KEY, '1'); ss('set', RESUME_AT, String(Date.now())); }
+  function clearResume() { ss('del', RESUME_KEY); ss('del', RESUME_AT); }
+  var loginMsgObs = null;
+  function mirrorLoginMsg() {
+    var src = $('login-msg'); if (!src || !global.MutationObserver) return;
+    if (loginMsgObs) loginMsgObs.disconnect();
+    var copy = function () {
+      var t = (src.textContent || '').trim(); if (!t) return;
+      var tone = src.getAttribute('data-tone');
+      if (tone === 'success' && st.reauthEmail) setMsg('ad-reauth-msg', COPY.reauthLink + st.reauthEmail + '. Open it, then type DELETE to finish.', 'ok');
+      else setMsg('ad-reauth-msg', t, tone === 'error' ? 'error' : null);
+    };
+    loginMsgObs = new MutationObserver(copy); loginMsgObs.observe(src, { childList: true, characterData: true, subtree: true, attributes: true });
+  }
+  async function reauthGoogle() {
+    setResume(); mirrorLoginMsg();
+    try { if (global.ScoreAuth && typeof global.ScoreAuth.signInWithGoogle === 'function') await global.ScoreAuth.signInWithGoogle(); else setMsg('ad-reauth-msg', 'Google sign-in is not available right now.', 'error'); }
+    catch (_) { setMsg('ad-reauth-msg', 'Google sign-in failed. Try again.', 'error'); }
+  }
+  async function reauthEmail() {
+    var u = await signedInUser(); var email = u && u.email ? String(u.email) : '';
+    var field = $('email'), form = $('magic-link-form');
+    if (!field || !form) { setMsg('ad-reauth-msg', 'Email sign-in is not available right now.', 'error'); return; }
+    setResume(); st.reauthEmail = email; mirrorLoginMsg();
+    // prefill the existing magic-link form and submit it, so ScoreAuth.signInWithEmail runs as its own submit handler
+    field.value = email;
+    try { if (typeof form.requestSubmit === 'function') form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
+    catch (_) { setMsg('ad-reauth-msg', 'Could not send the sign-in link. Try again.', 'error'); }
+  }
+  async function checkResume() {
+    if (ss('get', RESUME_KEY) !== '1') return false;
+    var at = Number(ss('get', RESUME_AT) || 0);
+    if (at && Date.now() - at > RESUME_TTL) { clearResume(); return false; }
+    for (var i = 0; i < 40; i++) {
+      var u = await signedInUser();
+      var shell = $('app-shell');
+      if (u && shell && !shell.hidden) {
+        clearResume();
+        await refreshAccess();
+        if (st.access === 'admin' || st.access === 'signed_out') return false;
+        open({ resumed: true });
+        return true;
+      }
+      await new Promise(function (r) { setTimeout(r, 500); });
+      if (ss('get', RESUME_KEY) !== '1') return false;
+    }
+    return false;
+  }
+
+  // ---------------- goodbye ----------------
+  function showGoodbye() {
+    var m = $('ad-modal'); if (m) m.hidden = true;
+    bindViewport(false);
+    try { if (typeof global.closeHeaderMenu === 'function') global.closeHeaderMenu(); } catch (_) {}
+    THEMES.forEach(function (c) { doc.body.classList.remove(c); });
+    var hs = $('v26-hist-sheet'); if (hs) hs.hidden = true;
+    st.access = 'signed_out'; paintEntries(); clearResume();
+    var bye = $('ad-bye'); if (!bye) { toLogin(); return; }
+    bye.hidden = false;
+    doc.documentElement.classList.add('ad-lock');
+    var h = $('ad-bye-h'); if (h) { try { h.focus({ preventScroll: true }); } catch (_) { h.focus(); } }
+  }
+  async function leaveGoodbye() {
+    var bye = $('ad-bye'); if (bye) bye.hidden = true;
+    doc.documentElement.classList.remove('ad-lock');
+    var u = await signedInUser();
+    var lv = $('login-view');
+    if (u || !lv || lv.hidden) toLogin();
+    var g = $('btn-google-signin'); if (g) { try { g.focus({ preventScroll: true }); } catch (_) {} }
+  }
+
+  // ---------------- keyboard: lift the sheet above it ----------------
+  var vvBound = false, forcedKb = null;
+  function updateKb() {
+    var m = $('ad-modal'); if (!m) return;
+    var kb = 0, vv = global.visualViewport;
+    if (forcedKb != null) kb = forcedKb;
+    else if (vv) kb = Math.max(0, Math.round(global.innerHeight - vv.height - vv.offsetTop));
+    if (kb > 0) m.style.setProperty('--ad-kb', kb + 'px'); else m.style.removeProperty('--ad-kb');
+    if (kb > 0 && doc.activeElement === $('ad-input')) (global.requestAnimationFrame || setTimeout)(keepVisible);
+  }
+  // the actions bar is sticky at the bottom of the card; scroll the card so the DELETE field sits fully above it
+  function keepVisible() {
+    var card = doc.querySelector('#ad-modal .ad-card'), input = $('ad-input'), actions = doc.querySelector('#ad-modal .ad-actions');
+    if (!card || !input || !actions || $('ad-confirm-step').hidden) return;
+    var gap = input.getBoundingClientRect().bottom + 10 - actions.getBoundingClientRect().top;
+    if (gap > 0) card.scrollTop += Math.ceil(gap);
+  }
+  function reveal() { updateKb(); keepVisible(); }
+  function bindViewport(on) {
+    var vv = global.visualViewport;
+    if (on && !vvBound) { vvBound = true; if (vv) { vv.addEventListener('resize', updateKb); vv.addEventListener('scroll', updateKb); } }
+    else if (!on && vvBound) { vvBound = false; if (vv) { vv.removeEventListener('resize', updateKb); vv.removeEventListener('scroll', updateKb); } forcedKb = null; updateKb(); }
+    if (on) updateKb();
+  }
+
+  // ---------------- wiring ----------------
+  function onClick(e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-ad]') : null;
+    if (!b || b.disabled) return;
+    var a = b.getAttribute('data-ad');
+    if (a === 'open') { e.preventDefault(); if (!st.unavailable) open({ returnFocus: b.id === 'ad-entry-menu' ? $('btn-header-menu') : b }); }
+    else if (a === 'cancel') close();
+    else if (a === 'download') download();
+    else if (a === 'confirm') confirmDelete();
+    else if (a === 'google') reauthGoogle();
+    else if (a === 'email') reauthEmail();
+    else if (a === 'bye') leaveGoodbye();
+  }
+  function onKey(e) {
+    if (!isOpen()) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key === 'Enter' && e.target && e.target.id === 'ad-input') { e.preventDefault(); try { e.target.blur(); } catch (_) {} }
+    if (e.key === 'Tab') { // keep focus inside the sheet
+      var f = [].slice.call(doc.querySelectorAll('#ad-modal button:not([disabled]):not([hidden]), #ad-modal input:not([disabled])')).filter(function (x) { return x.offsetParent !== null; });
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  }
+  function init() {
+    doc.addEventListener('click', onClick);
+    doc.addEventListener('keydown', onKey);
+    var input = $('ad-input');
+    if (input) {
+      input.addEventListener('input', function () { if (st.lockErr) { st.lockErr = false; } syncButtons(); });
+      input.addEventListener('focus', function () { setTimeout(reveal, 60); setTimeout(reveal, 350); });
+    }
+    // check when the header menu opens and when Friends (the profile card) opens
+    var hb = $('btn-header-menu'); if (hb) hb.addEventListener('click', function () { refreshAccess(); }, true);
+    var social = $('view-social');
+    if (social && global.MutationObserver) {
+      var wasActive = social.classList.contains('active');
+      new MutationObserver(function () { var on = social.classList.contains('active'); if (on && !wasActive) refreshAccess(); wasActive = on; }).observe(social, { attributes: true, attributeFilter: ['class'] });
+    }
+    global.addEventListener('tallyit:account-deleted', function () { if (!$('ad-bye') || $('ad-bye').hidden) showGoodbye(); });
+    // signed in / out: the app shell is shown or hidden by the auth script
+    var shell = $('app-shell');
+    if (shell && global.MutationObserver) {
+      var wasShown = !shell.hidden;
+      new MutationObserver(function () {
+        var shown = !shell.hidden;
+        if (shown && !wasShown) { refreshAccess(); checkResume(); }
+        if (!shown && wasShown) { st.access = 'signed_out'; paintEntries(); if (isOpen() && !st.busy) close(); }
+        wasShown = shown;
+      }).observe(shell, { attributes: true, attributeFilter: ['hidden', 'class'] });
+      if (wasShown) { refreshAccess(); checkResume(); }
+    }
+  }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
+
+  global.TallyItAccountUI = {
+    open: open, close: close, refresh: refreshAccess, checkResume: checkResume, showGoodbye: showGoodbye,
+    isOpen: isOpen,
+    // test seam: pretend an on-screen keyboard of h CSS px is open (null = read window.visualViewport again)
+    _kb: function (h) { forcedKb = h == null ? null : Number(h); updateKb(); if (forcedKb) reveal(); },
+    _state: function () { return { access: st.access, unavailable: st.unavailable, busy: st.busy, step: st.step }; }
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
