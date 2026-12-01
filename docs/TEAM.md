@@ -33,7 +33,7 @@ One owner per module and per shared file in a given task. Shared files (`v3/engi
 | `v3/assets/games/` | Play tile sources; build copies them to `assets/games/` |
 | `v3/tests/` | Node unit tests for game logic and record tools |
 | `tests/` | Backend JS tests, SQL scenarios, local Postgres harness scripts |
-| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql`, `supabase_v27_*.sql`, `supabase_v28_*.sql`, `supabase_v29_*.sql` | Numbered, idempotent migrations (apply in this order) |
+| `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql`, `supabase_v27_*.sql`, `supabase_v28_*.sql`, `supabase_v29_*.sql`, `supabase_v30_*.sql` | Numbered, idempotent migrations (apply in this order) |
 | `sw.js` | Service worker; `CACHE_NAME` must change every ship |
 | `docs/research/ai_slop_ui.md` | Full anti-slop research and the 20-rule checklist |
 | `docs/TEAM.md` | This file |
@@ -130,7 +130,7 @@ Example of a prior value: `v26.2-uniform-controls-safe-top-2026-11-28`. HTML is 
 ./tests/run_vNN_sql.sh
 ```
 
-Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, `supabase_v27_test_account_exclusion.sql`, `supabase_v28_pgcrypto_search_path.sql`, `supabase_v29_account_deletion.sql`, then the new `supabase_vNN_*.sql`.
+Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_migration.sql`, `supabase_v22_migration.sql`, `supabase_v24_player_linking.sql`, `supabase_v24_1_linked_games_sync.sql`, `supabase_v25_admin_drilldown.sql`, `supabase_v26_favorites_game_edit.sql`, `supabase_v27_test_account_exclusion.sql`, `supabase_v28_pgcrypto_search_path.sql`, `supabase_v29_account_deletion.sql`, `supabase_v30_game_notes.sql`, then the new `supabase_vNN_*.sql`.
 
 **WARNING:** Never re-apply `supabase_v24_1_linked_games_sync.sql` on its own after v29 has been applied and any account has been deleted. Its one-time self-heal UPDATE could refill `user_id` on a `game_participants` row that has `deleted_at` set. Normal linear apply of v24.1 before v29 is fine.
 
@@ -139,6 +139,8 @@ Prior files, in order: `supabase_social_migration.sql`, `supabase_v20_features_m
 `tests/run_v28_sql.sh` (port 54334) first reproduces the v24 claim bug on a database that has only stopped at v27, applies v28 three times, runs `tests/v28_sql_scenarios.sql`, and re-runs the v24-v27 scenario files with v28 applied. When `supabase_v29_account_deletion.sql` is in the tree, that harness applies it after v28.
 
 `tests/run_v29_sql.sh` (port 54335) applies social..v28, applies v29 three times, runs `tests/v29_sql_scenarios.sql`, and re-runs the v24-v28 scenario files with v29 applied, diffed against a run without it.
+
+`tests/run_v30_sql.sh` (port 54336) loads `tests/supabase_auth_stub.sql` plus `tests/supabase_storage_stub.sql` (minimal `storage.buckets` / `storage.objects` with RLS on), applies social..v29, applies v30 three times (schema fingerprint must not change), runs `tests/v30_sql_scenarios.sql`, and re-runs the v24-v29 scenario files with v30 applied, diffed against v29 only. v30 must go after v29: it redefines `delete_my_account_prepare` and `_v29_profiles_before_delete`, so re-apply v30 after any re-apply of v29. Deploy the updated `delete-account` Edge Function after v30 (it removes the `photo_paths` prepare returns).
 
 v29 also adds `game_participants.deleted_at` (set in `_v29_anonymize_user`) so a deleted seat is locked by the timestamp, not by the display name 'Deleted player'. See `docs/DECISIONS.md` (2026-11-28 Manager call) and the v29 header comment.
 
