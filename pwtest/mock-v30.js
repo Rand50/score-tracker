@@ -3,6 +3,9 @@
 // set_game_posted, get_game_detail with is_posted / read_only, storage bucket game-photos, games.is_posted / has_note / has_photo).
 // Off (default): those RPCs fall through to mock-social.js, which answers PGRST202 like a project without the v30 SQL.
 // Failure switches: __v30_post_fail (set_game_posted network error), __v30_rpc_down (every v30 RPC network error).
+// Friends Feed: list_feed_games exists only with sessionStorage.__v30_feed = 'on' (backend spec, not pushed yet), else PGRST202.
+// Feed switches: __v30_feed_fail (every list_feed_games call fails), __v30_feed_more_fail (pages after the first fail),
+// __v30_feed_okfalse (the RPC answers { ok: false }).
 (function () {
   const on = () => sessionStorage.getItem('__v30') === 'on';
   const FNS = ['get_game_note', 'update_game_note', 'list_friend_games', 'set_game_posted', 'get_game_detail'];
@@ -38,8 +41,30 @@
         thumb_path: ok && n ? n.thumb_path : null, can_edit: g.created_by === x.u, note_updated_at: ok && n ? n.updated_at : null };
     }
     function syncFlags(gid, n) { const d = sdb(); const g = (d.games || []).find((r) => r.id === gid); if (g) { g.has_note = !!(n && n.note); g.has_photo = !!(n && n.photo_path); saveSdb(d); } }
+    // list_feed_games (c6f8679): posted, not recorded by me, and I sat in it or a friend played; via_friend_name null when the
+    // recorder is my friend (or no friend played); newest posted_at first, ties by id; keyset cursor
+    async function feed(args) {
+      window.__v30calls.push(['list_feed_games', JSON.parse(JSON.stringify(args))]);
+      if (sessionStorage.getItem('__v30_feed_fail') || (args.p_before_posted_at && sessionStorage.getItem('__v30_feed_more_fail'))) return { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } };
+      if (sessionStorage.getItem('__v30_feed_okfalse')) return { data: { ok: false, error: 'internal_error', message: 'Try again.' }, error: null };
+      const x = ctx(); const v = ld();
+      if (!x.u) return { data: { ok: false, error: 'not_signed_in', message: 'Sign in first.' }, error: null };
+      const all = x.d.games.filter((g) => g.is_posted && g.created_by !== x.u && (x.parts(g.id).some((p) => p.user_id === x.u) || x.players(g).some((pid) => pid !== x.u && x.friends(pid, x.u))))
+        .sort((a, b) => (a.posted_at < b.posted_at ? 1 : a.posted_at > b.posted_at ? -1 : (a.id < b.id ? 1 : -1)));
+      let rest = all; if (args.p_before_posted_at) rest = all.filter((r) => r.posted_at < args.p_before_posted_at || (r.posted_at === args.p_before_posted_at && r.id < args.p_before_id));
+      const lim = Math.min(Math.max(args.p_limit || 20, 1), 50); const page = rest.slice(0, lim); const more = rest.length > lim;
+      const games = page.map((g) => {
+        const n = v.notes[g.id]; const s = summary(x, g, n); const isF = x.friends(g.created_by, x.u);
+        const via = isF ? null : (x.parts(g.id).filter((p) => p.user_id && p.user_id !== x.u && x.friends(p.user_id, x.u)).map((p) => p.display_name).sort()[0] || null);
+        let ex = n && n.note ? n.note : null, tr = false; if (ex && ex.length > 200) { ex = ex.slice(0, 200).replace(/\s+\S*$/, ''); tr = true; }
+        delete s.note; delete s.photo_path; delete s.recorder_id; delete s.can_edit;
+        return Object.assign(s, { recorder_is_friend: isF, via_friend_name: via, note_excerpt: ex, note_truncated: tr });
+      });
+      return { data: { ok: true, games, next_cursor: more ? { posted_at: page[page.length - 1].posted_at, id: page[page.length - 1].id } : null }, error: null };
+    }
     c.rpc = async function (fn, args) {
       if (on() && fn === 'get_my_favorites') return { data: { ok: true, favorites: [] }, error: null }; // v26 live alongside v30
+      if (on() && fn === 'list_feed_games' && sessionStorage.getItem('__v30_feed') === 'on') return feed(args || {});
       if (!on() || !FNS.includes(fn)) return rpc0(fn, args);
       window.__v30calls.push([fn, JSON.parse(JSON.stringify(args || {}))]);
       if (sessionStorage.getItem('__v30_rpc_down') && fn !== 'get_game_detail') return { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } };
@@ -107,6 +132,7 @@
         v.objects[path] = { type: (o && o.contentType) || blob.type, size: blob.size, head, exifMarker: /Exif|GPS-Leak-Model|TestCam/.test(s) };
         sv(v); window.__v30calls.push(['upload', { path, type: v.objects[path].type, size: blob.size }]); return { data: { path }, error: null };
       },
+      createSignedUrls: async (paths, ttl) => { const v = ld(); window.__v30calls.push(['signMany', { paths: paths.slice(), ttl }]); const data = paths.map((p) => { v.signs++; return v.objects[p] ? { path: p, signedUrl: '/__v30photo/' + encodeURIComponent(p) + '?ttl=' + ttl + '&n=' + v.signs, error: null } : { path: p, signedUrl: null, error: 'Object not found' }; }); sv(v); return { data, error: null }; },
       createSignedUrl: async (path, ttl) => { const v = ld(); v.signs++; sv(v); window.__v30calls.push(['sign', { path, ttl }]); return { data: { signedUrl: '/__v30photo/' + encodeURIComponent(path) + '?ttl=' + ttl + '&n=' + v.signs }, error: null }; }
     }) };
     return c;

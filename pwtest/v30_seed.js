@@ -24,17 +24,42 @@ function seed() {
   };
 }
 
+// Friends Feed data: seed() plus Dee (not Rand's friend) posting a game Zach played, Zach's own posts, a long note, and a game
+// no friend played (must never show). Feed order: newest posted first. opts.noFriends / opts.noPosts give the two empty states.
+const DEE = 'aaaaaaaa-4444-4000-8000-000000000004';
+function feedSeed(opts) {
+  opts = opts || {}; const s = seed(); const d = s.sdb;
+  d.profiles.push({ id: DEE, display_name: 'Dee', email: 'dee@example.com', friend_code: 'DEE-5512' });
+  const add = (n, by, type, hrs, ps, note) => {
+    const id = gid(n); d.games.push({ id, client_game_id: 'cg-' + n, created_by: by, game_type: type, version: null, winner: ps[0][0], started_at: iso(hrs + 1), ended_at: iso(hrs), created_at: iso(hrs), is_posted: true, posted_at: iso(hrs), has_note: !!note, has_photo: !!(note && note.photo_path), payload: { players: ps.map((p) => ({ name: p[0], score: p[1] })), rounds: [] } });
+    ps.forEach((p, i) => d.game_participants.push({ id: 'p-' + n + '-' + i, game_id: id, user_id: p[2] || null, display_name: p[0], score: p[1], is_winner: i === 0, seat_order: i }));
+    if (note) { s.v30.notes[id] = Object.assign({ updated_at: iso(hrs) }, note); [note.photo_path, note.thumb_path].filter(Boolean).forEach((p) => { s.v30.objects[p] = { type: 'image/webp', size: 1000 }; }); }
+  };
+  const ph = (n) => ({ photo_path: gid(n) + '/dddddddd-0000-4000-8000-0000000000' + n + '1.webp', thumb_path: gid(n) + '/dddddddd-0000-4000-8000-0000000000' + n + '2.webp' });
+  add(16, DEE, 'nertz', 2, [['Dee', 94, DEE], ['Zach', 81, ZED], ['Kit', 60]], Object.assign({ note: 'Zach\u2019s first time at our table. He went out first twice.' }, ph(16)));
+  add(17, ZED, 'flip7', 5, [['Zach', 212, ZED], ['Rand', 187, ME], ['Audrey', 164, AUD]], Object.assign({ note: 'First bust-free round in weeks. ' + 'Zach called seven cards on the last round and nobody believed him until the flip, and then the whole table went quiet for a second before the cheering started. Rematch next Friday at Audrey\u2019s, bring snacks this time and the spare deck.' }, ph(17)));
+  add(18, ZED, 'rummikub', 26, [['Zach', 0, ZED], ['Maya', -34], ['Kit', -52]], ph(18));
+  add(20, DEE, 'catan', 4, [['Dee', 10, DEE], ['Rand', 8, ME], ['Lee', 6]], { note: 'Rand sat in, nobody else Rand knows.' }); // I played, recorder not a friend, no friend in it: via null
+  add(19, DEE, 'spoons', 3, [['Dee', 0, DEE], ['Lee', 0]], { note: 'Nobody Rand knows played this one.' }); // no friend of Rand played: never in the feed
+  if (opts.noFriends) { d.friendships = []; d.games.forEach((g) => { if (g.created_by !== ME && d.game_participants.some((p) => p.game_id === g.id && p.user_id === ME)) { g.is_posted = false; g.posted_at = null; } }); } // games I sat in would still show
+  if (opts.noPosts) d.games.forEach((g) => { if (g.created_by !== ME) { g.is_posted = false; g.posted_at = null; } });
+  return s;
+}
+
 // addInitScript body: seed once per tab session
-function init([s, v30]) {
+function init([s, v30, feed]) {
   if (sessionStorage.getItem('__seeded')) return;
   sessionStorage.setItem('__seeded', '1'); sessionStorage.setItem('__social_mode', 'migrated');
   sessionStorage.setItem('__sdb', JSON.stringify(s.sdb)); sessionStorage.setItem('__v30db', JSON.stringify(s.v30));
   if (v30) sessionStorage.setItem('__v30', 'on');
+  if (feed) sessionStorage.setItem('__v30_feed', 'on');
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function start(P, g, names = ['Audrey', 'Kit']) {
   await P.evaluate(([g, names]) => { try { window.discardGame && window.discardGame(); } catch (_) {} window.showView('new'); window.quickStart(g);
-    const have = [...document.querySelectorAll('#player-chips .player-chip')].length; for (const nm of names.slice(0, Math.max(0, names.length - have))) { const i = document.getElementById('new-player-name'); if (i) { i.value = nm; window.addPlayer(); } } }, [g, names]);
+    // Fill up to names.length players in total (chips already present count), skipping names already on a chip.
+    const chips = () => [...document.querySelectorAll('#player-chips .player-chip')];
+    for (const nm of names) { if (chips().length >= names.length) break; if (chips().some(c => c.textContent.includes(nm))) continue; const i = document.getElementById('new-player-name'); if (i) { i.value = nm; window.addPlayer(); } } }, [g, names]);
   await sleep(300); await P.evaluate(() => window.startGame()); await sleep(700);
 }
 const NOTE = { catan: 'Robber sat on the 8 all night. Kit traded ore for the last city.', qwirkle: 'Two Qwirkles for Rand, both purple.', spoons: 'Kit grabbed the last spoon twice.' };
@@ -68,4 +93,4 @@ async function makePhoto(browser) {
   fs.writeFileSync(f, Buffer.concat([jpg.slice(0, 2), exifSegment(), jpg.slice(2)]));
   return f;
 }
-module.exports = { ME, AUD, ZED, gid, iso, seed, init, start, NOTE, makePhoto };
+module.exports = { ME, AUD, ZED, DEE, gid, iso, seed, feedSeed, init, start, NOTE, makePhoto };
