@@ -22022,9 +22022,12 @@ window.SocialUI = (function () {
     try { lastOutId = id; A.knockOut(id); showMsg(''); }
     catch (e) { lastOutId = null; showMsg(e && e.message ? e.message : 'Could not knock that player out.'); }
   }
+  // Single undo path for both legacy buttons and the dock. One call reverses one knock-out.
   function undo() {
-    var A = api(); if (!A) return;
-    try { A.undo(); showMsg(''); } catch (e) { showMsg(e && e.message ? e.message : 'Nothing to undo.'); }
+    var A = api(); if (!A) return false;
+    var before = A.getState();
+    if (!before || !before.canUndo) return false;
+    try { A.undo(); showMsg(''); render(); return true; } catch (e) { showMsg(e && e.message ? e.message : 'Nothing to undo.'); return false; }
   }
   function finish() {
     var A = api(); if (!A) return;
@@ -24624,6 +24627,65 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
 
 <!-- App engine: defines window.onAuthReady / window.onAuthSignedOut before auth init -->
 <script id="score-engine">
+/* TallyIt dock undo hook (window.TallyDockUndo).
+   UI's 4th dock slot calls canUndo(gameKey) / undo(gameKey).
+   gameKey is the open game's type, the same string stored on the tracker state.
+   The event name lives in EVENT_NAME only, so a rename is a one-line change. */
+(function (global) {
+  'use strict';
+
+  const EVENT_NAME = 'tally:undo-change';
+  const registry = Object.create(null);
+
+  function keyOf(gameKey) {
+    return gameKey == null ? '' : String(gameKey);
+  }
+
+  function entry(gameKey) {
+    return registry[keyOf(gameKey)] || null;
+  }
+
+  function canUndo(gameKey) {
+    const e = entry(gameKey);
+    if (!e || typeof e.canUndo !== 'function') return false;
+    try { return e.canUndo() === true; } catch (_) { return false; }
+  }
+
+  function notify(gameKey) {
+    const detail = { game: keyOf(gameKey), canUndo: canUndo(gameKey) };
+    const doc = global.document;
+    if (!doc || typeof doc.dispatchEvent !== 'function') return detail;
+    const Ctor = typeof global.CustomEvent === 'function' ? global.CustomEvent : null;
+    if (!Ctor) return detail;
+    try { doc.dispatchEvent(new Ctor(EVENT_NAME, { detail: detail })); } catch (_) {}
+    return detail;
+  }
+
+  function register(gameKey, handlers) {
+    const key = keyOf(gameKey);
+    if (!key) return false;
+    const can = handlers && handlers.canUndo;
+    const undoFn = handlers && handlers.undo;
+    if (typeof can !== 'function' || typeof undoFn !== 'function') return false;
+    registry[key] = { canUndo: can, undo: undoFn };
+    notify(key);
+    return true;
+  }
+
+  function undo(gameKey) {
+    const e = entry(gameKey);
+    if (!e || typeof e.undo !== 'function') return false;
+    let did = false;
+    try { did = e.undo() === true; } catch (_) { did = false; }
+    notify(gameKey);
+    return did;
+  }
+
+  const api = { register: register, canUndo: canUndo, undo: undo, notify: notify };
+  global.TallyDockUndo = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
 /* Score Tracker engine — 7 Wonders Illuminated Papyrus Ledger (3–7p, category-by-category, auto Science, coin tiebreaker), Rummikub Classic Blue & Ivory Rack (2–6p, Points Up / Classic +/−, tile calculator), social layer (you, friends, groups, shared history), game-agnostic shell, per-game scoring, Catan wood/parchment theme, Flip 7 coastal card theme, Carcassonne sunlit meadow tally, Nertz Midnight Parlor & Gold Foil (Solo + unlimited Partners/Teams). */
 (function (global) {
   'use strict';
@@ -24724,13 +24786,77 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
   // ---------------- Persistence ----------------
   // v21: every open game lives in window.TallyItSessions (multi-session); gst_active is legacy (auto-migrated)
   const SESS = () => global.TallyItSessions || null;
+  // Dock undo availability. gameKey is currentGame.type (UI reads the same field).
+  function dockNotify(key) {
+    try {
+      const D = global.TallyDockUndo;
+      if (!D || typeof D.notify !== 'function') return;
+      const k = key || (currentGame && currentGame.type);
+      if (k) D.notify(k);
+    } catch (_) {}
+  }
   function persistActive() {
     try {
       const S = SESS();
-      if (S) { if (currentGame) S.saveCurrentSession(currentGame); return; }
-      currentGame ? localStorage.setItem(KEY_ACTIVE, JSON.stringify(currentGame)) : localStorage.removeItem(KEY_ACTIVE);
+      if (S) { if (currentGame) S.saveCurrentSession(currentGame); }
+      else if (currentGame) localStorage.setItem(KEY_ACTIVE, JSON.stringify(currentGame));
+      else localStorage.removeItem(KEY_ACTIVE);
     }
     catch (e) { console.warn('[tracker] persist failed', e); }
+    dockNotify();
+  }
+  // Custom (type 'other') can undo before round 1: score edits and player adds
+  // are snapshotted even when rounds is still empty. A committed round is one
+  // snapshot too, so one undo reverses exactly one action.
+  function customSnap() {
+    return {
+      players: currentGame.players.map((p) => ({ ...p })),
+      rounds: currentGame.rounds.map((r) => ({
+        ...r,
+        prev: Array.isArray(r.prev) ? r.prev.slice() : r.prev,
+        deltas: Array.isArray(r.deltas) ? r.deltas.slice() : r.deltas,
+        prevF7: Array.isArray(r.prevF7) ? r.prevF7.slice() : r.prevF7,
+        prevBd: Array.isArray(r.prevBd) ? r.prevBd.map((b) => ({ ...(b || {}) })) : r.prevBd
+      }))
+    };
+  }
+  function customPushUndo() {
+    if (!currentGame || currentGame.type !== 'other') return;
+    if (!Array.isArray(currentGame.customUndo)) currentGame.customUndo = [];
+    currentGame.customUndo.push(customSnap());
+    if (currentGame.customUndo.length > 60) currentGame.customUndo.shift();
+  }
+  function customUndo() {
+    if (!currentGame || currentGame.type !== 'other') return false;
+    if (!Array.isArray(currentGame.customUndo) || !currentGame.customUndo.length) return false;
+    const snap = currentGame.customUndo.pop();
+    currentGame.players = snap.players;
+    currentGame.rounds = snap.rounds;
+    scoringPlayer = null;
+    persistActive();
+    renderActive();
+    return true;
+  }
+  function customSetScore(idx, score) {
+    if (!currentGame || currentGame.type !== 'other' || !currentGame.players[idx]) return false;
+    const next = Number(score);
+    if (!Number.isFinite(next) || currentGame.players[idx].score === next) return false;
+    customPushUndo();
+    currentGame.players[idx].score = next;
+    persistActive();
+    renderActive();
+    return true;
+  }
+  function customAddPlayer(name) {
+    if (!currentGame || currentGame.type !== 'other') return false;
+    const n = String(name || '').trim();
+    if (!n || currentGame.players.some((p) => p.name.toLowerCase() === n.toLowerCase())) return false;
+    customPushUndo();
+    currentGame.players.push({ name: n, score: 0 });
+    if (!players.some((p) => p.toLowerCase() === n.toLowerCase())) { players.push(n); saveData(); }
+    persistActive();
+    renderActive();
+    return true;
   }
   function loadActive() {
     try {
@@ -25206,6 +25332,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
       renderActive();
       return;
     }
+    if (currentGame && currentGame.type === 'other') customPushUndo();
     const prev = currentGame.players.map((p) => p.score);
     currentGame.players.forEach((p, i) => { p.score = prev[i] + (Number(deltas[i]) || 0); });
     if (isCatan()) {
@@ -25228,7 +25355,10 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     if (isHt()) return HeartsUI.undoHand();
     if (isOh()) return OhHellUI.undoRound();
     if (isQw()) return QwirkleUI.undoTurn();
-    if (isSp()) return global.SpoonsUI ? global.SpoonsUI.undo() : null;
+    if (isSp()) return global.SpoonsUI ? global.SpoonsUI.undo() === true : null;
+    if (currentGame && currentGame.type === 'other' && Array.isArray(currentGame.customUndo) && currentGame.customUndo.length) {
+      return customUndo() ? { ok: true } : null;
+    }
     if (!currentGame || !currentGame.rounds.length) return null;
     const r = currentGame.rounds.pop();
     currentGame.players.forEach((p, i) => { p.score = Array.isArray(r.prev) && r.prev[i] !== undefined ? r.prev[i] : p.score - ((r.deltas || [])[i] || 0); });
@@ -25257,6 +25387,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
   }
   function endGame() {
     if (!currentGame) return null;
+    const endedType = currentGame.type;
     const v21SessionId = currentGame.id;
     if (isCarc()) { const a = document.activeElement; if (a && a.classList && a.classList.contains('cc-score')) ccInput(Number(a.dataset.idx), a); ccHideAdd(); }
     let finished;
@@ -25288,6 +25419,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     delete finished.diceRolls;
     if (currentGame.v20Recorded) finished.v20Recorded = true;
     delete finished.sessionId;
+    delete finished.customUndo;
     closeDiceModal();
     history.unshift(finished);
     if (SESS()) SESS().finishSession(v21SessionId, { record: true });
@@ -25298,6 +25430,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     showView('history');
     saveData();
     shareFinishedGame(finished);
+    dockNotify(endedType);
     return finished;
   }
 
@@ -25314,6 +25447,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     }
     byId('generic-board').classList.remove('is-empty');
     if (isCatan()) renderCatan(); else if (isFlip7()) renderFlip7(); else if (isCarc()) renderCarc(); else if (isNertz()) renderNertz(); else if (isRk()) renderRummikub(); else if (isSw()) renderSevenWonders(); else if (isHt()) renderHearts(); else if (isOh()) renderOhHell(); else if (isQw()) renderQwirkle(); else if (isSp()) renderSpoons(); else renderGeneric();
+    dockNotify();
   }
 
   // ----- Generic (neutral) games -----
@@ -25530,7 +25664,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     const sortTurn = currentGame.f7sort === 'turn';
     byId('f7-sort').innerHTML = `<span>⇅</span>${sortTurn ? 'Turn Order' : 'Top Score'}`;
     byId('f7-sort').dataset.sort = sortTurn ? 'turn' : 'score';
-    byId('f7-undo').disabled = !currentGame.rounds.length;
+    const f7UndoBtn = byId('f7-undo'); if (f7UndoBtn) f7UndoBtn.disabled = !currentGame.rounds.length;
     const ranks = f7Ranks();
     const list = currentGame.players.map((p, idx) => ({ ...p, idx, rank: ranks[idx] }));
     if (!sortTurn) list.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
@@ -26069,7 +26203,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     }
     nzRenderRoster(lead);
     nzRenderScorer(false);
-    byId('nz-undo').disabled = !g.rounds.length;
+    const nzUndoBtn = byId('nz-undo'); if (nzUndoBtn) nzUndoBtn.disabled = !g.rounds.length;
     byId('nz-add-btn').textContent = teams ? '+ Team' : '+ Add';
     byId('nz-finish').classList.toggle('ready', lead.reachedTarget);
     const rt = byId('nz-rounds-toggle');
@@ -26388,7 +26522,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     const last = idx === cats.length - 1;
     byId('sw-btn-next').disabled = last;
     byId('sw-btn-next-label').textContent = last ? 'Last Category' : 'Next: ' + L.CATEGORY_META[cats[idx + 1]].label;
-    byId('sw-btn-undo').disabled = !(g.undoStack && g.undoStack.length);
+    const swUndoBtn = byId('sw-btn-undo'); if (swUndoBtn) swUndoBtn.disabled = !(g.undoStack && g.undoStack.length);
   }
   function swRenderLeaderboard() {
     const g = currentGame, ranked = SWL().swGetRankedPlayers(g), el = byId('sw-leaderboard');
@@ -26449,7 +26583,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
       else if (cat === 'science') { const s = SWL().swComputeScience(p.science), pill = row.querySelector('.sw-sci-vp-pill'); if (pill) pill.textContent = `${s.vp} VP${s.isOverride ? ' · set' : ''}`; }
       else { const sub = row.querySelector('.sw-row-sub'); if (sub) sub.textContent = swRowSub(p); }
     }
-    byId('sw-btn-undo').disabled = !(g.undoStack && g.undoStack.length);
+    const swUndoBtn = byId('sw-btn-undo'); if (swUndoBtn) swUndoBtn.disabled = !(g.undoStack && g.undoStack.length);
     persistActive();
   }
   // One undo snapshot per typing session (focus → blur), not per keystroke
@@ -26562,7 +26696,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     rkRenderRoster();
     rkRenderScorer(false);
     rkRenderCalc();
-    const undo = byId('rk-undo'); undo.disabled = !g.rounds.length;
+    const undo = byId('rk-undo'); if (undo) undo.disabled = !g.rounds.length;
     const rb = byId('rk-rounds-btn').querySelector('span');
     if (rb) rb.textContent = g.rkLogOpen ? 'Hide' : `Rounds${g.rounds.length ? ' (' + g.rounds.length + ')' : ''}`;
     byId('rk-rounds-btn').setAttribute('aria-expanded', String(!!g.rkLogOpen));
@@ -27232,6 +27366,13 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
       </div>`).join('') : '<div class="qw-history-empty">No turns recorded yet.</div>';
   }
   function qwCommit() { qwSync(); persistActive(); renderQwirkle(); }
+  // Went Out finishes into the shared Log sheet (Log game / Keep playing). Null-safe if the sheet is not loaded yet.
+  function openLogSheet() {
+    try {
+      if (typeof global.openEndGameModal === 'function') return global.openEndGameModal();
+    } catch (_) {}
+    return false;
+  }
   const QwirkleUI = {
     render: () => { if (isQw()) renderQwirkle(); },
     selectPlayer(i) { if (!isQw() || !currentGame.players[i]) return; qwEnsure(); currentGame.qwDraft.idx = i; qwMsg = ''; persistActive(); renderQwirkle(); },
@@ -27259,7 +27400,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
       if (d.wentOut && q.tilesInBag) q.tilesInBag = 0;
       currentGame.qwDraft = qwFreshDraft(q.currentPlayerIndex); qwMsg = '';
       qwCommit();
-      if (q.isGameOver && typeof global.openEndGameModal === 'function') { try { global.openEndGameModal(); } catch (_) {} }
+      if (q.isGameOver) openLogSheet();
       return res;
     },
     undoTurn() {
@@ -28224,6 +28365,32 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
   document.addEventListener('visibilitychange', maybeRefreshOnResume);
   global.addEventListener('focus', maybeRefreshOnResume);
 
+  // One dock entry per game type. Keys match currentGame.type / ScoreTracker.GAMES[].id.
+  function registerDockGames() {
+    const D = global.TallyDockUndo;
+    if (!D || typeof D.register !== 'function') return;
+    const mine = (type) => !!(currentGame && currentGame.type === type);
+    const reg = (type, can, run) => D.register(type, {
+      canUndo: () => mine(type) && can() === true,
+      undo: () => mine(type) && run() === true
+    });
+    reg('catan', () => currentGame.rounds.length > 0, () => undoLastRound() != null);
+    reg('flip7', () => currentGame.rounds.length > 0, () => f7Undo() != null);
+    reg('carcassonne', () => carcCanUndo() === true, () => { const r = carcUndo(); return !!(r && r.ok); });
+    reg('nertz', () => currentGame.rounds.length > 0, () => nzUndo() != null);
+    reg('rummikub', () => currentGame.rounds.length > 0, () => rkUndo() != null);
+    reg('7wonders', () => !!(currentGame.undoStack && currentGame.undoStack.length), () => { const r = swUndoAction(); return !!(r && r.ok); });
+    reg('hearts', () => !!((currentGame.hands || currentGame.rounds || []).length), () => { const r = HeartsUI.undoHand(); return !!(r && r.ok); });
+    reg('ohhell', () => currentGame.rounds.length > 0, () => { const r = OhHellUI.undoRound(); return !!(r && r.ok); });
+    reg('qwirkle', () => !!(((currentGame.qw && currentGame.qw.history) || []).length), () => QwirkleUI.undoTurn() != null);
+    reg('spoons', () => {
+      const st = SPL() && SPL().getState();
+      return !!(st && st.canUndo);
+    }, () => !!(global.SpoonsUI && global.SpoonsUI.undo() === true));
+    reg('other', () => (Array.isArray(currentGame.customUndo) && currentGame.customUndo.length > 0) || currentGame.rounds.length > 0, () => undoLastRound() != null);
+  }
+  registerDockGames();
+
   Object.assign(global, {
     onAuthReady, onAuthSignedOut, showView, selectGame, quickStart, togglePlayer, addPlayer, removePlayer, startGame, discardGame,
     pauseGame, resumeGame, v21BackToGames, v21DiscardSession, v21RenderActiveGames,
@@ -28237,7 +28404,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     rkSelect, rkSetMode, rkSetSign, rkOnDeltaInput, rkStep, rkApplyJoker, rkConfirmRound, rkUndo, rkToggleHistory, rkAddPlayer, rkCycleColor, rkFinishGame,
     rkToggleCalc, rkCalcKey, rkCalcApply,
     swSelectCategory, swStepCategory, swStep, swSetVal, swSci, swSciOverride, swBeginEdit, swToggleExpansionsDrawer, swToggleExpansion, swUndo: swUndoAction, swFinishGame, renderSevenWonders,
-    undoLastRound, undoLastAction: undoLastRound, endGame, deleteGame, deleteHistoryEntry, HeartsUI, OhHellUI, renderHearts, renderOhHell, QwirkleUI, renderQwirkle, renderSpoons, v24HandlePendingClaim,
+    undoLastRound, undoLastAction: undoLastRound, customSetScore, customAddPlayer, endGame, deleteGame, deleteHistoryEntry, HeartsUI, OhHellUI, renderHearts, renderOhHell, QwirkleUI, renderQwirkle, renderSpoons, v24HandlePendingClaim,
     openDiceModal, closeDiceModal, rollVirtualDice, logPhysicalRoll, undoDiceRoll, resetDiceRolls, renderDiceUI,
     onAuthSignedIn: onAuthReady, removeSelf, addSelf, removeSetupFriend, toggleSetupFriend, includeFriendInNextGame, applyGroupPreset, clearSetupGroup,
     startGameWithGroup, saveDisplayName, sendFriendRequest, respondFriendRequest, removeFriend, openCreateGroup, toggleGroupModalFriend,
@@ -30316,10 +30483,11 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
 </script>
 <!-- v21: universal End / Leave Game sheet (window.TallyItV21) -->
 <script id="v21-controller">
-/* TallyIt v21 controller (window.TallyItV21): universal End / Leave Game sheet shared by EVERY game screen.
-   Save & Finish -> endGame() (History + leaderboards, session removed)
-   Keep Open (Pause) -> pauseGame() (stays in Home "In Progress")
-   End Without Recording -> 2-tap guard -> discardGame() (never touches History / saveData / shareFinishedGame) */
+/* TallyIt v21 controller (window.TallyItV21) and the Log sheet (window.TallyLogSheet).
+   Log game -> endGame() (the previous Save & Finish path: History + leaderboards, session removed)
+   Keep playing -> close the sheet only; the open game is not saved, paused, discarded, or undone
+   Leave and Delete stay on the dock. The old Keep Open / End Without Recording handlers remain
+   null-safe for markup that still has those buttons. */
 (function (global) {
   'use strict';
   const byId = (id) => document.getElementById(id);
@@ -30368,38 +30536,52 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     const first = byId('btn-v21-end-save'); if (first && first.focus) { try { first.focus({ preventScroll: true }); } catch (_) {} }
     return true;
   }
-  function closeEndGameModal() {
+  function closeSheetDom() {
     const m = byId('v21-end-game-modal');
     resetDiscard();
     setHidden(m, true);
-    document.documentElement.classList.remove('v21-sheet-open');
+    if (document.documentElement) document.documentElement.classList.remove('v21-sheet-open');
     if (lastFocus && lastFocus.isConnected && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (_) {} }
     lastFocus = null;
   }
-  function v21ConfirmSaveAndFinish() {
-    lastFocus = null; closeEndGameModal();
+  // Log game: the previous Save & Finish path (close the sheet, then endGame()). Record shape is endGame's.
+  function logGame() {
+    lastFocus = null;
+    closeSheetDom();
     return typeof global.endGame === 'function' ? global.endGame() : null;
   }
+  // Keep playing: close the sheet and leave the open game completely untouched.
+  function keepPlaying() {
+    closeSheetDom();
+    return true;
+  }
+  function closeEndGameModal() { return keepPlaying(); }
+  function v21ConfirmSaveAndFinish() {
+    const sheet = global.TallyLogSheet;
+    return sheet && typeof sheet.logGame === 'function' ? sheet.logGame() : logGame();
+  }
   function v21KeepOpenAndLeave() {
-    lastFocus = null; closeEndGameModal();
+    lastFocus = null; closeSheetDom();
     return typeof global.pauseGame === 'function' ? global.pauseGame() : null;
   }
   function v21DiscardWithoutSaving() {
     const b = byId('btn-v21-end-discard');
-    if (b && b.dataset.confirmStep !== '1') {
+    if (!b) return false;
+    if (b.dataset.confirmStep !== '1') {
       b.dataset.confirmStep = '1'; b.classList.add('is-confirming');
       const t = byId('v21-discard-title'), d = byId('v21-discard-desc');
       if (t) t.textContent = CONFIRM_TITLE; if (d) d.textContent = CONFIRM_DESC;
       clearTimeout(confirmTimer); confirmTimer = setTimeout(resetDiscard, 4000);
       return false;
     }
-    lastFocus = null; closeEndGameModal();
+    lastFocus = null; closeSheetDom();
     return typeof global.discardGame === 'function' ? global.discardGame() : false;
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) closeEndGameModal(); });
 
   const api = { openEndGameModal, closeEndGameModal, v21ConfirmSaveAndFinish, v21KeepOpenAndLeave, v21DiscardWithoutSaving, isEndGameModalOpen: isOpen };
   global.TallyItV21 = api;
+  global.TallyLogSheet = { logGame: logGame, keepPlaying: keepPlaying };
   Object.assign(global, { openEndGameModal, closeEndGameModal, v21ConfirmSaveAndFinish, v21KeepOpenAndLeave, v21DiscardWithoutSaving });
 })(window);
 

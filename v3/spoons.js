@@ -127,9 +127,12 @@
     try { lastOutId = id; A.knockOut(id); showMsg(''); }
     catch (e) { lastOutId = null; showMsg(e && e.message ? e.message : 'Could not knock that player out.'); }
   }
+  // Single undo path for both legacy buttons and the dock. One call reverses one knock-out.
   function undo() {
-    var A = api(); if (!A) return;
-    try { A.undo(); showMsg(''); } catch (e) { showMsg(e && e.message ? e.message : 'Nothing to undo.'); }
+    var A = api(); if (!A) return false;
+    var before = A.getState();
+    if (!before || !before.canUndo) return false;
+    try { A.undo(); showMsg(''); render(); return true; } catch (e) { showMsg(e && e.message ? e.message : 'Nothing to undo.'); return false; }
   }
   function finish() {
     var A = api(); if (!A) return;
