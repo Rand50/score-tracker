@@ -422,7 +422,10 @@
     LINKS = (d.record && d.record._v26links) || {};
     root.setAttribute('data-game', model.gameKey);
     root.setAttribute('data-mode', S.mode);
-    if (S.mode === 'view') root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', viewBody(model, d));
+    if (S.mode === 'view') {
+      root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', viewBody(model, d));
+      const v30 = global.TallyItV30; if (v30 && typeof v30.decorateDetail === 'function') { try { v30.decorateDetail(root, d); } catch (_) {} } // v30: Note + Friends sections
+    }
     else if (S.mode === 'edit') root.innerHTML = frame('Edit ' + model.gameName, '', editBody(model, d), editFoot());
     else root.innerHTML = frame('Review changes', '', reviewBody(model, d), reviewFoot());
   }
