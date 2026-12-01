@@ -231,6 +231,91 @@ let server;
     check(T('no sideways scroll on Play / Friends / History'), await sw());
     check(T('zero console / page errors'), errs.length === 0, errs.slice(0, 6));
     check(T('no native dialogs were shown in the whole run'), dialogs.length === 0, dialogs);
+    // ---------- 9. gate 2: sheets hide the nav ICONS too, 560 column on all 11 games, Carcassonne top y, Ready bar, Catan note, motion, glyphs ----------
+    {
+      // fresh page for gate 2 so the earlier sections' roster edits do not carry over
+      const ctx9 = await b.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.s, isMobile: vp.m, hasTouch: vp.m });
+      await ctx9.addInitScript(STUB);
+      await ctx9.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: L.fs.readFileSync(path.join(__dirname, 'mock-social.js'), 'utf8') }));
+      const P = await ctx9.newPage(); const errs = []; const dialogs = [];
+      P.on('pageerror', (e) => errs.push('pageerror: ' + e.message)); P.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+      P.on('dialog', (d) => { dialogs.push(d.type() + ':' + d.message()); d.dismiss(); });
+      const cdp9 = await ctx9.newCDPSession(P); const inset9 = () => cdp9.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: vp.top, bottom: vp.bottom, left: 0, right: 0 } });
+      await inset9(); await P.goto(`http://localhost:${PORT}/game_tracker.html`, { waitUntil: 'networkidle' }); await inset9();
+      await P.evaluate(() => window.__fireAuth('SIGNED_IN', { access_token: 'x', user: { id: 'user-dev-1', email: 'rand@example.com' } })); await L.sleep(1200);
+      const start9 = async (g) => { await P.evaluate((g) => { try { window.discardGame && window.discardGame(); } catch (_) {} try { window.ScoreTracker.discardActive && window.ScoreTracker.discardActive(); } catch (_) {} window.showView('new'); window.quickStart(g); const have = [...document.querySelectorAll('#player-chips .player-chip')].length; for (const nm of ['Audrey', 'Kit', 'Zoe'].slice(0, Math.max(0, 3 - have))) { const i = document.getElementById('new-player-name'); if (i) { i.value = nm; window.addPlayer(); } } window.scrollTo(0, 0); }, g); await L.sleep(350); };
+      const play9 = async () => { try { await P.evaluate(() => window.startGame()); } catch (e) { console.log('DBG', e.message.slice(0, 60), JSON.stringify(await P.evaluate(() => ({ chips: [...document.querySelectorAll('#player-chips .player-chip')].map((c) => c.textContent.trim().slice(0, 12)), g: window.ScoreTracker.getState().currentGame && window.ScoreTracker.getState().currentGame.players.map((p) => p.name), sel: window.ScoreTracker.getState().selectedGame })))); throw e; } await L.sleep(700); };
+      // (a) with a sheet open nothing inside the nav or the dock paints: computed visibility of every descendant, elementFromPoint at each
+      //     icon centre, and a pixel check (the nav / dock rect is byte-identical with and without the nav + dock in the page)
+      const iconsGone = async (label) => {
+        await L.sleep(450);
+        const st = await P.evaluate(() => { const vis = []; const pts = [];
+          for (const sel of ['.bottom-nav', '#v262-ctl']) { const root = document.querySelector(sel); if (!root) continue;
+            for (const e of [root, ...root.querySelectorAll('*')]) { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); if (cs.display !== 'none' && cs.visibility === 'visible' && +cs.opacity > 0 && r.width > 0 && r.height > 0 && r.top < innerHeight && r.bottom > 0) vis.push((e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).split(' ')[0]).toLowerCase()); } }
+          for (const ic of document.querySelectorAll('.bottom-nav button .icon, .bottom-nav button .icon svg, #v262-ctl .v262-btn svg')) { const r = ic.getBoundingClientRect(); if (!r.width) continue; const h = document.elementFromPoint(r.left + r.width / 2, Math.min(innerHeight - 1, r.top + r.height / 2)); if (h && h.closest('.bottom-nav, #v262-ctl')) pts.push(String(ic.className && ic.className.baseVal !== undefined ? ic.className.baseVal : ic.className)); }
+          const rr = (s) => { const e = document.querySelector(s); if (!e) return null; const q = e.getBoundingClientRect(); if (!q.width || !q.height || q.top >= innerHeight) return null; const y = Math.max(0, Math.floor(q.top)); return { x: Math.max(0, Math.floor(q.left)), y, width: Math.min(innerWidth, Math.ceil(q.right)) - Math.max(0, Math.floor(q.left)), height: Math.min(innerHeight, Math.ceil(q.bottom)) - y }; };
+          return { open: document.documentElement.classList.contains('tt-sheet-open'), vis, pts, clips: [rr('.bottom-nav'), rr('#v262-ctl .v262-ctl-in')].filter(Boolean) }; });
+        const a = []; for (const c of st.clips) a.push(await P.screenshot({ clip: c }));
+        await P.evaluate(() => { const s = document.createElement('style'); s.id = '__v28nonav'; s.textContent = 'html:root body .bottom-nav,html:root body #v262-ctl{display:none!important}'; document.head.appendChild(s); }); await L.sleep(120);
+        const same = []; for (let i = 0; i < st.clips.length; i++) same.push(a[i].equals(await P.screenshot({ clip: st.clips[i] })));
+        await P.evaluate(() => document.getElementById('__v28nonav').remove());
+        check(T(`QA-002 / UI-001 A gate 2: ${label} open: no nav or dock element paints (icons included): computed visibility, elementFromPoint, pixels`), st.open && st.vis.length === 0 && st.pts.length === 0 && st.clips.length > 0 && same.every(Boolean), { open: st.open, vis: st.vis.slice(0, 8), pts: st.pts, same });
+      };
+      await start9('catan'); await play9();
+      await P.click('#v27-cb-board-btn'); await iconsGone('Catan board sheet'); await P.click('#v27-cb-close'); await L.sleep(250);
+      await P.click('#dice-open-btn'); await iconsGone('dice sheet'); await P.evaluate(() => window.closeDiceModal()); await L.sleep(250);
+      await P.click('#v262-log'); await iconsGone('Log sheet'); await P.click('#btn-v21-end-cancel'); await L.sleep(250);
+      await P.click('#v262-delete'); await iconsGone('Delete sheet'); await P.evaluate(() => document.getElementById('v262-del-cancel').click()); await L.sleep(250);
+      await P.evaluate(() => { window.selectCatanPlayer && window.selectCatanPlayer(0); window.catanStep(1); }); await L.sleep(200);
+      await P.click('#btn-reset-scores'); await iconsGone('themed confirm (Reset)'); await P.click('#tt-dlg-cancel'); await L.sleep(250);
+      await start9('flip7'); await play9(); await P.click('#f7-target'); await iconsGone('Flip 7 options sheet'); await P.keyboard.press('Escape'); await P.evaluate(() => { const s = document.getElementById('f7-sheet'); if (s && !s.hidden) s.click(); }); await L.sleep(250);
+      await start9('catan'); await P.evaluate(() => document.getElementById('v27-cb-entry').click()); await iconsGone('Catan board sheet from Setup'); await P.click('#v27-cb-close'); await L.sleep(250);
+      await start9('7wonders'); await P.evaluate(() => [...document.querySelectorAll('#view-new button')].find((x) => x.checkVisibility() && /Compare Variations/i.test(x.textContent)).click()); await iconsGone('Compare Variations'); await P.keyboard.press('Escape'); await L.sleep(250);
+      await P.evaluate(() => { window.showView('social'); }); await L.sleep(600);
+      await P.evaluate(() => window.openMyQrModal()); await iconsGone('My QR'); await P.evaluate(() => window.closeMyQrModal()); await L.sleep(250);
+      await P.evaluate(() => window.openScanQrModal()); await iconsGone('Scan QR'); await P.evaluate(() => window.closeScanQrModal()); await L.sleep(250);
+      await P.evaluate(() => { window.SocialUI.switchSocialTab('groups'); window.openCreateGroup ? window.openCreateGroup() : window.SocialUI.openCreateGroupModal(); }); await iconsGone('Create Group'); await P.keyboard.press('Escape'); await L.sleep(250);
+      const navBack = await P.evaluate(() => { const ic = [...document.querySelectorAll('.bottom-nav button .icon svg')]; return ic.length === 4 && ic.every((s) => getComputedStyle(s).visibility === 'visible' && s.getBoundingClientRect().width === 22); });
+      check(T('gate 2: with the sheets closed the 4 nav icons paint again (22px)'), navBack);
+      // (b) one 560 column on every score screen (UI-012 A), measured as the widest content block in #view-active
+      const EXP = { phone402: { y: 168, w: 366 }, phone402i0: { y: 68, w: 366 }, ipadP: { y: 92, w: 444 }, ipadL: { y: 92, w: 444 }, desk: { y: 68, w: 444 } }[vp.n];
+      const cols = {}; let carc = null;
+      for (const g of GAMES) { await start9(g); await play9(); await P.evaluate(() => window.scrollTo(0, 0)); await L.sleep(100);
+        cols[g] = await P.evaluate(() => { const v = document.getElementById('view-active'); let best = 0; for (const e of v.querySelectorAll('*')) { if (!e.checkVisibility() || e.closest('#v262-ctl')) continue; const q = e.getBoundingClientRect(); if (q.height > 150 && q.width < innerWidth - 2 && q.width > best) best = q.width; } return Math.round(best); });
+        if (g === 'carcassonne') carc = await P.evaluate(() => { const q = document.querySelector('.cc-banner').getBoundingClientRect(); return { y: +(q.top + scrollY).toFixed(1), w: +q.width.toFixed(1), h: +q.height.toFixed(1) }; });
+        if (g === '7wonders' && vp.w < 700) { const gap = await P.evaluate(async () => { window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((r) => setTimeout(r, 150)); const lowest = Math.max(...[...document.querySelectorAll('#sw-shell *')].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().bottom)); return Math.round(document.querySelector('#v262-ctl .v262-ctl-in').getBoundingClientRect().top - lowest); }); check(T('QA-017 gate 2: 7 Wonders ends 12-48px above the dock (was 116)'), gap >= 12 && gap <= 48, gap); }
+      }
+      if (vp.w >= 700) check(T('UI-012 A gate 2: every one of the 11 score screens is one 560px column'), Object.values(cols).every((w) => w === 560), cols);
+      else check(T('gate 2: phone score columns fill the screen width minus the theme gutters (no 560 overflow)'), Object.values(cols).every((w) => w <= vp.w && w >= vp.w - 40), cols);
+      check(T(`Carcassonne top unchanged vs e5a30a4: banner y ${EXP.y}, width ${EXP.w}, height 90.7`), Math.abs(carc.y - EXP.y) <= 0.5 && Math.abs(carc.w - EXP.w) <= 0.5 && Math.abs(carc.h - 90.7) <= 0.5, carc);
+      // (c) Ready bar: opaque, card width, 12px radius, in every theme
+      const bars = {};
+      for (const g of GAMES) { await start9(g); bars[g] = await P.evaluate(() => { const c = document.getElementById('v21-sticky-cta'), s = document.getElementById('setup-screen'); const q = c.getBoundingClientRect(), w = s.getBoundingClientRect(); const m = getComputedStyle(c).backgroundColor.match(/[\d.]+/g); return { a: m.length > 3 ? +m[3] : 1, dw: Math.abs(q.width - w.width), dx: Math.abs(q.left - w.left), r: getComputedStyle(c).borderRadius }; }); }
+      check(T('UI-021 / UI-018 gate 2: the Setup Ready bar is opaque, exactly card width, 12px radius, in all 11 themes'), Object.values(bars).every((x) => x.a === 1 && x.dw <= 1 && x.dx <= 1 && x.r === '12px'), bars);
+      await start9('other'); const cust = await P.evaluate(() => (document.getElementById('view-new').innerText.match(/\bCustom\b/g) || []).length);
+      check(T('UI-013 gate 2: Custom setup names "Custom" once'), cust === 1, cust);
+      // (d) desktop Catan sheet: the note sits right under Regenerate (UI-022)
+      if (vp.n === 'desk') { await start9('catan'); await play9(); await P.click('#v27-cb-board-btn'); await L.sleep(500);
+        const n = await P.evaluate(() => { const r = document.getElementById('v27-cb-regen').getBoundingClientRect(), f = document.getElementById('v27-cb-fact').getBoundingClientRect(); return Math.round(f.top - r.bottom); });
+        check(T('UI-022 gate 2: desktop Catan note starts 8-24px under Regenerate'), n >= 8 && n <= 24, n); await P.click('#v27-cb-close'); await L.sleep(200); }
+      // (e) glyph text and stroke widths on every score screen: no visible text glyph or "+" outside the SVG icon set; every stroked control icon is 1.75
+      const gl = {};
+      for (const g of GAMES) { await start9(g); await play9();
+        const r = await P.evaluate(() => { const G = /[\u21c5\u21bb\u21ba\u2715\u2716\u25be\u00d7]|^\s*\+(\s+[A-Za-z]|\s*$)/; const bad = [];
+          for (const e of document.querySelectorAll('#view-active button, #view-active [role=button]')) { if (!e.checkVisibility() || /(^|[\s-])(key|calc)|calc-|-key\b/.test(e.className) || e.closest('#f7-cards')) continue;
+            const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let t; while ((t = w.nextNode())) { if (t.parentElement.closest('.tt-sr') || !t.nodeValue.trim()) continue; if (G.test(t.nodeValue) && !/^\s*\u00d7\s*2\s*$/.test(t.nodeValue)) bad.push((e.id || e.className.split(' ')[0]) + ' "' + t.nodeValue.trim().slice(0, 12) + '"'); }
+            for (const s of e.querySelectorAll('svg')) { if (!s.checkVisibility() || s.closest('.cc-meeple, .cc-olive, [class*="suit"], [class*="pip"]')) continue; const stroked = s.getAttribute('fill') === 'none' || s.getAttribute('stroke') === 'currentColor'; if (!stroked) continue; for (const k of [s, ...s.querySelectorAll('[stroke-width]')]) { const v = k.getAttribute('stroke-width'); if (v && v !== '1.75' && (k === s || +v > 1.05)) bad.push((e.id || e.className.split(' ')[0]) + ' stroke ' + v); } } }
+          return bad; }); if (r.length) gl[g] = r; }
+      check(T('UI-011 gate 2: no visible glyph or "+" text in score controls; stroked control icons are 1.75 on all 11 games'), Object.keys(gl).length === 0, gl);
+      // (f) motion: with prefers-reduced-motion every animation and transition is instant; without it nothing loops on Play / Setup / Score
+      const loops = await P.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.getTiming().iterations === Infinity).length);
+      await P.emulateMedia({ reducedMotion: 'reduce' }); await L.sleep(100);
+      const rm = await P.evaluate(() => { const d = document.createElement('div'); d.className = 'die-cube is-rolling soc-scan-line'; document.body.appendChild(d); const cs = getComputedStyle(d); const r = { an: cs.animationDuration, it: cs.animationIterationCount, tr: cs.transitionDuration }; d.remove(); return r; });
+      await P.emulateMedia({ reducedMotion: 'no-preference' });
+      check(T('rule 12 gate 2: no looping animation on the score screen; reduced motion makes the dice roll / scan line instant and single-run'), loops === 0 && /^0\.001s/.test(rm.an) && rm.it === '1' && rm.tr.split(',').every((x) => /0\.001s/.test(x)), { loops, rm });
+      check(T('gate 2: zero console / page errors and no native dialogs'), errs.length === 0 && dialogs.length === 0, { errs: errs.slice(0, 6), dialogs });
+      await ctx9.close();
+    }
     await ctx.close();
   }
   await b.close(); server.close();

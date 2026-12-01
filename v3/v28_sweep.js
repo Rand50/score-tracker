@@ -83,6 +83,11 @@
       sel.classList.toggle('tt-single', one); if (lab) lab.classList.toggle('tt-single', one);
       sel.setAttribute('aria-hidden', String(one)); if (one) sel.tabIndex = -1; else sel.removeAttribute('tabindex');
     }
+    // UI-018 A: the Ready bar is exactly as wide as the setup card at every size (phone card 365 vs bar 378 before gate 2)
+    var cta = byId('v21-sticky-cta'), card = byId('setup-screen');
+    if (cta && card) { var cw = card.getBoundingClientRect().width, want = cw > 0 ? Math.round(cw) + 'px' : ''; if (cta.style.getPropertyValue('--tt-cta-w') !== want) { if (want) cta.style.setProperty('--tt-cta-w', want); else cta.style.removeProperty('--tt-cta-w'); } }
+    // UI-013: Custom setup names "Custom" once in the title; the bar meta drops its "\u00b7 Custom rules" echo
+    var meta = byId('v21-cta-meta'); if (meta && /\s\u00b7 Custom rules$/.test(meta.textContent)) meta.textContent = meta.textContent.replace(/\s\u00b7 Custom rules$/, '');
     var art = byId('v23-hero-art'), head = doc.querySelector('#v21-setup-header .v21-setup-head');
     if (art && head && art.parentNode !== head) { art.classList.add('tt-head-art'); head.insertBefore(art, head.firstChild); }
   }
@@ -232,9 +237,20 @@
   var GLYPH_RE = /[\u21c5\u21bb\u21ba\u2715\u00d7\u2713\u25be]/;
   // A multiplication sign is only an icon when it stands alone ("\u00d72" on the Flip 7 keypad is a value).
   function glyphOf(t) { var m = GLYPH_RE.exec(t); if (!m) return null; if (m[0] === '\u00d7' && t.trim() !== '\u00d7') return null; return m; }
+  // every stroked icon inside a control draws at 1.75 (Catan category chevrons were 3, the Hearts moon 1.6). Filled art (meeples, suits) is left alone.
+  var STROKE_SKIP = '.cc-meeple, .cc-olive, [class*="suit"], [class*="pip"]';
+  function strokes(b) {
+    var l = b.querySelectorAll('svg'); for (var i = 0; i < l.length; i++) { var sv = l[i]; if (sv.closest(STROKE_SKIP)) continue;
+      var stroked = sv.getAttribute('fill') === 'none' || sv.getAttribute('stroke') === 'currentColor' || sv.querySelector('[stroke="currentColor"]');
+      if (!stroked) continue;
+      [sv].concat(Array.prototype.slice.call(sv.querySelectorAll('[stroke-width]'))).forEach(function (e) { var w = e.getAttribute('stroke-width'); if (w && w !== '1.75' && (e === sv || +w > 1.05)) e.setAttribute('stroke-width', '1.75'); }); }
+  }
   function decorate(rootEl) {
     if (!rootEl || !rootEl.querySelectorAll) return;
-    var list = rootEl.querySelectorAll('button, [role="button"], .chip-remove');
+    var CTL = 'button, [role="button"], .chip-remove';
+    var list = Array.prototype.slice.call(rootEl.querySelectorAll(CTL));
+    // a re-render inside a control (Flip 7 sort writes "<span>\u21c5</span>Top Score" into its button) arrives as a child node: decorate its control too
+    var up = rootEl.closest ? rootEl.closest(CTL) : null; if (up && list.indexOf(up) < 0) list.push(up);
     for (var i = 0; i < list.length; i++) {
       var b = list[i]; if (b.closest('svg') || b.closest('#tt-dlg') || /(^|[\s-])(key|calc)|calc-|-key\b/.test(b.className || '')) continue;
       var w = doc.createTreeWalker(b, NodeFilter.SHOW_TEXT, null), n, todo = [];
@@ -249,6 +265,7 @@
         if (lead.trim()) span.parentNode.insertBefore(doc.createTextNode(lead), span);
         if (after.length) tn.nodeValue = after; else tn.parentNode.removeChild(tn);
       });
+      strokes(b);
     }
   }
 
@@ -267,7 +284,7 @@
     var h = H(); if (h) h.onUndoChange(function () { syncUndo(); });
     var mo = new MutationObserver(function (recs) {
       schedule();
-      for (var i = 0; i < recs.length; i++) { var r = recs[i]; if (r.type === 'childList') { for (var j = 0; j < r.addedNodes.length; j++) { var a = r.addedNodes[j]; if (a.nodeType === 1 && !(a.classList && a.classList.contains('tt-gi-wrap'))) queueDeco(a); else if (a.nodeType === 3 && a.parentElement && GLYPH_RE.test(a.nodeValue + '') ) queueDeco(a.parentElement); } } else if (r.type === 'characterData' && r.target.parentElement) queueDeco(r.target.parentElement); }
+      for (var i = 0; i < recs.length; i++) { var r = recs[i]; if (r.type === 'childList') { for (var j = 0; j < r.addedNodes.length; j++) { var a = r.addedNodes[j]; if (a.nodeType === 1 && !(a.classList && a.classList.contains('tt-gi-wrap'))) queueDeco(a); else if (a.nodeType === 3 && a.parentElement && (GLYPH_RE.test(a.nodeValue + '') || /^\s*\+(\s|$)/.test(a.nodeValue + ''))) queueDeco(a.parentElement); } } else if (r.type === 'characterData' && r.target.parentElement) queueDeco(r.target.parentElement); }
     });
     mo.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'style', 'open'] });
     doc.addEventListener('click', schedule, true); doc.addEventListener('input', schedule, true);
