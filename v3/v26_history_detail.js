@@ -137,14 +137,124 @@
   // v28 (QA-001 / UI-015): when a shared game's cloud detail fails, is missing or is slow, ownership comes from the record on this
   // device (createdBy / created_by) vs the signed-in user instead of defaulting to read-only. A server "forbidden" answer, a record
   // with no recorder id, or a different recorder stays read-only. A cloud detail that does load stays authoritative.
+  // ---------------- v28: owner edits made before the cloud copy loaded ----------------
+  // The edit is written to the device copy first, flagged meta.v28PendingEdit = { at, sharedId, base }, then sent through the
+  // normal owner-edit save (update_game_record). base = the cloud edited_at the edit was made on top of (null if never known).
+  // Offline / unavailable / error: stays pending and retries on the next History load and on 'online'.
+  // Refused (forbidden, not owner, seat/account deleted): the cloud copy replaces the device copy and the game turns read-only.
+  // Both changed (cloud edited_at moved past base): the newer edit wins by time (pending.at vs cloud edited_at).
+  const PENDING = 'v28PendingEdit';
+  const REFUSED = ['forbidden', 'not_owner', 'seat_deleted', 'game_deleted', 'deleted', 'account_deleted'];
+  const tsOf = (v) => { const t = Date.parse(v || ''); return Number.isFinite(t) ? t : 0; };
+  const pendingOf = (rec) => (rec && rec.meta && rec.meta[PENDING] && rec.meta[PENDING].at ? rec.meta[PENDING] : null);
+  function pendingWins(rec, game) {
+    const p = pendingOf(rec); if (!p) return false;
+    const cloudAt = tsOf(game && game.edited_at);
+    if (!cloudAt) return true;                                       // cloud never edited: nothing newer there
+    if (p.base && cloudAt <= tsOf(p.base)) return true;               // cloud unchanged since this edit was made
+    return tsOf(p.at) >= cloudAt;                                     // both changed: newest wins
+  }
+  const withoutSyncMeta = (rec) => { const o = clone(rec) || {}; if (o.meta) { o.meta = { ...o.meta }; delete o.meta[PENDING]; delete o.meta.v28SyncRefused; delete o.meta.v28CloudEditedAt; } return o; };
+  function cloudEdit(before, after, sharedId) {
+    const e = TOOLS.sharedEdit(withoutSyncMeta(before), withoutSyncMeta(after));
+    if (e && typeof e === 'object' && e.game && sharedId) e.game_id = String(sharedId); // the device copy's id is not the cloud id
+    return e;
+  }
+  function markRefused(localId, game) {
+    if (game && syncLocal(localId, game, null)) return;
+    const cur = ADAPTER.local(localId); if (!cur) return;
+    const next = clone(cur); next.meta = { ...(next.meta || {}), v28SyncRefused: new Date().toISOString() }; delete next.meta[PENDING];
+    ADAPTER.saveLocal(localId, stripUi(next));
+  }
+  const inflight = {};
+  function syncPending(localId) {
+    const key = String(localId || '');
+    if (!key) return Promise.resolve({ ok: true, status: 'none' });
+    if (inflight[key]) return inflight[key];
+    const run = (async () => {
+      const first = ADAPTER.local(key), p0 = pendingOf(first);
+      if (!first || !p0) return { ok: true, status: 'none' };
+      const sid = String(p0.sharedId || first.sharedGameId || '');
+      if (!sid || !ADAPTER.user()) return { ok: false, status: 'pending', error: 'not_signed_in' };
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const r = await ADAPTER.getDetail(sid);
+        let game = null;
+        if (r.ok && r.game) {
+          game = r.game;
+          if (!(game.can_edit || game.is_owner)) { markRefused(key, game); return { ok: false, status: 'refused', error: 'forbidden', game, sharedId: sid }; }
+        } else if (r.forbidden || REFUSED.includes(String(r.error))) { markRefused(key, null); return { ok: false, status: 'refused', error: r.error, game: null, sharedId: sid }; }
+        else if (r.error !== 'not_found') return { ok: false, status: 'pending', error: r.error || 'error' };
+        const cur = ADAPTER.local(key), p = pendingOf(cur);
+        if (!cur || !p) return { ok: true, status: 'none' };
+        if (game && !pendingWins(cur, game)) { syncLocal(key, game, null); return { ok: true, status: 'superseded', game, sharedId: sid }; }
+        const before = game ? fromDetail(game, cur) : cur;
+        const u = await ADAPTER.update(sid, cloudEdit(before, cur, sid), { expectedEditedAt: game ? (game.edited_at || null) : null });
+        if (u.ok) {
+          const now = ADAPTER.local(key), pn = pendingOf(now);
+          if (pn && pn.at !== p.at) {
+            // edited again while this save was in flight: keep the newer edit pending, now based on the copy just written
+            const next = clone(now); next.meta = { ...next.meta, [PENDING]: { ...pn, base: (u.game && u.game.edited_at) || pn.base || null } };
+            ADAPTER.saveLocal(key, stripUi(next));
+            return { ok: false, status: 'pending', error: 'edited_again' };
+          }
+          syncLocal(key, u.game || null, cur);
+          ADAPTER.refreshSocial();
+          return { ok: true, status: 'synced', game: u.game || null, sharedId: sid };
+        }
+        if (u.conflict) continue;                                      // cloud moved between read and write: re-read and decide again
+        if (u.forbidden || REFUSED.includes(String(u.error))) {
+          let g2 = null; try { const d2 = await ADAPTER.getDetail(sid); if (d2.ok && d2.game) g2 = d2.game; } catch (_) {}
+          markRefused(key, g2); return { ok: false, status: 'refused', error: u.error, game: g2, sharedId: sid };
+        }
+        return { ok: false, status: 'pending', error: u.error || 'error' };
+      }
+      return { ok: false, status: 'pending', error: 'conflict' };
+    })();
+    inflight[key] = run;
+    const done = () => { if (inflight[key] === run) delete inflight[key]; };
+    run.then(done, done);
+    return run;
+  }
+  let lastSweep = 0;
+  function syncPendingAll(force) {
+    if (!ADAPTER.user()) return Promise.resolve([]);
+    const now = Date.now();
+    if (!force && now - lastSweep < 15000) return Promise.resolve([]);
+    lastSweep = now;
+    const ids = []; ADAPTER.entries().forEach((e) => { const l = e && ADAPTER.local(e.id); if (l && pendingOf(l)) ids.push(String(l.id)); });
+    return Promise.all(ids.map((id) => syncPending(id).then((res) => { applySync(id, res); return { id, ...res }; })));
+  }
+  // Reflect a sync result in the open sheet (if it shows that game)
+  function applySync(localId, res) {
+    if (!S || !S.data || !S.data.ok || String(S.data.localId || '') !== String(localId) || !res) return;
+    const user = ADAPTER.user(), local = ADAPTER.local(localId);
+    if (res.status === 'synced' || res.status === 'superseded' || (res.status === 'refused' && res.game)) {
+      const c = res.game ? cloudResult({ ok: true, game: res.game }, local, local, user, res.sharedId) : null;
+      if (c) S.data = res.status === 'refused' ? { ...c, canEdit: false, notice: 'Only the player who recorded this game can edit it. Showing the cloud copy.' } : c;
+      else if (local) S.data = { ...S.data, record: clone(local), original: clone(local), pending: false, notice: '' };
+    } else if (res.status === 'refused') {
+      S.data = { ...S.data, record: clone(local || S.data.record), original: clone(local || S.data.record), canEdit: false, pending: false, notice: 'Only the player who recorded this game can edit it.' };
+    } else if (res.status === 'pending') {
+      S.data = { ...S.data, pending: true, notice: 'Saved on this device. It will sync to the cloud when you are back online.' };
+    } else return;
+    S.late = null;
+    if (S.mode === 'view' && !S.busy) render();
+  }
+
   function ownsFallback(rec, user, r) {
     if (!rec || !user || (r && r.forbidden)) return false;
+    if (rec.meta && rec.meta.v28SyncRefused) return false; // the server already refused this user's edit
     try { const c = TOOLS.ready() ? TOOLS.canEdit(rec, user) : null; return !!(c && c.canEdit && c.reason === 'creator'); } catch (_) { return false; }
   }
   function cloudResult(r, fallback, local, user, sharedId) {
     if (!r || !r.ok || !r.game) return null;
-    const rec = fromDetail(r.game, fallback);
     const be = !!(r.game.can_edit || r.game.is_owner);
+    if (be && local && pendingWins(local, r.game)) {
+      // v28: this device holds a newer owner edit that has not synced yet; an older cloud copy never replaces it
+      return { ok: true, record: clone(local), original: clone(local), game: r.game, source: 'local', sharedId, localId: local.id, canEdit: true, pending: true,
+        notice: 'Your latest edit is saved on this device and is syncing to the cloud.' };
+    }
+    const rec = fromDetail(r.game, fallback);
     let rt = true; try { rt = TOOLS.ready() ? !!TOOLS.canEdit(rec, user).canEdit : be; } catch (_) { rt = be; }
     return { ok: true, record: rec, original: clone(rec), game: r.game, source: 'cloud', sharedId, localId: local ? local.id : null, canEdit: be && rt, notice: '' };
   }
@@ -166,7 +276,7 @@
         clearTimeout(timer);
         if (r === SLOW) {
           // slow cloud: show the device copy now (owner keeps Edit); the cloud answer, if it comes, replaces it via onLate
-          req.then((late) => { const c = cloudResult(late, fallback, local, user, sharedId); if (c && typeof o.onLate === 'function') { try { o.onLate(c); } catch (_) {} } });
+          req.then((late) => { const now = local ? (ADAPTER.local(local.id) || local) : null; const c = cloudResult(late, now || fallback, now, user, sharedId); if (c && typeof o.onLate === 'function') { try { o.onLate(c); } catch (_) {} } });
           return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null,
             canEdit: ownsFallback(fallback, user, null), pending: true, notice: 'Showing the copy saved on this device while the latest version loads.' };
         }
@@ -244,6 +354,7 @@
     } });
     if (!S || S.id !== String(id)) return false;
     S.data = data; S.busy = false;
+    if (data.ok && data.localId && pendingOf(ADAPTER.local(data.localId))) { const lid = data.localId; S.sync = syncPending(lid).then((res) => { applySync(lid, res); return res; }); }
     if (data.ok) setTheme(gameKey(data.record));
     render();
     const t = root.querySelector('#v26-hist-title'); if (t) { try { t.focus({ preventScroll: true }); } catch (_) { t.focus(); } }
@@ -624,40 +735,58 @@
     ['type', 'version', 'startTime', 'endTime', 'groupId', 'groupName'].forEach((k) => { if (cur[k] != null && next[k] == null) next[k] = cur[k]; });
     if (game && game.winner != null) next.winner = game.winner;
     markEdited(next, game && game.edited_at, game && game.edited_by_name);
+    next.meta = { ...(next.meta || {}) }; delete next.meta[PENDING]; delete next.meta.v28SyncRefused;
+    if (game && game.edited_at) next.meta.v28CloudEditedAt = game.edited_at;
     return ADAPTER.saveLocal(localId, stripUi(next));
+  }
+  // Writes an edit for the game shown in data. Returns { ok, data?, msg?, conflict?, sync? } (sync: Promise of the cloud sync, v28).
+  async function commitEdit(d, rec) {
+    if (d.sharedId && (d.source === 'cloud' || !d.localId)) { // no device copy to write -> cloud update (server enforces ownership)
+      const edit = cloudEdit(d.original, rec, d.sharedId);
+      const r = await ADAPTER.update(d.sharedId, edit, { expectedEditedAt: d.game ? (d.game.edited_at || null) : null });
+      if (r.ok) {
+        const next = r.game ? fromDetail(r.game, rec) : markEdited({ ...rec }, null, null);
+        if (d.localId) syncLocal(d.localId, r.game, rec);
+        ADAPTER.refreshSocial();
+        return { ok: true, data: { ...d, record: next, original: clone(next), game: r.game || d.game, canEdit: r.game ? !!(r.game.can_edit || r.game.is_owner) : d.canEdit } };
+      }
+      if (r.conflict) return { ok: false, conflict: true, msg: 'This game was edited elsewhere. Reload to see the latest version, then make your change again.' };
+      if (r.forbidden) return { ok: false, msg: 'Only the player who recorded this game can edit it.' };
+      if (r.error === 'not_signed_in') return { ok: false, msg: 'Sign in again to save changes.' };
+      if (r.error === 'not_found') return { ok: false, msg: 'This game no longer exists.' };
+      if (r.error === 'invalid_payload' || r.error === 'invalid_input') return { ok: false, msg: 'These changes could not be saved. Check the numbers and try again.' };
+      if (r.tooMany) return { ok: false, msg: 'Too many changes at once. Try again in a moment.' };
+      if (r.unavailable) return { ok: false, msg: 'Editing is not available yet.' };
+      return { ok: false, msg: 'Could not save right now. Try again in a moment.' };
+    }
+    const next = markEdited(stripUi(rec), (rec.meta && rec.meta.edited && rec.meta.edited.at) || null, null);
+    if (d.sharedId && d.localId) {
+      // v28: shared game whose cloud copy has not loaded: keep the edit on this device AND send it to the cloud (pending until it lands)
+      const cur = ADAPTER.local(d.localId), prev = pendingOf(cur);
+      const base = prev ? (prev.base || null) : ((cur && cur.meta && cur.meta.v28CloudEditedAt) || (d.game && d.game.edited_at) || null);
+      next.meta = { ...(next.meta || {}), [PENDING]: { at: new Date().toISOString(), sharedId: String(d.sharedId), base } };
+      delete next.meta.v28SyncRefused;
+    }
+    if (!d.localId || !ADAPTER.saveLocal(d.localId, next)) return { ok: false, msg: 'Could not save this game on this device.' };
+    const saved = ADAPTER.local(d.localId) || next;
+    const out = { ok: true, data: { ...d, record: clone(saved), original: clone(saved) } };
+    if (pendingOf(saved)) {
+      out.data.pending = true; out.data.notice = 'Saved on this device. Syncing to the cloud...';
+      const lid = d.localId;
+      out.sync = syncPending(lid).then((res) => { applySync(lid, res); return res; });
+    }
+    return out;
   }
   async function save() {
     if (!S || !S.result || !S.result.ok || S.busy) return;
-    const d = S.data, rec = S.result.record;
+    const d = S.data, rec = S.result.record, id = S.id;
     S.busy = true; S.msg = ''; render();
-    let ok = false;
-    if (d.sharedId && (d.source === 'cloud' || !d.localId)) { // v28: no device copy to write -> cloud update (server enforces ownership)
-      const edit = TOOLS.sharedEdit(d.original, rec);
-      const r = await ADAPTER.update(d.sharedId, edit, { expectedEditedAt: d.game ? (d.game.edited_at || null) : null });
-      if (!S) return;
-      S.busy = false;
-      if (r.ok) {
-        ok = true;
-        const next = r.game ? fromDetail(r.game, rec) : markEdited({ ...rec }, null, null);
-        if (d.localId) syncLocal(d.localId, r.game, rec);
-        S.data = { ...d, record: next, original: clone(next), game: r.game || d.game, canEdit: r.game ? !!(r.game.can_edit || r.game.is_owner) : d.canEdit };
-        ADAPTER.refreshSocial();
-      } else if (r.conflict) { S.conflict = true; S.msg = 'This game was edited elsewhere. Reload to see the latest version, then make your change again.'; }
-      else if (r.forbidden) S.msg = 'Only the player who recorded this game can edit it.';
-      else if (r.error === 'not_signed_in') S.msg = 'Sign in again to save changes.';
-      else if (r.error === 'not_found') S.msg = 'This game no longer exists.';
-      else if (r.error === 'invalid_payload' || r.error === 'invalid_input') S.msg = 'These changes could not be saved. Check the numbers and try again.';
-      else if (r.tooMany) S.msg = 'Too many changes at once. Try again in a moment.';
-      else if (r.unavailable) S.msg = 'Editing is not available yet.';
-      else S.msg = 'Could not save right now. Try again in a moment.';
-    } else {
-      S.busy = false;
-      if (d.localId && ADAPTER.saveLocal(d.localId, markEdited(stripUi(rec), (rec.meta && rec.meta.edited && rec.meta.edited.at) || null, null))) {
-        ok = true;
-        const saved = ADAPTER.local(d.localId) || rec;
-        S.data = { ...d, record: clone(saved), original: clone(saved) };
-      } else S.msg = 'Could not save this game on this device.';
-    }
+    const r = await commitEdit(d, rec);
+    if (!S || S.id !== id) return;
+    S.busy = false;
+    const ok = !!r.ok;
+    if (ok) { S.data = r.data; S.late = null; if (r.sync) S.sync = r.sync; }
+    else { S.msg = r.msg || 'Could not save right now. Try again in a moment.'; if (r.conflict) S.conflict = true; }
     if (ok) { S.mode = 'view'; S.result = null; S.draft = null; S.conflict = false; ADAPTER.refresh(); decorate(); }
     render();
     if (ok) { const t = root.querySelector('.v26-hist-edited'); if (t) t.classList.add('is-fresh'); }
@@ -707,6 +836,7 @@
 
   // ---------------- History list integration ----------------
   function decorate() {
+    try { syncPendingAll(false); } catch (_) {} // v28: retry pending owner edits on each History load
     const list = doc.getElementById('history-list'); if (!list) return;
     const byId = {}; ADAPTER.entries().forEach((g) => { if (g && g.id != null) byId[String(g.id)] = g; });
     list.querySelectorAll('.history-item').forEach((row) => {
@@ -742,6 +872,7 @@
     if (id) open(id, { returnFocus: row });
   }
   function init() {
+    if (typeof global.addEventListener === 'function') global.addEventListener('online', () => { try { syncPendingAll(true); } catch (_) {} });
     doc.addEventListener('click', onDocClick);
     doc.addEventListener('keydown', onDocKey);
     const list = doc.getElementById('history-list');
@@ -752,11 +883,12 @@
       const det = (ev && ev.detail) || {};
       if (det.game_id && det.game) {
         const e = ADAPTER.entries().find((g) => g && String(g.sharedGameId || '') === String(det.game_id));
-        if (e && ADAPTER.local(e.id)) syncLocal(e.id, det.game, null);
+        if (e && ADAPTER.local(e.id) && !pendingWins(ADAPTER.local(e.id), det.game)) syncLocal(e.id, det.game, null);
       }
       ADAPTER.refresh();
       if (S && S.mode === 'view' && S.data && S.data.ok && (String(det.game_id || '') === String(S.data.sharedId || '') || String(det.game_id || '') === S.id)) {
-        if (det.game) { const next = fromDetail(det.game, S.data.record); S.data = { ...S.data, record: next, original: clone(next), game: det.game }; render(); }
+        if (det.game && S.data.localId && pendingWins(ADAPTER.local(S.data.localId), det.game)) { /* newer device edit still pending: keep it */ }
+        else if (det.game) { const next = fromDetail(det.game, S.data.record); S.data = { ...S.data, record: next, original: clone(next), game: det.game }; render(); }
         else reload();
       }
     });
@@ -764,7 +896,7 @@
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 
   global.TallyItV26History = {
-    open, close, reload, getGame, isOwner, updateGame, decorate,
+    open, close, reload, getGame, isOwner, updateGame, decorate, commitEdit, syncPending, syncPendingAll,
     setAdapter(o) { Object.assign(ADAPTER, o || {}); },
     setTools(o) { Object.assign(TOOLS, o || {}); },
     get adapter() { return ADAPTER; }, get tools() { return TOOLS; },
