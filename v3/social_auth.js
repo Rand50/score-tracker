@@ -16,6 +16,8 @@
  *   - saveSharedGame(game, options?)     // v30: options.posted === true -> "Log and post" (games.is_posted)
  *   - setGamePosted(gameId, posted)      // v30: rpc set_game_posted -> {ok, is_posted, posted_at}; never throws
  *   - getGamePhotoUrl(path, ttlSeconds?) // v30: signed URL for a game-photos object (photo or thumb), 600 s default, 3600 max
+ *   - getGamePhotoUrls(paths, ttlSeconds?) // v30: one createSignedUrls call for a page of thumbs -> {ok, urls:{path:url}, failed[]}
+ *   - listFeedGames(cursor?, limit?)     // v30 Friends Feed: rpc list_feed_games -> {ok, games, next_cursor}; never throws
  *   - loadMyGames(options?)
  *   - loadGroupGames(groupId)
  *   - getCachedProfile()
@@ -1158,7 +1160,7 @@
   }
 
   // v30: recorder posts / unposts a game. Never throws.
-  //   {ok:true, game_id, is_posted, changed}
+  //   {ok:true, game_id, is_posted, posted_at}
   //   {ok:false, error, terminal:true}   not_found | forbidden | invalid_input (do not retry)
   //   {ok:false, unavailable:true}       v30 not applied yet (retry later)
   //   {ok:false, error, retry:true}      offline / network / other (retry on History load or 'online')
@@ -1183,6 +1185,66 @@
       return { ok: false, error: (err && err.message) || 'offline' };
     }
   }
+  // v30: batch-sign a page of thumbnails (or photos) in one call. Never throws.
+  //   {ok:true, urls:{[path]: signedUrl}, failed:[path], expires_in, expires_at}
+  //   {ok:false, error:'offline'|message}  (whole call failed; show placeholders)
+  // Invalid paths are never sent; duplicates are signed once. Each path still passes the storage
+  // policy for the caller, so an unposted / unfriended game's thumb simply lands in failed[].
+  async function getGamePhotoUrls(paths, ttlSeconds) {
+    const list = Array.isArray(paths) ? [...new Set(paths)] : [];
+    const good = list.filter((p) => typeof p === 'string' && PHOTO_PATH_RE.test(p));
+    const failed = list.filter((p) => !good.includes(p));
+    const ttl = Math.min(Math.max(Math.floor(Number(ttlSeconds) || PHOTO_URL_TTL_SECONDS), 1), PHOTO_URL_TTL_MAX_SECONDS);
+    const out = { ok: true, urls: {}, failed, expires_in: ttl, expires_at: Date.now() + ttl * 1000 };
+    if (!good.length) return out;
+    const client = getClient();
+    if (!client || !client.storage) return { ok: false, error: 'offline' };
+    try {
+      const { data, error } = await client.storage.from('game-photos').createSignedUrls(good, ttl);
+      if (error || !Array.isArray(data)) return { ok: false, error: (error && error.message) || 'error' };
+      const byPath = new Map(data.filter((d) => d && d.path).map((d) => [d.path, d]));
+      for (const p of good) {
+        const d = byPath.get(p);
+        if (d && !d.error && d.signedUrl) out.urls[p] = d.signedUrl; else failed.push(p);
+      }
+      return out;
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline' };
+    }
+  }
+
+  // v30 Friends Feed. cursor = null (first page) or the previous page's next_cursor {posted_at, id}.
+  // limit defaults to 10 (client page size), clamped 1..50 (server clamps too). Never throws.
+  //   {ok:true, games:[...], next_cursor:{posted_at, id} | null}
+  //   {ok:false, error:'not_signed_in'|'invalid_input', terminal:true}
+  //   {ok:false, unavailable:true}       v30 feed not applied yet
+  //   {ok:false, error, retry:true}      offline / network (keep the cached page, show the offline banner)
+  const FEED_PAGE_SIZE = 10;
+  async function listFeedGames(cursor, limit) {
+    let at = null; let id = null;
+    if (cursor != null) {
+      if (typeof cursor !== 'object' || !cursor.posted_at || !cursor.id) return { ok: false, error: 'invalid_input', terminal: true };
+      at = cursor.posted_at; id = cursor.id;
+    }
+    const n = Math.min(Math.max(Math.floor(Number(limit) || FEED_PAGE_SIZE), 1), 50);
+    const client = getClient();
+    if (!client) return { ok: false, error: 'offline', retry: true };
+    try {
+      const { data, error } = await client.rpc('list_feed_games', { p_before_posted_at: at, p_before_id: id, p_limit: n });
+      if (error) {
+        const code = String(error.code || '').toUpperCase();
+        const msg = String(error.message || '').toLowerCase();
+        if (code === 'PGRST202' || code === '42883' || msg.includes('could not find the function')) return { ok: false, unavailable: true };
+        return { ok: false, error: error.message || 'error', retry: true };
+      }
+      if (data && data.ok === true) return { ok: true, games: Array.isArray(data.games) ? data.games : [], next_cursor: data.next_cursor || null };
+      const e = (data && data.error) || 'error';
+      return (e === 'not_signed_in' || e === 'invalid_input') ? { ok: false, error: e, terminal: true } : { ok: false, error: e, retry: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline', retry: true };
+    }
+  }
+
   async function setGamePosted(gameId, posted) {
     if (!gameId || typeof posted !== 'boolean') return { ok: false, error: 'invalid_input', terminal: true };
     const client = getClient();
@@ -1415,7 +1477,10 @@
     saveSharedGame,
     setGamePosted,
     getGamePhotoUrl,
+    getGamePhotoUrls,
+    listFeedGames,
     PHOTO_URL_TTL_SECONDS,
+    PHOTO_URL_TTL_MAX_SECONDS,
     deleteSharedGame,
     loadMyGames,
     loadGroupGames,
