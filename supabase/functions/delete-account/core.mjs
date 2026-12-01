@@ -86,6 +86,13 @@ export function isRecentSignIn(user, claims, nowMs, windowMs = RECENT_MS) {
   return t > 0 && nowMs - t <= windowMs && t - nowMs <= 60 * 1000;
 }
 
+// Only well-formed game-photos paths ({game uuid}/{uuid}.webp|jpg); anything else is ignored.
+const PHOTO_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$/;
+export function photoPaths(data) {
+  const raw = data && Array.isArray(data.photo_paths) ? data.photo_paths : [];
+  return [...new Set(raw.filter((p) => typeof p === 'string' && PHOTO_PATH.test(p)))];
+}
+
 function reply(status, body, origin) {
   return { status, body, headers: { ...corsHeaders(origin), 'Content-Type': 'application/json' } };
 }
@@ -96,6 +103,10 @@ function reply(status, body, origin) {
  *   isAdmin(token)            -> {admin:boolean, error}   rpc('is_admin') as the user
  *   prepare(token, confirm)   -> {data, error}     rpc('delete_my_account_prepare', {p_confirm}) as the user
  *   deleteUser(userId)        -> {error}           service role auth.admin.deleteUser
+ *   removePhotos(paths)       -> {error}           optional (v30); service role removes the game-photos objects
+ *                                 listed in prepare's photo_paths and their game_photo_trash rows
+ *                                 (best-effort: a failure is logged and never blocks deleteUser;
+ *                                 the trash rows stay so a retry or the sweep removes them later)
  *   revokeSessions(userId)    -> {error}           optional; service role auth.admin.signOut(id, 'global')
  *                                 after a successful prepare, before deleteUser (best-effort)
  *   now()                     -> ms (optional)
@@ -146,6 +157,17 @@ export function createHandler(deps) {
         const err = (data && data.error) || 'prepare_failed';
         const status = err === 'not_signed_in' ? 401 : (err === 'forbidden' || err === 'reauth_required') ? 403 : err === 'invalid_confirmation' ? 400 : 500;
         return reply(status, { ok: false, error: err, message: (data && data.message) || 'Could not remove your data.' }, origin);
+      }
+
+      // v30: remove the user's game photos (paths come from delete_my_account_prepare). Best-effort.
+      const paths = photoPaths(data);
+      if (paths.length && typeof deps.removePhotos === 'function') {
+        try {
+          const rp = await deps.removePhotos(paths);
+          if (rp && rp.error) log('removePhotos error', rp.error.status || rp.error.message, paths.length);
+        } catch (e) {
+          log('removePhotos error', e && e.message);
+        }
       }
 
       // Best-effort: drop refresh sessions so other devices cannot stay signed in if deleteUser fails.
