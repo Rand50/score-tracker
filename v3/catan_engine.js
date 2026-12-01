@@ -46,7 +46,6 @@
     renderCatanLeaderboard();
     renderCatanPad();
     renderCatanActions();
-    const u = byId('btn-undo'); if (u) u.disabled = !currentGame.rounds.length;
   }
   function renderCatanLeaderboard() {
     const t = currentGame.targetVp || 10;

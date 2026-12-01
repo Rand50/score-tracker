@@ -1,0 +1,237 @@
+/* TallyIt v28 sweep fixes (UI). Rand's picks 2026-11-30 9:35 PM ET: Catan sheet A, Friends B, Undo B, Nav B, Log sheet A,
+   Column A (560px), Ready bar A, Play grid A (6 cols). Loaded last in <head>. Per-game rules start with body.theme-<game>
+   (score screens) or #setup-screen.setup-theme-<game> (Setup). Tokens: 44px minimum target, 12px control radius, 1.75px icon stroke. */
+
+:root { --tt-col: 560px; --tt-nav-h: 64px; }
+
+/* ===== UI-026: controls use the screen's typeface, not the browser's Arial ===== */
+:where(button, input, select, textarea) { font-family: inherit; }
+
+/* ===== 44px minimum targets on every screen (UI-003, 005, 006, 010, 024; QA-003..006, 012..019) =====
+   One floor for every control. Compact visuals stay compact where a game needs them (padding grows, not type). */
+body :is(button, select, summary, [role="button"], [role="tab"], .chip-remove):not(.tt-44-exempt):not(svg *) { min-height: 44px !important; min-width: 44px !important; }
+body input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):not([type="color"]) { min-height: 44px !important; }
+body :is(button, [role="button"], [role="tab"], .chip-remove) { box-sizing: border-box; }
+/* content-sized text controls centre their label inside the taller box */
+body :is(button, [role="button"], [role="tab"]):not(.v262-btn) { align-items: center; }
+/* setup player chips: the whole chip is a 44px row; its remove "x" is a 44px zone at the chip's end (QA-005) */
+#app-shell .player-chip { min-height: 44px; box-sizing: border-box; align-items: center; }
+#app-shell .player-chip .chip-remove { display: inline-flex !important; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0 -10px 0 -4px !important; padding: 0 !important; background: none !important; border: 0 !important; color: inherit; opacity: .78; font-size: 18px; line-height: 1; }
+#app-shell .player-chip .chip-remove .tt-gi { width: 16px; height: 16px; }
+#app-shell .player-chip label, #app-shell label.player-chip { min-height: 44px; display: inline-flex; align-items: center; }
+#app-shell .player-chip input[type="checkbox"] { width: 20px; height: 20px; margin: 0 6px 0 0; flex: 0 0 auto; }
+
+/* glyph replacements (UI-011): one icon size per control */
+.tt-gi-wrap { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; line-height: 0; }
+.tt-gi-wrap + * , .tt-gi-wrap:not(:last-child) { margin-right: 6px; }
+.tt-gi { width: 18px; height: 18px; display: block; }
+/* every stroked icon inside a control draws at 1.75px */
+body button svg[fill="none"], body button svg[fill="none"] *, body [role="button"] svg[fill="none"], body [role="button"] svg[fill="none"] *, .bottom-nav svg, .bottom-nav svg * { stroke-width: 1.75px; }
+.tt-icon-btn { display: inline-flex !important; align-items: center; justify-content: center; padding: 0 !important; width: 44px; }
+.tt-icon-btn svg { width: 20px; height: 20px; }
+
+/* ===== UI-003 / QA-003: header icon buttons 44, menu rows 44 ===== */
+#btn-fullscreen-toggle, #btn-header-menu, #btn-admin-back, #btn-admin-refresh { width: 44px !important; height: 44px !important; }
+#v20-header-menu button, .v20-hmenu-item { min-height: 44px !important; }
+
+/* ===== UI-010: one 44px close / back on every sheet ===== */
+.v20-modal-close, .v21-modal-close, .soc-qr-close, .dice-close-btn, .v24-icon-btn, .soc-modal-close, #v27-cb-close, .v26-hist-back, #v26-hist-sheet [data-act="close"] { width: 44px !important; height: 44px !important; min-width: 44px !important; flex: 0 0 auto; display: inline-flex !important; align-items: center; justify-content: center; padding: 0 !important; }
+.soc-modal-close svg, .dice-close-btn svg, .soc-qr-close svg, .v20-modal-close svg, .v21-modal-close svg, .v24-icon-btn svg { width: 18px !important; height: 18px !important; }
+
+/* ===== UI-002: iPhone sheets start their first control at the ~112px blur line ===== */
+.v27-cb-head { padding-top: calc(var(--tt-sat-c, 0px) + 12px) !important; }
+.v27-cb-tablet .v27-cb-head, .v27-cb-desk .v27-cb-head { padding-top: 14px !important; }
+#dice-modal { padding-top: calc(var(--tt-sat-c, 0px) + 4px) !important; }
+#dice-modal .dice-sheet { max-height: 100% !important; }
+
+/* ===== UI-001 / QA-002 (A): any open sheet hides the dock and the bottom nav, at every size ===== */
+html.tt-sheet-open .bottom-nav, html.tt-sheet-open #v262-ctl { visibility: hidden !important; pointer-events: none !important; }
+/* gate 2: every descendant too. A child with its own visibility rule (the nav icon SVGs) would otherwise paint through the scrim. */
+html.tt-sheet-open .bottom-nav *, html.tt-sheet-open #v262-ctl * { visibility: hidden !important; }
+
+/* ===== UI-007 / QA-008 / QA-020 (B): Undo | Leave | Log | Delete dock on every game =====
+   The dock slot is the only Undo (Scoring's TallyDockUndo); the 12 old per-game Undo buttons are removed from the markup. */
+#v262-ctl .v262-ctl-in { width: min(calc(100% - 24px), 400px) !important; gap: 2px !important; }
+#v262-ctl .v262-btn { flex: 1 1 0 !important; min-width: 44px !important; padding: 0 6px !important; gap: 5px !important; }
+#v262-ctl .v262-log { flex: 1.15 1 0 !important; }
+#v262-ctl .v262-undo:disabled { opacity: .42; cursor: default; }
+#v262-ctl .v262-undo:disabled:active { opacity: .42; }
+/* Spoons: Round History takes the row the old Undo pill shared (QA-020) */
+body.theme-spoons #sp-btn-history { flex: 1 1 100% !important; max-width: none !important; }
+/* the nav is 64px + home indicator everywhere now, so the dock sits 6px above it in every game */
+html.v262-ctl-on { --v262-dock-stack: calc(var(--tt-nav-h) + var(--tt-sab)) !important; }
+
+/* ===== UI-008 / QA-007 (B): one nav structure (height, icons, casing, dot, underline), skinned per game ===== */
+html body .bottom-nav {
+  --tt-nav-bg: #0c0d10; --tt-nav-fg: #e9e6df; --tt-nav-line: rgba(255,255,255,0.12); --tt-nav-dot: #d4a853; --tt-nav-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+  position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; z-index: 50 !important;
+  display: flex !important; justify-content: center !important; align-items: flex-start !important; gap: 0 !important;
+  width: auto !important; max-width: none !important; height: calc(var(--tt-nav-h) + var(--tt-sab)) !important; min-height: 0 !important; margin: 0 !important; transform: none !important;
+  padding: 8px max(4px, calc(50% - 200px)) var(--tt-sab) !important; box-sizing: border-box !important;
+  background: var(--tt-nav-bg) !important; background-image: none !important; border: 0 !important; border-top: 1px solid var(--tt-nav-line) !important; border-radius: 0 !important; box-shadow: none !important;
+  opacity: 1 !important; font-family: var(--tt-nav-font) !important;
+}
+html body .bottom-nav::before, html body .bottom-nav::after { content: none !important; display: none !important; }
+html body .bottom-nav button {
+  position: relative !important; flex: 1 1 0 !important; min-width: 44px !important; max-width: 100px !important; width: auto !important; height: 48px !important; min-height: 48px !important; margin: 0 !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 4px !important; padding: 0 2px !important;
+  background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; opacity: 1 !important; transform: none !important;
+  color: var(--tt-nav-fg) !important; font: 600 12px/1 var(--tt-nav-font) !important; letter-spacing: 0 !important; text-transform: none !important; text-shadow: none !important;
+}
+html body .bottom-nav button + button { border-left: 0 !important; }
+html body .bottom-nav button::before, html body .bottom-nav button::after { content: none !important; display: none !important; }
+html body .bottom-nav button.active { box-shadow: inset 0 -3px 0 currentColor !important; font-weight: 700 !important; }
+html body .bottom-nav button .icon { display: inline-flex !important; width: 22px !important; height: 22px !important; font-size: 0 !important; background: none !important; -webkit-mask: none !important; mask: none !important; }
+html body .bottom-nav button .icon svg { visibility: inherit !important; width: 22px !important; height: 22px !important; display: block !important; }
+html body .bottom-nav button > span:not(.icon):not(.soc-nav-dot) { display: block !important; font: inherit !important; color: inherit !important; }
+html body .bottom-nav .soc-nav-dot { position: absolute !important; top: 3px !important; left: calc(50% + 7px) !important; right: auto !important; width: 7px !important; height: 7px !important; border-radius: 50% !important; background: var(--tt-nav-dot) !important; border: 0 !important; box-shadow: none !important; }
+html body .bottom-nav .soc-nav-dot[hidden], html body .bottom-nav .soc-nav-dot.hidden { display: none !important; }
+/* skins: each game's own surface, ink, rule, dot and type */
+body.theme-flip7 .bottom-nav { --tt-nav-bg: #d2f8f6; --tt-nav-fg: #173a7a; --tt-nav-line: #8fd8d2; --tt-nav-dot: #d9481f; --tt-nav-font: var(--f7-caps, 'Arial Narrow', Arial, sans-serif); }
+body.theme-carcassonne .bottom-nav { --tt-nav-bg: #eedcb4; --tt-nav-fg: #3d2c12; --tt-nav-line: #b89a5c; --tt-nav-dot: #a2311f; --tt-nav-font: var(--cc-serif, Georgia, serif); }
+body.theme-catan .bottom-nav { --tt-nav-bg: #160d06; --tt-nav-fg: #e7cf9b; --tt-nav-line: #6b4a28; --tt-nav-dot: #d8b45c; --tt-nav-font: var(--cg-body, Georgia, serif); }
+body.theme-hearts .bottom-nav { --tt-nav-bg: #fcf9f3; --tt-nav-fg: #1f1c18; --tt-nav-line: rgba(154,27,34,0.35); --tt-nav-dot: #9a1b22; --tt-nav-font: var(--ht-serif, Georgia, serif); }
+body.theme-ohhell .bottom-nav { --tt-nav-bg: #fcf9f3; --tt-nav-fg: #1f1c18; --tt-nav-line: rgba(17,85,57,0.35); --tt-nav-dot: #115539; --tt-nav-font: var(--oh-serif, Georgia, serif); }
+body.theme-nertz .bottom-nav { --tt-nav-bg: #081529; --tt-nav-fg: #e6c677; --tt-nav-line: rgba(214,179,101,0.4); --tt-nav-dot: #e6c677; --tt-nav-font: var(--nz-body, Georgia, serif); }
+body.theme-rummikub .bottom-nav { --tt-nav-bg: #faf6ec; --tt-nav-fg: #0f1f3d; --tt-nav-line: #dfd5be; --tt-nav-dot: #b3261e; --tt-nav-font: var(--rk-font, system-ui, sans-serif); }
+body.theme-qwirkle .bottom-nav { --tt-nav-bg: #ffffff; --tt-nav-fg: #0e1a3a; --tt-nav-line: rgba(14,26,58,0.16); --tt-nav-dot: #2457c5; --tt-nav-font: var(--qw-font, system-ui, sans-serif); }
+body.theme-seven-wonders .bottom-nav { --tt-nav-bg: #f8f0df; --tt-nav-fg: #382515; --tt-nav-line: rgba(110,76,42,0.4); --tt-nav-dot: #9e4822; --tt-nav-font: Georgia, 'Times New Roman', serif; }
+body.theme-spoons .bottom-nav { --tt-nav-bg: #fff9ee; --tt-nav-fg: #4a2c14; --tt-nav-line: rgba(110,69,32,0.4); --tt-nav-dot: #a02a24; --tt-nav-font: var(--sp-sans, system-ui, sans-serif); }
+
+/* ===== UI-021: bars are solid ===== */
+#v21-sticky-cta { opacity: 1 !important; }
+/* gate 2: the Setup Ready bar was 0.96 alpha in every theme (--st-sticky-bg); same colours, fully opaque */
+#setup-screen[class*="setup-theme-"] { --st-sticky-bg: rgb(12, 13, 16); }
+#setup-screen.setup-theme-catan { --st-sticky-bg: rgb(43, 26, 13); }
+#setup-screen.setup-theme-7wonders { --st-sticky-bg: rgb(243, 232, 209); }
+#setup-screen.setup-theme-flip7 { --st-sticky-bg: rgb(245, 241, 228); }
+#setup-screen.setup-theme-carcassonne { --st-sticky-bg: rgb(235, 216, 174); }
+#setup-screen.setup-theme-rummikub { --st-sticky-bg: rgb(6, 28, 66); }
+#setup-screen.setup-theme-nertz { --st-sticky-bg: rgb(7, 18, 34); }
+#setup-screen.setup-theme-hearts, #setup-screen.setup-theme-ohhell { --st-sticky-bg: rgb(245, 240, 230); }
+#setup-screen.setup-theme-other { --st-sticky-bg: rgb(12, 13, 16); }
+#setup-screen.setup-theme-qwirkle { --st-sticky-bg: rgb(251, 247, 238); }
+#setup-screen.setup-theme-spoons { --st-sticky-bg: rgb(251, 243, 228); }
+#v21-sticky-cta { background-color: var(--st-sticky-bg, #0c0d10) !important; }
+
+/* ===== UI-009 / QA-022 (A): Log sheet, two buttons ===== */
+#v21-end-game-modal .v21-sheet-cancel { min-height: 44px !important; width: 100%; }
+#v21-end-game-modal .v21-modal-sub:empty { display: none; }
+
+/* ===== Themed in-app dialog (QA-009): replaces alert / confirm / prompt. Neutral obsidian card, game accent on the primary button. ===== */
+.tt-dlg { position: fixed; inset: 0; z-index: 9400; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px calc(var(--tt-sab, 0px) + 12px); box-sizing: border-box; }
+.tt-dlg[hidden] { display: none !important; }
+.tt-dlg-scrim { position: absolute; inset: 0; background: rgba(8,10,14,0.62); }
+.tt-dlg-card { --tt-dlg-acc: #d4a853; --tt-dlg-acc-ink: #14161b; position: relative; width: 100%; max-width: 420px; box-sizing: border-box; margin: 0; background: #14161b; color: #f2f3f5; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 18px 18px 16px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
+.tt-dlg-msg { margin: 0 0 16px; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.tt-dlg-input { display: block; width: 100%; box-sizing: border-box; height: 48px; margin: 0 0 16px; padding: 0 14px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: #0c0d10; color: #f2f3f5; font: 500 16px/1 inherit; }
+.tt-dlg-input[hidden] { display: none; }
+.tt-dlg-input:focus { outline: none; border-color: var(--tt-dlg-acc); }
+.tt-dlg-actions { display: flex; gap: 10px; }
+.tt-dlg-btn { flex: 1; height: 46px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: transparent; color: #f2f3f5; font: 600 15px/1 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }
+.tt-dlg-btn[hidden] { display: none; }
+.tt-dlg-primary { background: var(--tt-dlg-acc); border-color: var(--tt-dlg-acc); color: var(--tt-dlg-acc-ink); }
+.tt-dlg-primary.tt-dlg-danger { background: #d6453b; border-color: #d6453b; color: #fff; }
+.tt-dlg-btn:focus-visible, .tt-dlg-input:focus-visible { outline: 2px solid #f2f3f5; outline-offset: 2px; }
+@media (min-width: 700px) { .tt-dlg { align-items: center; } }
+body.theme-flip7 .tt-dlg-card { --tt-dlg-acc: #ffc815; --tt-dlg-acc-ink: #223266; }
+body.theme-catan .tt-dlg-card { --tt-dlg-acc: #c99a3e; --tt-dlg-acc-ink: #2b1a0d; }
+body.theme-carcassonne .tt-dlg-card { --tt-dlg-acc: #357a2f; --tt-dlg-acc-ink: #ffffff; }
+body.theme-hearts .tt-dlg-card { --tt-dlg-acc: #c4373f; --tt-dlg-acc-ink: #ffffff; }
+body.theme-ohhell .tt-dlg-card { --tt-dlg-acc: #2f8a5f; --tt-dlg-acc-ink: #ffffff; }
+body.theme-nertz .tt-dlg-card { --tt-dlg-acc: #e6c677; --tt-dlg-acc-ink: #071222; }
+body.theme-rummikub .tt-dlg-card { --tt-dlg-acc: #f2b33d; --tt-dlg-acc-ink: #0f1f3d; }
+body.theme-qwirkle .tt-dlg-card { --tt-dlg-acc: #ffffff; --tt-dlg-acc-ink: #0e1a3a; }
+body.theme-seven-wonders .tt-dlg-card { --tt-dlg-acc: #d9a35a; --tt-dlg-acc-ink: #2a1a0d; }
+body.theme-spoons .tt-dlg-card { --tt-dlg-acc: #e3b37a; --tt-dlg-acc-ink: #3a220f; }
+
+/* ===== QA-023: Link players has a Done button ===== */
+.v24-sheet-foot { padding: 12px 0 calc(var(--tt-sab, 0px) + 4px); }
+.v24-done-btn { width: 100%; min-height: 48px !important; justify-content: center; }
+
+/* ===== UI-004 / QA-004 (B): Friends ===== */
+#btn-refresh-social { display: none !important; }
+.soc-profile-name-row #btn-save-display-name { display: none !important; }
+.soc-profile-name-row.tt-dirty #btn-save-display-name { display: inline-flex !important; align-items: center; justify-content: center; }
+#btn-copy-code { width: 44px !important; height: 44px !important; padding: 0 !important; font-size: 0 !important; line-height: 0 !important; color: inherit; display: inline-flex !important; align-items: center; justify-content: center; flex: 0 0 auto; }
+#btn-copy-code::before { content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2'/%3E%3Cpath d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='12' height='12' rx='2'/%3E%3Cpath d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/%3E%3C/svg%3E") center / contain no-repeat; }
+#btn-copy-code.copied::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E"); }
+#btn-open-my-qr, #btn-open-scan-qr, #btn-qr-copy-link, #btn-qr-share { min-height: 48px !important; }
+/* UI-017: one pending request shows as the nav dot and the Incoming Requests section; the tab badge goes */
+#soc-pending-badge { display: none !important; }
+
+/* ===== Sign-in (UI-016, gate 3): the "Sign in to sync your games" eyebrow goes; the card's own buttons say what it does.
+   The title keeps the gap the eyebrow used to leave above Continue with Google (1.4rem). ===== */
+.auth-subtitle { display: none !important; }
+.auth-title { margin-bottom: 1.4rem !important; }
+
+/* ===== Setup (UI-005, 014, 018, 021; QA-005, 006, 021) ===== */
+#version-select.tt-single, label[for="version-select"].tt-single { display: none !important; }
+.v21-setup-eyebrow { display: none !important; }
+#v23-setup-hero { display: none !important; }
+#v21-setup-header .v21-setup-head { align-items: center; gap: 12px; }
+#v21-setup-header .tt-head-art { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; flex: 0 0 auto; display: block; }
+#v21-setup-header .tt-head-art[hidden] { display: none; }
+#v21-setup-header .v21-setup-game-wrap { flex: 1 1 auto; min-width: 0; }
+.soc-setup-link { min-height: 44px !important; padding: 0 4px !important; display: inline-flex !important; align-items: center; }
+/* UI-018 (A): Ready to play bar at card width with rounded corners, above the nav */
+#v21-sticky-cta { left: 50% !important; right: auto !important; transform: translateX(-50%) !important; width: var(--tt-cta-w, min(calc(100% - 24px), var(--tt-col))) !important; max-width: var(--tt-col) !important; box-sizing: border-box !important; border-radius: 12px !important; bottom: calc(var(--tt-nav-h) + var(--tt-sab) + 8px) !important; }
+/* UI-012 (A): Setup uses the same 560px column as every score screen */
+#view-new[data-v21-step="setup"] #setup-screen, #setup-screen[class*="setup-theme-"] { max-width: var(--tt-col) !important; margin-left: auto !important; margin-right: auto !important; box-sizing: border-box; }
+#gen-start { min-height: 44px !important; }
+/* UI-014: no card in a card. From tablet up the themed setup card is the one surface; the outer themed frame goes away. */
+@media (min-width: 700px) { #setup-screen[class*="setup-theme-"] { background: none !important; padding-left: 0 !important; padding-right: 0 !important; border: 0 !important; box-shadow: none !important; } }
+
+/* ===== UI-012 (A): one 560px score column on every game ===== */
+#sw-shell, #generic-board, #flip7-board, #carc-board, #catan-board, #oh-shell, #ht-shell, #nz-shell, #rk-shell, #qw-shell, #sp-shell { max-width: var(--tt-col) !important; width: 100% !important; margin-left: auto !important; margin-right: auto !important; box-sizing: border-box !important; }
+/* gate 2: five themes capped #view-active (Flip 7 520, Carcassonne 480, Nertz / Rummikub / 7 Wonders 470), so their column came out 444-493.
+   The column itself is 560 wide; each theme keeps its own side padding outside it (content-box). Theme art, type and colours are untouched. */
+body:is(.theme-flip7, .theme-carcassonne, .theme-nertz, .theme-rummikub, .theme-seven-wonders) #view-active { box-sizing: content-box !important; max-width: var(--tt-col) !important; margin-left: auto !important; margin-right: auto !important; }
+/* Carcassonne top stays as it was on e5a30a4 (Rand's standing rule): same banner width (the old 480 cap minus 2 x 18 padding = 444) and the same y.
+   The banner used to sit under the 44px Undo row + 10px gap (#cc-top, removed now that the dock owns Undo), so it keeps that 54px offset. */
+body.theme-carcassonne .cc-banner { max-width: 444px; margin-left: auto; margin-right: auto; box-sizing: border-box; margin-top: 54px; }
+
+/* ===== UI-013 / QA-011: Custom score screen drops the app header ===== */
+html.tt-custom-score .app-header { display: none !important; }
+html.tt-custom-score #view-active { padding-top: calc(var(--tt-sat-c, 0px) + 12px) !important; }
+
+/* ===== UI-019 (A): desktop Play grid, 6 columns ===== */
+@media (min-width: 1200px) { #v26-all-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; } }
+
+/* ===== UI-023: History game strip wraps on tablet / desktop, fades at the edge on phone ===== */
+@media (min-width: 700px) { .v27-hl-strip { flex-wrap: wrap !important; overflow: visible !important; } }
+@media (max-width: 699px) { .v27-hl-strip { -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent); } }
+
+/* ===== UI-022: desktop Catan sheet note sits under Regenerate ===== */
+.v27-cb-desk .v27-cb-side { justify-content: flex-start !important; }
+/* the "Lay out the same tiles..." note (.v27-cb-fact) had margin-top:auto, which parked it at the panel's bottom edge; it now follows Regenerate */
+.v27-cb-desk .v27-cb-fact { margin-top: 2px !important; }
+
+/* ===== UI-025: accent text meets 4.5:1 ===== */
+#setup-screen.setup-theme-flip7 { --tt-acc-ink: #b23a14; }
+#setup-screen.setup-theme-qwirkle { --tt-acc-ink: #1559b8; }
+#setup-screen.setup-theme-flip7 :is(.v21-setup-eyebrow, .v23-hero-badge, .v22-var-compare, [class*="compare"]), #setup-screen.setup-theme-qwirkle :is(.v21-setup-eyebrow, .v23-hero-badge, .v22-var-compare, [class*="compare"]) { color: var(--tt-acc-ink) !important; }
+#setup-screen.setup-theme-flip7 .soc-you-badge, #setup-screen.setup-theme-qwirkle .soc-you-badge { background: var(--tt-acc-ink) !important; color: #fff !important; }
+/* Rummikub orange rank badge: white "1" needs 4.5:1 (was 3.32 on #df6d10) */
+body.theme-rummikub .rk-badge.rk-c-orange { background: #b04f08 !important; }
+body.theme-seven-wonders #view-active { padding-bottom: 16px !important; }
+/* gate 2 (QA-017): the 7 Wonders shell kept a 92px bottom pad from before the dock, which left a 116px empty band above the dock at the end of the scroll */
+body.theme-seven-wonders #sw-shell { padding-bottom: 12px !important; }
+/* anything scrolled into view (focus, find, scrollIntoView) lands above the dock and nav instead of under them */
+html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v262-dock-stack, 0px)); }
+.tt-sr { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; margin: -1px !important; padding: 0 !important; border: 0 !important; }
+
+/* ===== gate 2, rule 5: one radius scale on the shared screens (Play, Friends, History): 12px controls, 16px surfaces. Game themes keep their own. ===== */
+:is(#view-social, #view-history) .card, #view-history .v27-hl-card, #game-grid .game-card, #view-new .card:not(#setup-screen):not(#setup-screen *) { border-radius: 16px !important; }
+:is(#view-social, #view-history, #view-new) :is(input[type="text"], input[type="search"], input[type="email"], input:not([type]), .v27-hl-search, .v27-hl-fbtn, .soc-tabs, .soc-code-strip, .soc-demo-banner, #btn-open-my-qr, #btn-open-scan-qr, #btn-send-friend-req, #btn-copy-code, #btn-open-request-game):not(#setup-screen *) { border-radius: 12px !important; }
+
+/* ===== gate 2, rule 12: motion honours prefers-reduced-motion everywhere (before: only page transitions and the History sheet did) =====
+   Dice roll (420-560ms), score flashes, sheet slides and the QR scan line drop to an instant change; nothing loops. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
