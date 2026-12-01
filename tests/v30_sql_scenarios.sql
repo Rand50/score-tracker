@@ -373,8 +373,8 @@ select pg_temp.chk('D2 Pat sees Ada''s note before deletion', (public.get_game_n
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
 select pg_temp.chk('D2b Ada posts her shared game', (public.set_game_posted('aaaaaaaa-0000-0000-0000-000000000003', true))->>'ok' = 'true');
 create temp table d_res as select public.delete_my_account_prepare('DELETE') as r;
-select pg_temp.chk('D2c recorder deletion keeps the game posted (other players'' friends keep access); created_by null',
-  (select is_posted and posted_at is not null and created_by is null from public.games where id = 'aaaaaaaa-0000-0000-0000-000000000003'));
+select pg_temp.chk('D2c recorder deletion unposts the games she recorded (is_posted false, posted_at null, created_by null)',
+  (select not is_posted and posted_at is null and created_by is null from public.games where id = 'aaaaaaaa-0000-0000-0000-000000000003'));
 select pg_temp.chk('D3 prepare ok and returns her photo paths (referenced + orphan)',
   (select (r->>'ok')::boolean and (r->'photo_paths') @> to_jsonb(array[:'P3', :'P3O']) and jsonb_array_length(r->'photo_paths') = 2 from d_res));
 select pg_temp.chk('D4 her note text is cleared; shared game kept with created_by null',

@@ -9,7 +9,7 @@
 --   photo and summary ONLY while the recorder has it posted (games.is_posted, default false; set at
 --   log time on INSERT or later with set_game_posted). Players always see their games' notes.
 --   Audience (Rand 2026-12-01): "Friends of everyone who played" (_v30_post_audience). posted_at is
---   set when posted, null when unposted. Account deletion does not unpost (see _v30_clear_user_notes).
+--   set when posted, null when unposted. Recorder account deletion unposts their games (_v30_clear_user_notes).
 --
 -- Rand's decision (2026-12-01, relayed by Manager): "Players and their friends can see it".
 --   VIEW (read-only): the recorder (games.created_by), every player seat with an account
@@ -502,10 +502,13 @@ begin
   delete from public.game_notes n
    where n.author_id = p_uid
       or n.game_id in (select g.id from public.games g where g.created_by = p_uid);
-  -- Posting is NOT undone here (Rand 2026-12-01: "Friends of everyone who played"). v29 then nulls
-  -- created_by, sets their seat user_id null + deleted_at and deletes their friendships and links, so
-  -- they stop being a player and their friends lose access, while friends of the remaining players
-  -- keep it. Their note and photos are cleared above.
+  -- Manager 2026-12-01: when the RECORDER deletes their account, unpost every game they recorded
+  -- (nobody is left who could unpost it). The guard trigger allows this via tallyit.v30_post.
+  -- A plain player's deletion unposts nothing: v29 nulls their seat user_id (+ deleted_at) and deletes
+  -- their friendships and links, so only their friends lose access; other players' friends keep it.
+  perform set_config('tallyit.v30_post', 'on', true);
+  update public.games set is_posted = false, posted_at = null where created_by = p_uid and is_posted;
+  perform set_config('tallyit.v30_post', '', true);
   insert into public.game_photo_trash (path, owner_id, reason)
   select o.name, p_uid, 'account_deleted'
     from storage.objects o

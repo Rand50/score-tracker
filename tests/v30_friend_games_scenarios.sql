@@ -378,6 +378,8 @@ select pg_temp.chk('A4 deletion removed Kim''s seat link: user_id null + deleted
   (select user_id is null and deleted_at is not null from public.game_participants where game_id = :'H9' and seat_order = 1)
   and not exists (select 1 from public.game_participant_links where user_id = '00000000-0000-0000-0000-0000000000a5')
   and not exists (select 1 from public._v30_post_audience(:'H9') where pid = '00000000-0000-0000-0000-0000000000a5'));
+select pg_temp.chk('A4b plain player deletion: game stays posted (posted_at kept, recorder unchanged)',
+  (select is_posted and posted_at is not null and created_by = '00000000-0000-0000-0000-0000000000a4' from public.games where id = :'H9'));
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b5');
 select pg_temp.chk('A5 (c) Kim''s friend Kip loses access', (public.get_game_note(:'H9'))->>'error' = 'not_found' and (public.get_game_detail(:'H9'))->>'error' = 'forbidden');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b6');
@@ -390,15 +392,16 @@ select pg_temp.chk('A8 recorder Lou deletes his account (prepare ok)', (public.d
 select pg_temp.as_user(null);
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000a4';
 delete from public.profiles where id = '00000000-0000-0000-0000-0000000000a4';
-select pg_temp.chk('A9 game kept and still posted; created_by null; recorder''s note cleared',
-  (select is_posted and posted_at is not null and created_by is null from public.games where id = :'H9')
+select pg_temp.chk('A9 recorder deletion: game kept but unposted (is_posted false, posted_at null), created_by null, note cleared',
+  (select not is_posted and posted_at is null and created_by is null from public.games where id = :'H9')
   and not exists (select 1 from public.game_notes where game_id = :'H9'));
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b4');
 select pg_temp.chk('A10 Lou''s friend Lia loses access', (public.get_game_detail(:'H9'))->>'error' = 'forbidden');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b6');
-select pg_temp.chk('A11 Oli''s friend Ona still sees the posted game summary (note gone)',
-  (select r->>'ok' = 'true' and r->>'note' is null and r->'game'->>'game_id' = :'H9' from (select public.get_game_note(:'H9') r) s)
-  and exists (select 1 from jsonb_array_elements((public.list_friend_games('00000000-0000-0000-0000-0000000000a6'))->'games') g where g->>'game_id' = :'H9'));
+select pg_temp.chk('A11 friend of a REMAINING player (Ona, friend of Oli) is denied after the recorder deletes',
+  (public.get_game_note(:'H9'))->>'error' = 'not_found' and (public.get_game_detail(:'H9'))->>'error' = 'forbidden'
+  and not exists (select 1 from jsonb_array_elements((public.list_friend_games('00000000-0000-0000-0000-0000000000a6'))->'games') g where g->>'game_id' = :'H9'));
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a6');
-select pg_temp.chk('A12 nobody can unpost a game whose recorder deleted their account (set_game_posted forbidden)',
-  (public.set_game_posted(:'H9', false))->>'error' = 'forbidden');
+select pg_temp.chk('A12 remaining player Oli still has access (get_game_note ok, get_game_detail viewer player)',
+  (public.get_game_note(:'H9'))->>'ok' = 'true' and (public.get_game_detail(:'H9'))->'game'->>'viewer' = 'player');
+select pg_temp.chk('A13 nobody can repost it (set_game_posted forbidden for a player)', (public.set_game_posted(:'H9', true))->>'error' = 'forbidden');
