@@ -584,3 +584,175 @@ end;
 $$;
 revoke all on function public.export_my_data() from public, anon;
 grant execute on function public.export_my_data() to authenticated;
+
+-- =============================================================================
+-- 9. PENDING RAND'S DECISION (Manager 2026-12-01): friends who can view a note also see that
+--    game's summary (date, players, scores), only for games that have a note or photo.
+--    This whole section is one commit and can be dropped by reverting it. If it was applied
+--    and then dropped: drop function public.list_friend_games(uuid,timestamptz,uuid,int),
+--    public._v30_game_summary(uuid,uuid), public._v30_can_read_note_game(uuid,uuid);
+--    then re-run sections 1-8 (re-apply the file) to restore get_game_note without 'game'.
+--
+--    Rules (checked per game on every read, so unfriending drops access on the next read):
+--    - A caller may read a game summary when can_view_game() (already true today: recorder,
+--      participant, group member), OR when they are a note viewer AND the game has a note/photo.
+--    - Note fields inside a summary are filled only for note viewers.
+--    - players[] never carries user_id; deleted seats show deleted:true.
+--    - list_friend_games lists ONLY games with a note or photo, for every caller (even games
+--      the caller played): it is the "friend's notes" page, and played games are already in History.
+-- =============================================================================
+create or replace function public._v30_can_read_note_game(p_game_id uuid, p_uid uuid default auth.uid())
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p_uid is not null and p_game_id is not null
+     and (auth.uid() is null or auth.uid() = p_uid)
+     and (public.can_view_game(p_game_id, p_uid)
+          or (exists (select 1 from public.game_notes n where n.game_id = p_game_id)
+              and public._v30_can_view_game_note(p_game_id, p_uid)))
+$$;
+revoke all on function public._v30_can_read_note_game(uuid, uuid) from public, anon, authenticated;
+
+-- Internal: one game row in the shape UI asked for. Callers check access first.
+create or replace function public._v30_game_summary(p_game_id uuid, p_uid uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'game_id', g.id, 'game_type', g.game_type, 'version', g.version, 'ended_at', g.ended_at,
+    'players', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'display_name', x.display_name, 'score', x.score, 'place', x.place,
+               'is_winner', x.is_winner, 'is_me', x.is_me, 'deleted', x.deleted) order by x.seat_order, x.id)
+      from (select gp.id, gp.seat_order, gp.display_name, gp.score, gp.is_winner,
+                   (gp.user_id = p_uid and gp.deleted_at is null) is true as is_me,
+                   gp.deleted_at is not null as deleted,
+                   rank() over (order by gp.is_winner desc, gp.score desc) as place
+              from public.game_participants gp where gp.game_id = g.id) x), '[]'::jsonb),
+    'winner_name', g.winner,
+    'i_played', (g.created_by = p_uid
+                 or exists (select 1 from public.game_participants gp
+                             where gp.game_id = g.id and gp.user_id = p_uid and gp.deleted_at is null)) is true,
+    'recorder_id', g.created_by,
+    'recorder_name', pr.display_name,
+    'has_note', v.ok and n.note is not null,
+    'has_photo', v.ok and n.photo_path is not null,
+    'note', case when v.ok then n.note end,
+    'photo_path', case when v.ok then n.photo_path end,
+    'thumb_path', case when v.ok then n.thumb_path end,
+    'can_edit', (g.created_by = p_uid) is true,
+    'note_updated_at', case when v.ok then n.updated_at end)
+  from public.games g
+  left join public.profiles pr on pr.id = g.created_by
+  left join public.game_notes n on n.game_id = g.id
+  cross join lateral (select public._v30_can_view_game_note(g.id, p_uid) as ok) v
+  where g.id = p_game_id
+$$;
+revoke all on function public._v30_game_summary(uuid, uuid) from public, anon, authenticated;
+
+create or replace function public.get_game_note(p_game_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  n public.game_notes%rowtype;
+  v_rec uuid;
+  v_rec_name text;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if p_game_id is null or not public._v30_can_view_game_note(p_game_id, v_uid) then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
+  end if;
+  select * into n from public.game_notes where game_id = p_game_id;
+  select g.created_by, pr.display_name into v_rec, v_rec_name
+    from public.games g left join public.profiles pr on pr.id = g.created_by where g.id = p_game_id;
+  return jsonb_build_object('ok', true, 'game_id', p_game_id,
+    'note', n.note, 'photo_path', n.photo_path, 'thumb_path', n.thumb_path, 'updated_at', n.updated_at,
+    'recorder_id', v_rec, 'recorder_name', v_rec_name,
+    'can_edit', public._v30_is_game_recorder(p_game_id, v_uid),
+    'game', case when public._v30_can_read_note_game(p_game_id, v_uid)
+                 then public._v30_game_summary(p_game_id, v_uid) end);
+end;
+$$;
+revoke all on function public.get_game_note(uuid) from public, anon;
+grant execute on function public.get_game_note(uuid) to authenticated;
+
+-- list_friend_games: one friend's games that have a note or photo, newest first (keyset on ended_at, id).
+--   p_friend_id must be an accepted friend of the caller, or the caller.
+--   -> {ok:true, total, games[], next_cursor:{ended_at, id}|null}
+--   | {ok:false, error:'not_signed_in'|'invalid_input'|'not_friends', message}
+create or replace function public.list_friend_games(
+  p_friend_id uuid,
+  p_before_ended_at timestamptz default null,
+  p_before_id uuid default null,
+  p_limit int default 10
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_limit int := least(greatest(coalesce(p_limit, 10), 1), 50);
+  v_total int;
+  v_ids uuid[];
+  v_ends timestamptz[];
+  v_more boolean;
+  v_games jsonb;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if p_friend_id is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'message', 'Pick a friend.');
+  end if;
+  if p_friend_id <> v_uid and not public._v24_are_friends(v_uid, p_friend_id) then
+    return jsonb_build_object('ok', false, 'error', 'not_friends', 'message', 'You can only see games of your friends.');
+  end if;
+
+  with fg as (
+    select g.id, g.ended_at
+      from public.games g
+      join public.game_notes n on n.game_id = g.id
+     where (g.created_by = p_friend_id
+            or exists (select 1 from public.game_participants gp
+                        where gp.game_id = g.id and gp.user_id = p_friend_id and gp.deleted_at is null))
+       and public._v30_can_view_game_note(g.id, v_uid)
+  ), pg as (
+    select id, ended_at from fg
+     where p_before_ended_at is null
+        or (ended_at, id) < (p_before_ended_at, coalesce(p_before_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+     order by ended_at desc, id desc
+     limit v_limit + 1
+  )
+  select (select count(*) from fg),
+         (select array_agg(id order by ended_at desc, id desc) from pg),
+         (select array_agg(ended_at order by ended_at desc, id desc) from pg)
+    into v_total, v_ids, v_ends;
+  v_more := coalesce(cardinality(v_ids), 0) > v_limit;
+  if v_more then
+    v_ids := v_ids[1:v_limit]; v_ends := v_ends[1:v_limit];
+  end if;
+  select coalesce(jsonb_agg(public._v30_game_summary(u.id, v_uid) order by u.o), '[]'::jsonb)
+    into v_games from unnest(coalesce(v_ids, '{}')) with ordinality as u(id, o);
+
+  return jsonb_build_object('ok', true, 'total', v_total, 'games', v_games,
+    'next_cursor', case when v_more then jsonb_build_object('ended_at', v_ends[v_limit], 'id', v_ids[v_limit]) end);
+end;
+$$;
+revoke all on function public.list_friend_games(uuid, timestamptz, uuid, int) from public, anon;
+grant execute on function public.list_friend_games(uuid, timestamptz, uuid, int) to authenticated;
