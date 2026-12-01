@@ -24,3 +24,14 @@ Source: Score Tracker Manager memory, handed over 2026-11-28. Newest decisions g
 
 ## Roadmap
 Terraforming Mars, Aeon's End, a 3D dice roller + roll distribution, possibly per-user plays in admin.
+
+## 2026-11-30 - Full sweep design picks (decided by Rand, in chat 9:35 PM ET)
+Context: combined sweep report (QA FINDINGS + UI FINDINGS in /workspace/review-full-sweep/), live main e5a30a4.
+- UI-001/QA-002 Catan sheet: A - hide dock and bottom nav while any sheet is open, at every size (as on iPhone).
+- UI-004/QA-004 Friends: B - all controls 44px, Save shown only after an edit, Copy as an icon, Refresh removed.
+- UI-007/QA-008/QA-020 Undo: B - Undo becomes a 4th dock slot on every game (slot order as in UI's Undo option B mockup). Supersedes the 3-slot dock decision. Spoons keeps one Undo only; Custom has Undo from the start.
+- UI-008/QA-007 Bottom nav: B - one shared nav structure skinned per game; buttons >=44px on every game. Carcassonne nav may change to the shared structure; Carcassonne top stays as is.
+- UI-009/QA-022 Log sheet: A - two buttons only, Log game and Keep playing.
+- UI-012 Score column: A - one 560px column on every score screen including Setup.
+- UI-018 Setup Ready to play bar: A - card width, rounded corners.
+- UI-019 Desktop Play grid: A - 6 columns.
