@@ -226,7 +226,7 @@ assert _resume.startswith('<button id="btn-resume-game"') and 'id="home-resume-m
 assert v21['ACTIVE_GAMES'].count('<div id="v21-active-games-list"') == 1
 v21['ACTIVE_GAMES'] = v21['ACTIVE_GAMES'].replace('<div id="v21-active-games-list"', _resume + '\n  <div id="v21-active-games-list"', 1)
 v21_sessions = (V/'multi_session.js').read_text(); assert 'global.TallyItSessions' in v21_sessions
-v21_ctrl = (V/'v21_controller.js').read_text(); assert 'global.TallyItV21' in v21_ctrl
+v21_ctrl = (V/'v21_controller.js').read_text(); assert 'global.TallyItV21' in v21_ctrl and 'global.TallyLogSheet' in v21_ctrl
 for _n, _t in [('markup', ''.join(v21.values())), ('css', v21_css), ('controller', v21_ctrl), ('sessions', v21_sessions)]:
     assert not _emoji.search(_t), 'emoji in v21 ' + _n
 # every game screen's Finish / End button must open the universal sheet
@@ -373,6 +373,8 @@ for _n, _t in [('markup', sp_markup), ('js', sp_js), ('logic', sp_logic), ('art'
 # Play-card art (v26.2: Rand's option C photo tile, 1260x1560 webp embedded in a 420x520 SVG wrapper (push_files is text-only; same trick as qwirkle.svg)): v3/assets/games/spoons.svg is the source; copy it next to the other game art
 (D/'assets/games').mkdir(parents=True, exist_ok=True)
 (D/'assets/games/spoons.svg').write_bytes((V/'assets/games/spoons.svg').read_bytes())
+dock_undo = (V/'dock_undo.js').read_text()
+assert 'TallyDockUndo' in dock_undo and "const EVENT_NAME = 'tally:undo-change'" in dock_undo
 html = (V/'shell.html').read_text()
 html = html.replace('__SP_CSS__', sp_css).replace('__SP_MARKUP__', sp_markup).replace('__SP_LOGIC__', sp_logic).replace('__SP_JS__', sp_js)
 html = html.replace('__BUILD__', BUILD).replace('__CATAN_CSS__', catan_css).replace('__FLIP7_CSS__', flip7_css).replace('__CARC_CSS__', carc_css) \
@@ -385,7 +387,7 @@ html = html.replace('__BUILD__', BUILD).replace('__CATAN_CSS__', catan_css).repl
            .replace('__SOCIAL_AUTH__', (V/'social_auth.js').read_text()) \
            .replace('__SOCIAL_UI__', (V/'social_ui.js').read_text()) \
            .replace('__DICE_CSS__', dice_css).replace('__DICE_TRIGGER__', dice_trigger).replace('__DICE_MODAL__', dice_modal) \
-           .replace('__DICE_LOGIC__', dice_logic).replace('__ENGINE__', (V/'engine.js').read_text()) \
+           .replace('__DICE_LOGIC__', dice_logic).replace('__ENGINE__', dock_undo + '\n' + (V/'engine.js').read_text()) \
            .replace('__V20_CSS__', v20_css).replace('__V20_REQ_TRIGGER__', v20['REQUEST_GAME_TRIGGER']).replace('__V20_VAR_BAR__', v20['VARIATION_BAR']) \
            .replace('__V20_ADMIN_TRIGGER__', v20['ADMIN_TRIGGER']).replace('__V20_FS_TRIGGER__', v20['FULLSCREEN_TRIGGER']).replace('__V20_ADMIN_SCREEN__', v20['ADMIN_SCREEN']) \
            .replace('__V20_REQ_MODAL__', v20['REQUEST_GAME_MODAL']).replace('__V20_VAR_MODAL__', v20['VARIATIONS_MODAL']).replace('__V20_IOS_POPOVER__', v20['IOS_FULLSCREEN_POPOVER']) \
