@@ -1,0 +1,423 @@
+-- =============================================================================
+-- TallyIt v30 - Game log note + one photo (private Storage, signed URLs)
+-- Target Supabase project: lezfdnqqfejqyxqwlcfg
+-- Safe to run more than once. Run AFTER supabase_v29_account_deletion.sql
+-- (needs social..v28 and v29: game_participants.deleted_at, delete_my_account_prepare,
+-- _v29_anonymize_user, _v29_profiles_before_delete).
+--
+-- Rand's decision (2026-12-01, relayed by Manager): "Players and their friends can see it".
+--   VIEW (read-only): the recorder (games.created_by), every player seat with an account
+--   (game_participants.user_id not null AND deleted_at is null), and the ACCEPTED friends
+--   (public.friendships.status = 'accepted', either direction) of any of those players.
+--   Pending/declined friends, group members who are not players, deleted seats and everyone
+--   else are denied. EDIT / UPLOAD / DELETE: the recorder only.
+--   Note: Backend had advised option B (same audience as can_view_game); option C was chosen.
+--
+-- Adds
+--   public.game_notes (game_id pk -> games on delete cascade, author_id, note <= 1000 chars,
+--     photo_path '{game_id}/{uuid}.webp|jpg' inside the game's own folder, updated_at).
+--     RLS on; SELECT only for _v30_can_view_game_note(); no client INSERT/UPDATE/DELETE.
+--   public.game_photo_trash (path pk, owner_id, reason, queued_at): queue of Storage objects
+--     to remove (photo replaced/removed, note or game deleted, account deleted). No client access;
+--     service_role (Edge Functions) reads and deletes rows after removing the objects.
+--   Storage bucket 'game-photos' (private, 1 MB, image/webp + image/jpeg) and storage.objects
+--     policies: SELECT (needed for createSignedUrl) = note viewers; INSERT/DELETE = recorder;
+--     no UPDATE (objects are immutable; a replacement uses a new uuid).
+--   Helpers: _v30_path_game(text), _v30_photo_name_ok(text), _v30_is_game_recorder(uuid, uuid),
+--     _v30_can_view_game_note(uuid, uuid), _v30_clear_user_notes(uuid) (internal).
+--   RPCs (authenticated only):
+--     get_game_note(p_game_id uuid) -> {ok, game_id, note, photo_path, updated_at, can_edit}
+--       | {ok:false, error:'not_signed_in'|'not_found'}   (not_found also for "not allowed")
+--     update_game_note(p_game_id uuid, p_note text, p_photo_path text,
+--                      p_expected_updated_at timestamptz default null)
+--       recorder only; sets BOTH fields (null/blank = cleared; both cleared = note row removed).
+--       -> {ok:true, game_id, note, photo_path, updated_at, can_edit:true, old_photo_path}
+--       | {ok:false, error:'not_signed_in'|'not_found'|'forbidden'|'conflict'|'photo_not_uploaded'
+--                  |'invalid_input', reason:'note_too_long'|'photo_path', message}
+--       The photo must already be uploaded (upload first, then write the reference).
+--   v29 hooks (redefined, same signatures): delete_my_account_prepare now clears the user's notes
+--     and photos first and returns photo_paths[] (all queued trash paths for that user, so a retry
+--     returns them again until the Edge Function removes them); _v29_profiles_before_delete
+--     clears notes first too (dashboard / auth.admin deletes).
+--
+-- DRY-RUN PLAN (Release & QA only; Backend never applies this):
+--   0. Credentials from the environment only; never print or paste tokens.
+--   1. Confirm v29 is applied (select to_regprocedure('public._v29_anonymize_user(uuid)') is not null).
+--      Before counts: games, game_participants, friendships, storage.buckets, storage.objects;
+--      select policyname from pg_policies where schemaname='storage' and tablename='objects';
+--   2. BEGIN; \i supabase_v30_game_notes.sql; check: game_notes + game_photo_trash exist with
+--      relrowsecurity = true; bucket 'game-photos' public = false; 3 game_photos_* policies;
+--      has_function_privilege('anon','public.update_game_note(uuid,text,text,timestamptz)','execute') = false;
+--      has_function_privilege('authenticated','public._v30_clear_user_notes(uuid)','execute') = false;
+--      step-1 counts unchanged except storage.buckets +1; ROLLBACK; confirm back to step 1.
+--   3. Apply in a transaction; COMMIT only if step 2 passes inside it. Apply once more (idempotent).
+--   4. Smoke as anon: rpc get_game_note -> 42501. As the admin JWT on one of Rand's own games:
+--      get_game_note -> ok, note null. Do not write notes on other people's games.
+--   5. Deploy the updated delete-account Edge Function AFTER this file (it reads photo_paths;
+--      older SQL simply returns none, so either order is safe).
+--
+-- ROLLBACK NOTES:
+--   - Safe before any photo exists: drop policy game_photos_select_viewers / game_photos_insert_recorder /
+--     game_photos_delete_recorder on storage.objects; drop function public.get_game_note(uuid),
+--     public.update_game_note(uuid,text,text,timestamptz), public._v30_*; drop table public.game_notes,
+--     public.game_photo_trash; delete the empty bucket via the Storage API or dashboard.
+--   - Re-apply supabase_v29_account_deletion.sql afterward to restore the v29 bodies of
+--     delete_my_account_prepare and _v29_profiles_before_delete.
+--   - Once notes or photos exist, dropping game_notes destroys them and leaves orphan objects:
+--     remove the objects first (Storage API, service role), then drop. Needs Rand's approval.
+-- =============================================================================
+
+grant usage on schema public to anon, authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 1. Tables
+-- -----------------------------------------------------------------------------
+create table if not exists public.game_notes (
+  game_id    uuid primary key references public.games(id) on delete cascade,
+  author_id  uuid references public.profiles(id) on delete cascade,
+  note       text,
+  photo_path text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint game_notes_note_len check (note is null or char_length(note) between 1 and 1000),
+  constraint game_notes_photo_in_folder check (
+    photo_path is null
+    or photo_path ~ ('^' || game_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$')),
+  constraint game_notes_not_empty check (note is not null or photo_path is not null)
+);
+create index if not exists idx_game_notes_author on public.game_notes (author_id);
+
+create table if not exists public.game_photo_trash (
+  path      text primary key,
+  owner_id  uuid,                 -- no FK: must survive the owner's profile delete
+  reason    text not null,
+  queued_at timestamptz not null default now()
+);
+create index if not exists idx_game_photo_trash_owner on public.game_photo_trash (owner_id);
+
+alter table public.game_notes enable row level security;
+alter table public.game_photo_trash enable row level security;
+revoke all on public.game_notes from public, anon, authenticated;
+revoke all on public.game_photo_trash from public, anon, authenticated;
+grant select on public.game_notes to authenticated;
+grant select, delete on public.game_photo_trash to service_role;
+grant select on public.game_notes to service_role;
+
+-- -----------------------------------------------------------------------------
+-- 2. Helpers
+-- -----------------------------------------------------------------------------
+create or replace function public._v30_path_game(p_name text)
+returns uuid
+language sql
+immutable
+set search_path = public
+as $$
+  select case when p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'
+              then split_part(p_name, '/', 1)::uuid end
+$$;
+
+create or replace function public._v30_photo_name_ok(p_name text)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$', false)
+$$;
+
+-- A signed-in caller may only ask about themselves (no probing other people's access).
+create or replace function public._v30_is_game_recorder(p_game_id uuid, p_uid uuid default auth.uid())
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p_uid is not null and p_game_id is not null
+     and (auth.uid() is null or auth.uid() = p_uid)
+     and exists (select 1 from public.games g where g.id = p_game_id and g.created_by = p_uid)
+$$;
+
+-- Players = recorder + account seats that are not deleted. Viewers = players + their accepted friends.
+create or replace function public._v30_can_view_game_note(p_game_id uuid, p_uid uuid default auth.uid())
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p_uid is not null and p_game_id is not null
+     and (auth.uid() is null or auth.uid() = p_uid)
+     and exists (
+       select 1
+       from (
+         select g.created_by as pid from public.games g
+          where g.id = p_game_id and g.created_by is not null
+         union
+         select gp.user_id from public.game_participants gp
+          where gp.game_id = p_game_id and gp.user_id is not null and gp.deleted_at is null
+       ) pl
+       where pl.pid = p_uid
+          or exists (select 1 from public.friendships f
+                      where f.status = 'accepted'
+                        and ((f.requester_id = pl.pid and f.addressee_id = p_uid)
+                          or (f.requester_id = p_uid and f.addressee_id = pl.pid)))
+     )
+$$;
+
+revoke all on function public._v30_path_game(text) from public;
+revoke all on function public._v30_photo_name_ok(text) from public;
+revoke all on function public._v30_is_game_recorder(uuid, uuid) from public;
+revoke all on function public._v30_can_view_game_note(uuid, uuid) from public;
+-- storage.objects / game_notes policies run as the caller, so the caller needs EXECUTE.
+grant execute on function public._v30_path_game(text) to authenticated;
+grant execute on function public._v30_photo_name_ok(text) to authenticated;
+grant execute on function public._v30_is_game_recorder(uuid, uuid) to authenticated;
+grant execute on function public._v30_can_view_game_note(uuid, uuid) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 3. Trash queue trigger: an unreferenced photo is queued for removal
+-- -----------------------------------------------------------------------------
+create or replace function public._v30_game_notes_trash()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if old.photo_path is not null
+     and (tg_op = 'DELETE' or new.photo_path is distinct from old.photo_path) then
+    insert into public.game_photo_trash (path, owner_id, reason)
+    values (old.photo_path, old.author_id, case when tg_op = 'DELETE' then 'note_deleted' else 'replaced' end)
+    on conflict (path) do nothing;
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public._v30_game_notes_trash() from public, anon, authenticated;
+
+drop trigger if exists trg_v30_game_notes_trash on public.game_notes;
+create trigger trg_v30_game_notes_trash
+  after update or delete on public.game_notes
+  for each row execute function public._v30_game_notes_trash();
+
+-- -----------------------------------------------------------------------------
+-- 4. RLS on game_notes (read-only for viewers; writes only through update_game_note)
+-- -----------------------------------------------------------------------------
+drop policy if exists "game_notes_select_viewers" on public.game_notes;
+create policy "game_notes_select_viewers" on public.game_notes
+  for select to authenticated
+  using (public._v30_can_view_game_note(game_id, auth.uid()));
+
+-- -----------------------------------------------------------------------------
+-- 5. Storage: private bucket + storage.objects policies
+-- -----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('game-photos', 'game-photos', false, 1048576, array['image/webp', 'image/jpeg'])
+on conflict (id) do nothing;
+
+drop policy if exists "game_photos_select_viewers" on storage.objects;
+create policy "game_photos_select_viewers" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'game-photos'
+         and public._v30_can_view_game_note(public._v30_path_game(name), auth.uid()));
+
+drop policy if exists "game_photos_insert_recorder" on storage.objects;
+create policy "game_photos_insert_recorder" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'game-photos'
+              and public._v30_photo_name_ok(name)
+              and public._v30_is_game_recorder(public._v30_path_game(name), auth.uid()));
+
+drop policy if exists "game_photos_delete_recorder" on storage.objects;
+create policy "game_photos_delete_recorder" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'game-photos'
+         and public._v30_is_game_recorder(public._v30_path_game(name), auth.uid()));
+
+-- -----------------------------------------------------------------------------
+-- 6. RPCs
+-- -----------------------------------------------------------------------------
+create or replace function public.get_game_note(p_game_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  n public.game_notes%rowtype;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if p_game_id is null or not public._v30_can_view_game_note(p_game_id, v_uid) then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
+  end if;
+  select * into n from public.game_notes where game_id = p_game_id;
+  return jsonb_build_object('ok', true, 'game_id', p_game_id,
+    'note', n.note, 'photo_path', n.photo_path, 'updated_at', n.updated_at,
+    'can_edit', public._v30_is_game_recorder(p_game_id, v_uid));
+end;
+$$;
+revoke all on function public.get_game_note(uuid) from public, anon;
+grant execute on function public.get_game_note(uuid) to authenticated;
+
+create or replace function public.update_game_note(
+  p_game_id uuid,
+  p_note text,
+  p_photo_path text,
+  p_expected_updated_at timestamptz default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  g public.games%rowtype;
+  n public.game_notes%rowtype;
+  v_found boolean;
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_path text := nullif(btrim(coalesce(p_photo_path, '')), '');
+  v_old text;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if p_game_id is null then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
+  end if;
+  select * into g from public.games where id = p_game_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
+  end if;
+  if g.created_by is distinct from v_uid then
+    return jsonb_build_object('ok', false, 'error', 'forbidden', 'message', 'Only the player who recorded this game can edit its note.');
+  end if;
+  if v_note is not null and char_length(v_note) > 1000 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'note_too_long', 'message', 'Notes can be up to 1000 characters.');
+  end if;
+  if v_path is not null and (not public._v30_photo_name_ok(v_path) or public._v30_path_game(v_path) is distinct from p_game_id) then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'photo_path', 'message', 'That photo does not belong to this game.');
+  end if;
+
+  select * into n from public.game_notes where game_id = p_game_id for update;
+  v_found := found;
+  if p_expected_updated_at is not null
+     and (not v_found or date_trunc('milliseconds', n.updated_at) <> date_trunc('milliseconds', p_expected_updated_at)) then
+    return jsonb_build_object('ok', false, 'error', 'conflict', 'message', 'This note was changed somewhere else. Reload it and try again.',
+      'updated_at', n.updated_at);
+  end if;
+  v_old := case when v_found then n.photo_path end;
+
+  if v_path is not null and v_path is distinct from v_old
+     and not exists (select 1 from storage.objects o where o.bucket_id = 'game-photos' and o.name = v_path) then
+    return jsonb_build_object('ok', false, 'error', 'photo_not_uploaded', 'message', 'Upload the photo first.');
+  end if;
+
+  if v_note is null and v_path is null then
+    delete from public.game_notes where game_id = p_game_id;          -- trigger queues the old photo
+    return jsonb_build_object('ok', true, 'game_id', p_game_id, 'note', null, 'photo_path', null,
+      'updated_at', null, 'can_edit', true, 'old_photo_path', v_old);
+  end if;
+
+  insert into public.game_notes as t (game_id, author_id, note, photo_path, updated_at)
+  values (p_game_id, v_uid, v_note, v_path, clock_timestamp())
+  on conflict (game_id) do update
+     set author_id = excluded.author_id, note = excluded.note, photo_path = excluded.photo_path,
+         updated_at = excluded.updated_at
+  returning * into n;
+  if v_path is not null then
+    delete from public.game_photo_trash where path = v_path;          -- referenced again: keep it
+  end if;
+  return jsonb_build_object('ok', true, 'game_id', p_game_id, 'note', n.note, 'photo_path', n.photo_path,
+    'updated_at', n.updated_at, 'can_edit', true,
+    'old_photo_path', case when v_old is distinct from v_path then v_old end);
+end;
+$$;
+revoke all on function public.update_game_note(uuid, text, text, timestamptz) from public, anon;
+grant execute on function public.update_game_note(uuid, text, text, timestamptz) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 7. v29 account deletion hooks
+-- -----------------------------------------------------------------------------
+-- Clears every note on games the user recorded or wrote, queues their photos and any other
+-- object they uploaded to game-photos, and returns all queued paths for them.
+create or replace function public._v30_clear_user_notes(p_uid uuid)
+returns text[]
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_paths text[];
+begin
+  if p_uid is null then return '{}'; end if;
+  delete from public.game_notes n
+   where n.author_id = p_uid
+      or n.game_id in (select g.id from public.games g where g.created_by = p_uid);
+  insert into public.game_photo_trash (path, owner_id, reason)
+  select o.name, p_uid, 'account_deleted'
+    from storage.objects o
+   where o.bucket_id = 'game-photos'
+     and (o.owner_id = p_uid::text
+          or public._v30_path_game(o.name) in (select g.id from public.games g where g.created_by = p_uid))
+     and not exists (select 1 from public.game_notes n where n.photo_path = o.name)
+  on conflict (path) do update set owner_id = excluded.owner_id;
+  select coalesce(array_agg(path order by path), '{}') into v_paths
+    from public.game_photo_trash where owner_id = p_uid;
+  return v_paths;
+end;
+$$;
+revoke all on function public._v30_clear_user_notes(uuid) from public, anon, authenticated;
+
+create or replace function public._v29_profiles_before_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform public._v30_clear_user_notes(old.id);
+  perform public._v29_anonymize_user(old.id);
+  return old;
+end;
+$$;
+revoke all on function public._v29_profiles_before_delete() from public, anon, authenticated;
+
+create or replace function public.delete_my_account_prepare(p_confirm text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_res jsonb;
+  v_paths text[];
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if public.is_admin() then
+    return jsonb_build_object('ok', false, 'error', 'forbidden', 'message', 'The admin account cannot be deleted in the app.');
+  end if;
+  if p_confirm is distinct from 'DELETE' then
+    return jsonb_build_object('ok', false, 'error', 'invalid_confirmation', 'message', 'Type DELETE to confirm.');
+  end if;
+  if not public._v29_recent_sign_in(v_uid) then
+    return jsonb_build_object('ok', false, 'error', 'reauth_required', 'message', 'Sign in again, then retry within 10 minutes.');
+  end if;
+
+  perform public._v30_clear_user_notes(v_uid);        -- before v29 nulls created_by
+  v_res := public._v29_anonymize_user(v_uid);
+  select coalesce(array_agg(path order by path), '{}') into v_paths
+    from public.game_photo_trash where owner_id = v_uid;
+  return v_res || jsonb_build_object('photo_paths', to_jsonb(v_paths), 'cleared_notes', true);
+end;
+$$;
+revoke all on function public.delete_my_account_prepare(text) from public, anon;
+grant execute on function public.delete_my_account_prepare(text) to authenticated;
