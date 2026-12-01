@@ -39,6 +39,8 @@
 --     and photos first and returns photo_paths[] (all queued trash paths for that user, so a retry
 --     returns them again until the Edge Function removes them); _v29_profiles_before_delete
 --     clears notes first too (dashboard / auth.admin deletes).
+--   export_my_data() (v29 signature/grants) now adds games[].note = {note, photo_path, updated_at,
+--     is_author} | null for games the user recorded or played in; no signed URLs.
 --
 -- DRY-RUN PLAN (Release & QA only; Backend never applies this):
 --   0. Credentials from the environment only; never print or paste tokens.
@@ -62,7 +64,7 @@
 --     public.update_game_note(uuid,text,text,timestamptz), public._v30_*; drop table public.game_notes,
 --     public.game_photo_trash; delete the empty bucket via the Storage API or dashboard.
 --   - Re-apply supabase_v29_account_deletion.sql afterward to restore the v29 bodies of
---     delete_my_account_prepare and _v29_profiles_before_delete.
+--     delete_my_account_prepare, _v29_profiles_before_delete and export_my_data.
 --   - Once notes or photos exist, dropping game_notes destroys them and leaves orphan objects:
 --     remove the objects first (Storage API, service role), then drop. Needs Rand's approval.
 -- =============================================================================
@@ -421,3 +423,94 @@ end;
 $$;
 revoke all on function public.delete_my_account_prepare(text) from public, anon;
 grant execute on function public.delete_my_account_prepare(text) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 8. export_my_data (v29 signature and grants; v30 adds games[].note)
+--   games[] is unchanged: games the user recorded or played in (participant row or v24 link).
+--   Each game gets 'note': {note, photo_path, updated_at, is_author} or null. Notes on games the
+--   user only views as a friend are NOT exported. No signed URLs (they expire and grant access).
+-- -----------------------------------------------------------------------------
+create or replace function public.export_my_data()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_t text;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  v_t := v_uid::text;
+
+  return jsonb_build_object(
+    'ok', true,
+    'format', 'tallyit-export-v1',
+    'exported_at', now(),
+    'profile', (
+      select jsonb_build_object('id', p.id, 'display_name', p.display_name, 'email', p.email,
+                                'friend_code', p.friend_code, 'created_at', p.created_at)
+      from public.profiles p where p.id = v_uid),
+    'favorites', coalesce((
+      select jsonb_agg(f.game_key order by f.sort_order, f.created_at)
+      from public.user_favorites f where f.user_id = v_uid), '[]'::jsonb),
+    'friendships', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'friend_display_name', o.display_name,
+               'status', fr.status,
+               'direction', case when fr.requester_id = v_uid then 'sent' else 'received' end,
+               'created_at', fr.created_at) order by fr.created_at)
+      from public.friendships fr
+      left join public.profiles o
+        on o.id = case when fr.requester_id = v_uid then fr.addressee_id else fr.requester_id end
+      where fr.requester_id = v_uid or fr.addressee_id = v_uid), '[]'::jsonb),
+    'groups', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', g.id, 'name', g.name, 'role', gm.role, 'is_creator', g.created_by = v_uid,
+               'joined_at', gm.joined_at, 'guest_names', g.guest_names,
+               'members', (select jsonb_agg(p2.display_name order by m2.joined_at)
+                           from public.group_members m2 join public.profiles p2 on p2.id = m2.user_id
+                           where m2.group_id = g.id)) order by gm.joined_at)
+      from public.group_members gm join public.groups g on g.id = gm.group_id
+      where gm.user_id = v_uid), '[]'::jsonb),
+    'games', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', g.id, 'game_type', g.game_type, 'version', g.version, 'target', g.target,
+               'winner', g.winner, 'started_at', g.started_at, 'ended_at', g.ended_at,
+               'created_at', g.created_at, 'edited_at', g.edited_at,
+               'is_creator', g.created_by = v_uid, 'payload', g.payload,
+               -- v30: the game's note (text + storage path only; no signed URLs in an export)
+               'note', (select jsonb_build_object('note', n.note, 'photo_path', n.photo_path,
+                                                  'updated_at', n.updated_at, 'is_author', n.author_id = v_uid)
+                          from public.game_notes n where n.game_id = g.id),
+               'participants', (select coalesce(jsonb_agg(jsonb_build_object(
+                                  'display_name', gp.display_name, 'score', gp.score,
+                                  'is_winner', gp.is_winner, 'seat_order', gp.seat_order,
+                                  'is_me', gp.user_id = v_uid) order by gp.seat_order), '[]'::jsonb)
+                                from public.game_participants gp where gp.game_id = g.id)
+             ) order by g.ended_at desc)
+      from public.games g
+      where g.created_by = v_uid
+         or exists (select 1 from public.game_participants gp where gp.game_id = g.id and gp.user_id = v_uid)
+         or exists (select 1 from public.game_participant_links l where l.game_id = g.id and l.user_id = v_uid)),
+      '[]'::jsonb),
+    'game_requests', coalesce((
+      select jsonb_agg(jsonb_build_object('game_name', r.game_name, 'website_url', r.website_url,
+                                          'status', r.status, 'created_at', r.created_at) order by r.created_at)
+      from public.game_requests r where r.requester_id = v_uid), '[]'::jsonb),
+    'community_variations', coalesce((
+      select jsonb_agg(jsonb_build_object('game_key', cv.game_key, 'name', cv.name, 'tagline', cv.tagline,
+                                          'differences', cv.differences, 'created_at', cv.created_at) order by cv.created_at)
+      from public.community_variations cv where cv.author_id = v_uid), '[]'::jsonb),
+    'play_events', coalesce((
+      select jsonb_agg(jsonb_build_object('game_key', e.game_key, 'variation_key', e.variation_key,
+                                          'player_count', e.player_count, 'created_at', e.created_at) order by e.created_at)
+      from public.game_play_events e where e.user_id = v_uid), '[]'::jsonb)
+  );
+end;
+$$;
+revoke all on function public.export_my_data() from public, anon;
+grant execute on function public.export_my_data() to authenticated;

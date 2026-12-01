@@ -212,6 +212,48 @@ select pg_temp.expect_err('V17 anon: get_game_note denied', $q$select public.get
 select pg_temp.chk('V18 anon: no photo objects visible', (select count(*) from storage.objects) = 0);
 reset role;
 
+-- ------------------------------------------------------------------ export_my_data (v30 notes)
+\set G5 'aaaaaaaa-0000-0000-0000-000000000005'
+insert into public.games (id, client_game_id, created_by, game_type, winner, payload) values
+ (:'G5','g5','00000000-0000-0000-0000-0000000000c1','hearts','Fay','{"players":[{"name":"Fay"},{"name":"Pat"}]}');
+insert into public.game_participants (game_id, user_id, display_name, score, is_winner, seat_order) values
+ (:'G5','00000000-0000-0000-0000-0000000000c1','Fay',9,true,0),
+ (:'G5','00000000-0000-0000-0000-0000000000b1','Pat',3,false,1);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.chk('X0 Fay notes her own game', (public.update_game_note(:'G5', 'Fay''s night', null))->>'ok' = 'true');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table x_r as select public.export_my_data() as ex;
+select pg_temp.chk('X1 recorder export has her note text + photo_path',
+  (select g->'note'->>'note' = 'Great comeback by Pat!' and g->'note'->>'photo_path' = :'P1' and (g->'note'->>'is_author')::boolean
+     from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+truncate x_r; insert into x_r select public.export_my_data();
+select pg_temp.chk('X2 linked player export has notes from games he played (G1, G5), read as not author',
+  (select count(*) = 2 and bool_and(not (g->'note'->>'is_author')::boolean) from x_r, jsonb_array_elements(ex->'games') g
+    where g->>'id' in (:'G1', :'G5') and g->'note'->>'note' is not null));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+truncate x_r; insert into x_r select public.export_my_data();
+select pg_temp.chk('X3 friend export excludes G1 (viewable as a friend, not played) but has her own G5 note',
+  (select count(*) = 0 from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1')
+  and (select g->'note'->>'note' = 'Fay''s night' from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G5'));
+select pg_temp.chk('X4 friend can still view G1''s note (it is just not exported)', (public.get_game_note(:'G1'))->>'ok' = 'true');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+truncate x_r; insert into x_r select public.export_my_data();
+select pg_temp.chk('X5 non-player export has no G1/G5 and no note on his own un-noted game',
+  (select count(*) = 0 from x_r, jsonb_array_elements(ex->'games') g where g->>'id' in (:'G1', :'G5'))
+  and (select g->'note' = 'null'::jsonb from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = 'aaaaaaaa-0000-0000-0000-000000000002'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+truncate x_r; insert into x_r select public.export_my_data();
+select pg_temp.chk('X6 no URL fields anywhere in the export (no signed/public URLs, no token=)',
+  (select ex::text !~* '(signed_?url|"url"|https?://|token=)' from x_r));
+select pg_temp.chk('X7 export keeps v29 format and top-level keys',
+  (select ex->>'format' = 'tallyit-export-v1' and ex ?& array['profile','favorites','friendships','groups','games','game_requests','community_variations','play_events'] from x_r));
+select pg_temp.as_user(null);
+select pg_temp.chk('X8 export signature/grants unchanged (1 overload, anon denied, authenticated allowed, SECURITY DEFINER)',
+  (select count(*) = 1 and bool_and(prosecdef and pronargs = 0) from pg_proc where proname = 'export_my_data' and pronamespace = 'public'::regnamespace)
+  and not has_function_privilege('anon','public.export_my_data()','execute')
+  and has_function_privilege('authenticated','public.export_my_data()','execute'));
+
 -- ------------------------------------------------------------------ replace / remove / delete
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 set role authenticated;
@@ -273,6 +315,10 @@ select pg_temp.as_user(null);
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000c2';
 delete from public.profiles where id = '00000000-0000-0000-0000-0000000000c2';
 select pg_temp.chk('D8 profile removal after prepare succeeds', not exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000c2'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
+select pg_temp.chk('D8b deleted account: export n/a (no profile, no games, no notes)',
+  (select ex->'profile' = 'null'::jsonb and ex->'games' = '[]'::jsonb from (select public.export_my_data() ex) s));
+select pg_temp.as_user(null);
 
 -- Eli is removed straight from profiles (dashboard path, no RPC): the trigger still clears notes
 \set P4 'aaaaaaaa-0000-0000-0000-000000000004/77777777-7777-4777-8777-777777777777.webp'
@@ -285,4 +331,4 @@ select pg_temp.chk('D10 direct profile delete clears his note and queues his pho
   not exists (select 1 from public.game_notes where game_id = 'aaaaaaaa-0000-0000-0000-000000000004')
   and exists (select 1 from public.game_photo_trash where path = :'P4' and owner_id = '00000000-0000-0000-0000-0000000000d2')
   and exists (select 1 from public.games where id = 'aaaaaaaa-0000-0000-0000-000000000004'));
-select pg_temp.chk('D11 Pat (other player) keeps the game rows', (select count(*) from public.game_participants where user_id = '00000000-0000-0000-0000-0000000000b1') = 2);
+select pg_temp.chk('D11 Pat (other player) keeps the game rows', (select count(*) from public.game_participants where user_id = '00000000-0000-0000-0000-0000000000b1') = 3);  -- G3, G4, G5
