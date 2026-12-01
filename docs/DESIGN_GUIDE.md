@@ -4,7 +4,7 @@ Read this whenever you add a game or touch shared chrome. Every number here come
 
 **The core rule:** every element needs a reason to exist and a reason for where it sits. A game's personality (official art, its own palette) is a valid reason.
 
-Contents: [1 Shared components](#1-shared-components) · [2 Safe area](#2-safe-area-and-the-112px-line) · [3 Global bans](#3-global-bans) · [4 Themes](#4-what-a-theme-may-and-may-not-change) · [5 Anti-slop checklist](#5-anti-slop-checklist-20-rules) · [6 Device sweep](#6-device-sweep) · [7 Adding a game](#7-adding-a-new-game-checklist)
+Contents: [1 Shared components](#1-shared-components) · [2 Safe area](#2-safe-area-and-the-112px-line) · [3 Global bans](#3-global-bans) · [4 Themes](#4-what-a-theme-may-and-may-not-change) · [5 Anti-slop checklist](#5-anti-slop-checklist-20-rules) · [6 Device sweep](#6-device-sweep) · [7 Adding a game](#7-adding-a-new-game-checklist) · [8 Known issues](#8-known-issues)
 
 ---
 
@@ -19,7 +19,7 @@ Every game uses these components as they are. A theme may reskin them (section 4
 | Spec | Value (source) |
 | --- | --- |
 | Markup | `#v262-ctl` > `.v262-ctl-in` > 4 × `.v262-btn` (`v3/v262_controls_markup.html`), `role="toolbar"` |
-| Slot order | **Undo, Leave, Log, Delete**, left to right, on every game, including Custom and Spoons. Undo was added as the 4th slot (Rand's Undo B) and sits first. |
+| Slot order | **Undo, Leave, Log, Delete**, left to right, on every game, including Custom and Spoons. Undo is the leftmost slot. |
 | Tray | `width: min(calc(100% - 24px), 400px)`, height 56px, padding 4px, gap 2px, 2px frame, radius 16px. Centred. Measured: 378px wide on iPhone 402, 400px from iPad up. |
 | Buttons | height 44px, radius 12px, `font: 600 15px/1` system stack. Undo, Leave and Delete are `flex: 1`; Log is `flex: 1.15` and filled with the accent. Measured on iPhone 402: 87 / 87 / 98 / 87 px. |
 | Icons | 16px, 24-unit viewBox, 1.75px stroke, round caps |
@@ -71,7 +71,7 @@ Every game uses these components as they are. A theme may reskin them (section 4
 - Exactly two actions:
   - **Log game**, the primary button, with the line "Final scores go to History and leaderboards." It calls `window.TallyLogSheet.logGame()`.
   - **Keep playing**, 44px tall and full width. It calls `window.TallyLogSheet.keepPlaying()` and changes no state.
-- The header also has the standard 44px close (X), which does the same as Keep playing. Do not add a third action (no "End without recording", no Share).
+- The header also has the standard 44px close (X). It is an extra way to close the sheet, the same as Keep playing, not a third action. The only actions stay Log game and Keep playing: do not add another (no "End without recording", no Share).
 - Qwirkle's finish sheet calls the same two functions.
 
 ### 1.7 Setup: Ready to play bar
@@ -88,8 +88,8 @@ Every game uses these components as they are. A theme may reskin them (section 4
 <img src="design-guide/desktop-1440-play-grid.svg" width="560" alt="Desktop 1440 Play grid, 6 columns">
 
 - `@media (min-width: 1200px) { #v26-all-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }`
-- Below 1200px the grid is `repeat(auto-fill, minmax(120px, 1fr))`, gap 0.7rem. Measured: 2 columns on iPhone 402, 5 on iPad portrait **and** landscape (1180px is under the breakpoint), 6 at 1440.
-- The 6-column rule applies only to **All games**. Favorites (`#v26-fav-grid`) keeps auto-fill.
+- So **All games** has 6 columns at 1200px and up (6 at 1440) and **5 on iPad landscape (1180px)**, which is under the breakpoint. Below 1200px the grid is `repeat(auto-fill, minmax(120px, 1fr))`, gap 0.7rem. Measured: 2 columns on iPhone 402, 5 on iPad portrait.
+- **Favorites** (`#v26-fav-grid`) always uses auto-fill (`repeat(auto-fill, minmax(120px, 1fr))`) at every size. The 6-column rule does not apply to it.
 - Play, landing and login are game-agnostic (dark navy and cyan). Tiles use official or approved box art, and each has a 44px favourite heart.
 
 ### 1.9 Shared scale
@@ -106,10 +106,10 @@ Every game uses these components as they are. A theme may reskin them (section 4
 <img src="design-guide/iphone-402-carcassonne-top.svg" width="300" alt="Carcassonne on iPhone 402: art runs through the status bar, banner at y=168">
 
 - **One source.** `--tt-sat` and `--tt-sab` (`v3/v262_controls.css`) are the only status-bar and home-indicator values. `build.py` rewrites every `env(safe-area-inset-*)` in shipped CSS to them, so never write a one-off `env()`.
-- **Edge to edge.** The game's background (art, felt, wood, sky) runs through the status bar and home-indicator zones. There is **no solid status-bar band**: no fixed or sticky opaque element that touches the top edge and spans at least 80% of the width (the harness `band()` check).
+- **Edge to edge.** The game's background (art, felt, wood, sky) runs through the status bar and home-indicator zones. There is **no solid status-bar band** on any screen, with no exceptions: no fixed or sticky opaque element that touches the top edge and spans at least 80% of the width (the harness `band()` check). Spoons currently breaks this rule; see [Known issues](#8-known-issues).
 - **The ~112px blur line.** iOS 26/27 blurs the top ~112px of a black-translucent Home Screen app. On a phone (top inset over 30px), `--tt-sat-c` becomes 100px. With the screen's own ~12px base offset, content therefore starts at ~112px. On iPad (inset 24) and desktop (inset 0) the offset stays at the real inset.
-- **Rule:** on iPhone, no interactive control sits above 112px. Measured topmost control on iPhone 402:
-  - Flip 7: 112
+- **Rule:** on iPhone, every interactive control sits **at or below 112px** (inclusive: a control whose top is exactly 112px passes). Measured topmost control on iPhone 402, all passing:
+  - Flip 7: 112 (exactly on the line: passes)
   - Rummikub: 116
   - Play, Friends, History and every Setup: 118
   - Qwirkle: 120
@@ -206,7 +206,7 @@ Use the device harness (`pwtest/device262.js` or the newest `deviceNN.js`, via `
 - every control at least 44px
 - the dock reads Undo | Leave | Log | Delete, with Undo disabled at start and no second Undo on screen
 - the nav reads Play / Tracker / Friends / History
-- on iPhone, no control above 112px
+- on iPhone, every control at or below 112px (inclusive)
 - with a sheet open, the dock and nav are hidden
 
 **Walk the flows,** not just the default screen:
@@ -228,13 +228,25 @@ Use with the tallyit-add-game skill and `docs/TEAM.md` → *Adding a game*.
 - [ ] Score shell id added to the 560px column list. No own `max-width` (§1.3).
 - [ ] The game's own Leave, Finish and Undo buttons are not shown. The dock provides all four actions (§1.1). Log goes through `TallyLogSheet`, with no extra actions (§1.6).
 - [ ] Skin values only: `body.theme-<key> #v262-ctl`, `.bottom-nav`, `.tt-dlg-card` and `#setup-screen.setup-theme-<key> { --st-sticky-bg }` (opaque) (§4).
-- [ ] The background runs edge to edge. No status-bar band. On iPhone 402, the first control is at or below 112px (§2).
+- [ ] The background runs edge to edge. No status-bar band. On iPhone 402, the first control is at or below 112px, inclusive (§2).
 - [ ] Every control is at least 44px, inputs use 16px text, icons are 1.75px-stroke SVG, and there is no emoji (§1.4, §3).
 - [ ] Any new sheet has `role="dialog" aria-modal="true"` or is added to `SHEETS`. Native dialogs are replaced by `#tt-dlg` (§1.5).
 - [ ] The Play tile uses official or approved art. The 6-column desktop grid still holds (§1.8).
 - [ ] Accent text is at least 4.5:1 in Setup and scoring (rule 13).
 - [ ] Device sweep at all four sizes (§6). Anti-slop pass or fail for each rule (§5). Screenshots attached to the report.
 - [ ] Rand approves the look before release. Only Release & QA merges, bumps `BUILD` and `CACHE_NAME`, and deploys.
+
+---
+
+## 8. Known issues
+
+These are bugs to fix, not exceptions to the rules above.
+
+| Screen | Issue | Rule broken | Status |
+| --- | --- | --- | --- |
+| Spoons score screen | `.sp-topbar` is a solid status-bar band: 402 × 124 on iPhone 402, `rgb(181, 125, 67)`, touching the top edge | §2 no solid status-bar band (absolute) | To be fixed; on the backlog |
+
+Do not copy this pattern into a new game. Remove the row here when the fix ships.
 
 ---
 
