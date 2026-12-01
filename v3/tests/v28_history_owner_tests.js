@@ -338,6 +338,92 @@ t('sync: local-only game (no shared id) edit stays local, no cloud calls', async
   assert.ok(r.ok); assert.ok(!r.sync); assert.ok(!pend(s.local())); assert.strictEqual(s.net.updates.length, 0);
 });
 
+// ---- v28 follow-up 2: terminal errors and the retry cap ----
+function captureWarn(s) { const warns = []; s.g.console = { ...console, warn: (...a) => warns.push(a.map(String).join(' ')) }; return warns; }
+const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
+async function editViaSheet(s, a, net) {
+  const want = { ...s.net }; s.net.detail = 'offline';            // the cloud copy fails to load when the sheet opens
+  await s.H.open(LID);
+  s.net.detail = (net && net.detail) || want.detail; s.net.update = (net && net.update) || want.update;
+  const d = s.H._state().data;
+  const r = await s.H.commitEdit(d, edited(d.record, a, 7));
+  s.H._state().data = r.data;
+  return r;
+}
+t('cap: invalid_payload is terminal -> flag cleared, local edit kept, console.warn, nothing shown, never resent', async () => {
+  const s = syncSetup({ detail: 'ok', update: 'invalid_payload' });
+  const warns = captureWarn(s);
+  const r = await editViaSheet(s, 31);
+  const res = await r.sync;
+  assert.strictEqual(res.status, 'dropped'); assert.strictEqual(res.error, 'invalid_payload');
+  assert.ok(!pend(s.local()), 'pending flag cleared'); assert.strictEqual(s.local().players[0].score, 31, 'local edit kept');
+  assert.strictEqual(s.local().meta.v28SyncDropped.reason, 'invalid_payload');
+  assert.strictEqual(warns.length, 1); assert.ok(/not synced/.test(warns[0]));
+  const v = s.H._state().data; assert.strictEqual(v.notice, ''); assert.strictEqual(v.pending, false); assert.strictEqual(v.canEdit, true);
+  const n = s.net.updates.length;
+  await s.H.syncPendingAll(true); s.H.decorate(); await tick(20);
+  assert.strictEqual(s.net.updates.length, n, 'not resent on later loads');
+});
+t('cap: invalid_input (server-side payload check) is terminal too', async () => {
+  const s = syncSetup({ detail: 'ok', update: 'invalid_input' }); captureWarn(s);
+  const res = await (await editViaSheet(s, 32)).sync;
+  assert.strictEqual(res.status, 'dropped'); assert.ok(!pend(s.local())); assert.strictEqual(s.local().players[0].score, 32);
+});
+t('cap: not_found is terminal -> flag cleared, local edit kept, console.warn, never resent', async () => {
+  const s = syncSetup({ detail: 'not_found', update: 'not_found' });
+  const warns = captureWarn(s);
+  const r = await editViaSheet(s, 33);
+  const res = await r.sync;
+  assert.strictEqual(res.status, 'dropped'); assert.strictEqual(res.error, 'not_found');
+  assert.ok(!pend(s.local())); assert.strictEqual(s.local().players[0].score, 33); assert.strictEqual(warns.length, 1);
+  assert.strictEqual(s.H._state().data.notice, ''); assert.strictEqual(s.H._state().data.canEdit, true);
+  const n = s.net.updates.length;
+  await s.H.syncPendingAll(true);
+  assert.strictEqual(s.net.updates.length, n);
+});
+t('cap: offline retries stop after 20 failed attempts (counted on the record), then terminal', async () => {
+  const s = syncSetup({ detail: 'offline' });
+  const warns = captureWarn(s);
+  const r = await editViaSheet(s, 34);
+  let res = await r.sync;
+  assert.strictEqual(res.status, 'pending', JSON.stringify(res)); assert.strictEqual(pend(s.local()).tries, 1, JSON.stringify(pend(s.local())));
+  for (let i = 2; i < 20; i++) { res = await s.H.syncPending(LID); assert.strictEqual(res.status, 'pending'); assert.strictEqual(pend(s.local()).tries, i); }
+  assert.strictEqual(warns.length, 0);
+  res = await s.H.syncPending(LID); // 20th failure
+  assert.strictEqual(res.status, 'dropped'); assert.strictEqual(res.error, 'max_retries');
+  assert.ok(!pend(s.local())); assert.strictEqual(s.local().players[0].score, 34); assert.strictEqual(warns.length, 1);
+  assert.strictEqual(s.local().meta.v28SyncDropped.tries, 20);
+  s.net.detail = 'ok';
+  await s.H.syncPendingAll(true);
+  assert.strictEqual(s.net.updates.length, 0, 'not resent after the cap');
+});
+t('cap: an edit older than 7 days is dropped without any network call; a 6-day-old one still retries', async () => {
+  let s = syncSetup({ detail: 'ok', localMeta: { v28PendingEdit: { at: daysAgo(7.01), sharedId: SID, base: null, tries: 3 } } });
+  const warns = captureWarn(s);
+  s.local().players[0].score = 35;
+  let calls = 0; const gd = s.g.TallyItV26Backend.getGameDetail; s.g.TallyItV26Backend.getGameDetail = (...a) => { calls++; return gd(...a); };
+  let res = await s.H.syncPending(LID);
+  assert.strictEqual(res.status, 'dropped'); assert.strictEqual(res.error, 'expired'); assert.strictEqual(calls, 0); assert.strictEqual(s.net.updates.length, 0);
+  assert.ok(!pend(s.local())); assert.strictEqual(s.local().players[0].score, 35); assert.strictEqual(warns.length, 1);
+  s = syncSetup({ detail: 'offline', localMeta: { v28PendingEdit: { at: daysAgo(6), sharedId: SID, base: null, tries: 3 } } });
+  captureWarn(s);
+  res = await s.H.syncPending(LID);
+  assert.strictEqual(res.status, 'pending'); assert.strictEqual(pend(s.local()).tries, 4);
+  s.net.detail = 'ok';
+  res = await s.H.syncPending(LID);
+  assert.strictEqual(res.status, 'synced'); assert.ok(!pend(s.local()));
+});
+t('cap: a new edit after a dropped one starts a fresh pending sync with its own count', async () => {
+  const s = syncSetup({ detail: 'offline', localMeta: { v28SyncDropped: { reason: 'max_retries' } } });
+  captureWarn(s);
+  const r = await editViaSheet(s, 36);
+  await r.sync;
+  assert.strictEqual(pend(s.local()).tries, 1);
+  s.net.detail = 'ok';
+  const res = await s.H.syncPending(LID);
+  assert.strictEqual(res.status, 'synced'); assert.ok(!JSON.stringify(s.cloud.payload).includes('v28SyncDropped'), 'flags never uploaded');
+});
+
 let finished = false;
 process.on('beforeExit', () => { if (!finished) { console.log('FAIL test run stalled (a getGame promise never settled)'); process.exitCode = 1; } });
 (async () => {

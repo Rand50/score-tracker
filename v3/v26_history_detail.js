@@ -145,6 +145,9 @@
   // Both changed (cloud edited_at moved past base): the newer edit wins by time (pending.at vs cloud edited_at).
   const PENDING = 'v28PendingEdit';
   const REFUSED = ['forbidden', 'not_owner', 'seat_deleted', 'game_deleted', 'deleted', 'account_deleted'];
+  // Terminal (never resent): the cloud cannot take this edit. The device keeps the edit; the pending flag is cleared; console.warn only.
+  const TERMINAL = ['invalid_payload', 'invalid_input', 'not_found'];
+  const MAX_TRIES = 20, MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;   // network / offline retries: 20 failed attempts or 7 days, whichever first
   const tsOf = (v) => { const t = Date.parse(v || ''); return Number.isFinite(t) ? t : 0; };
   const pendingOf = (rec) => (rec && rec.meta && rec.meta[PENDING] && rec.meta[PENDING].at ? rec.meta[PENDING] : null);
   function pendingWins(rec, game) {
@@ -154,7 +157,7 @@
     if (p.base && cloudAt <= tsOf(p.base)) return true;               // cloud unchanged since this edit was made
     return tsOf(p.at) >= cloudAt;                                     // both changed: newest wins
   }
-  const withoutSyncMeta = (rec) => { const o = clone(rec) || {}; if (o.meta) { o.meta = { ...o.meta }; delete o.meta[PENDING]; delete o.meta.v28SyncRefused; delete o.meta.v28CloudEditedAt; } return o; };
+  const withoutSyncMeta = (rec) => { const o = clone(rec) || {}; if (o.meta) { o.meta = { ...o.meta }; delete o.meta[PENDING]; delete o.meta.v28SyncRefused; delete o.meta.v28CloudEditedAt; delete o.meta.v28SyncDropped; } return o; };
   function cloudEdit(before, after, sharedId) {
     const e = TOOLS.sharedEdit(withoutSyncMeta(before), withoutSyncMeta(after));
     if (e && typeof e === 'object' && e.game && sharedId) e.game_id = String(sharedId); // the device copy's id is not the cloud id
@@ -176,6 +179,39 @@
       if (!first || !p0) return { ok: true, status: 'none' };
       const sid = String(p0.sharedId || first.sharedGameId || '');
       if (!sid || !ADAPTER.user()) return { ok: false, status: 'pending', error: 'not_signed_in' };
+      if (Date.now() - tsOf(p0.at) >= MAX_AGE_MS) return dropPending(key, p0, sid, 'expired');
+      const res = await attemptSync(key, sid);
+      if (res.status !== 'pending' || res.error === 'edited_again') return res;
+      if (TERMINAL.includes(String(res.error))) return dropPending(key, p0, sid, res.error);
+      return countRetry(key, p0, sid, res);
+    })();
+    inflight[key] = run;
+    const done = () => { if (inflight[key] === run) delete inflight[key]; };
+    run.then(done, done);
+    return run;
+  }
+  // v28: stop resending an edit the cloud will not take; the device keeps the edit, nothing is shown to the user
+  function dropPending(key, p0, sid, reason) {
+    const cur = ADAPTER.local(key), p = pendingOf(cur);
+    if (cur && p && p.at === p0.at) {
+      const next = clone(cur); next.meta = { ...next.meta, v28SyncDropped: { at: new Date().toISOString(), reason, editAt: p.at, tries: Math.max(Number(p.tries) || 0, Number(p0.tries) || 0) } };
+      delete next.meta[PENDING];
+      ADAPTER.saveLocal(key, stripUi(next));
+    }
+    try { const c = global.console; if (c && c.warn) c.warn('[TallyIt v28] History edit not synced to the cloud (' + reason + '); stopped retrying and kept the copy on this device.', { game: sid, local: key, editAt: p0.at }); } catch (_) {}
+    return { ok: false, status: 'dropped', error: reason, sharedId: sid };
+  }
+  function countRetry(key, p0, sid, res) {
+    const cur = ADAPTER.local(key), p = pendingOf(cur);
+    if (!cur || !p || p.at !== p0.at) return res;                     // edited again meanwhile: the new edit starts its own count
+    const tries = (Number(p.tries) || 0) + 1;
+    if (tries >= MAX_TRIES) return dropPending(key, { ...p, tries }, sid, 'max_retries');
+    if (Date.now() - tsOf(p.at) >= MAX_AGE_MS) return dropPending(key, { ...p, tries }, sid, 'expired');
+    const next = clone(cur); next.meta = { ...next.meta, [PENDING]: { ...p, tries, lastTry: new Date().toISOString() } };
+    ADAPTER.saveLocal(key, stripUi(next));
+    return { ...res, tries };
+  }
+  async function attemptSync(key, sid) {
       for (let attempt = 0; attempt < 2; attempt++) {
         const r = await ADAPTER.getDetail(sid);
         let game = null;
@@ -209,11 +245,6 @@
         return { ok: false, status: 'pending', error: u.error || 'error' };
       }
       return { ok: false, status: 'pending', error: 'conflict' };
-    })();
-    inflight[key] = run;
-    const done = () => { if (inflight[key] === run) delete inflight[key]; };
-    run.then(done, done);
-    return run;
   }
   let lastSweep = 0;
   function syncPendingAll(force) {
@@ -234,6 +265,8 @@
       else if (local) S.data = { ...S.data, record: clone(local), original: clone(local), pending: false, notice: '' };
     } else if (res.status === 'refused') {
       S.data = { ...S.data, record: clone(local || S.data.record), original: clone(local || S.data.record), canEdit: false, pending: false, notice: 'Only the player who recorded this game can edit it.' };
+    } else if (res.status === 'dropped') {
+      S.data = { ...S.data, pending: false, notice: '' };             // terminal: console.warn only, nothing shown
     } else if (res.status === 'pending') {
       S.data = { ...S.data, pending: true, notice: 'Saved on this device. It will sync to the cloud when you are back online.' };
     } else return;
