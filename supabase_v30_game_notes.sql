@@ -45,6 +45,9 @@
 --       The photo must already be uploaded (upload first, then write the reference).
 --   has_note(games), has_photo(games): PostgREST computed fields for History rows (select=...,has_note,has_photo);
 --     true only when the caller may view the note.
+--   list_feed_games(p_before_posted_at, p_before_id, p_limit default 20, max 50) -> {ok, games[], next_cursor}:
+--     Friends Feed (section 11). Indexes idx_games_feed_recorder, idx_game_participants_feed;
+--     game_participants.game_posted_at = trigger-kept copy of games.posted_at (seat-side feed key).
 --   v29 hooks (redefined, same signatures): delete_my_account_prepare now clears the user's notes
 --     and photos first and returns photo_paths[] (all queued trash paths for that user, so a retry
 --     returns them again until the Edge Function removes them); _v29_profiles_before_delete
@@ -79,6 +82,13 @@
 --     supabase_v26_favorites_game_edit.sql's get_game_detail only if v30 is fully dropped.
 --   - games.is_posted: drop trigger trg_v30_games_guard_posted, drop function set_game_posted(uuid,boolean),
 --     _v30_games_guard_posted(); dropping the column loses who posted what (needs Rand's approval).
+--   - Friends Feed (section 11), safe at any time (read-only, no data): drop function
+--     public.list_feed_games(timestamptz,uuid,int), public._v30_feed_item(uuid,uuid), public._v30_note_excerpt(text);
+--     drop trigger trg_v30_seat_posted_at on public.game_participants, trg_v30_games_sync_seat_posted on public.games;
+--     drop function public._v30_seat_posted_at(), public._v30_games_sync_seat_posted();
+--     drop index if exists public.idx_games_feed_recorder, public.idx_game_participants_feed;
+--     alter table public.game_participants drop column if exists game_posted_at (derived copy, no data lost).
+--     The client's listFeedGames then gets a missing-function error and shows the feed as unavailable.
 --   - Once notes or photos exist, dropping game_notes destroys them and leaves orphan objects:
 --     remove the objects first (Storage API, service role), then drop. Needs Rand's approval.
 -- =============================================================================
@@ -934,3 +944,192 @@ end;
 $$;
 revoke all on function public.get_game_detail(uuid) from public;
 grant execute on function public.get_game_detail(uuid) to anon, authenticated;
+
+-- =============================================================================
+-- 11. Friends Feed (inside the Friends tab; Rand 2026-12-01). Manager's calls 2026-12-01:
+--     the caller's own recorded games are excluded; a friend's game is included even when a
+--     non-friend recorded it (UI shows "with X"); no new-post dot / read state in v1.
+-- =============================================================================
+-- list_feed_games(p_before_posted_at, p_before_id, p_limit default 20, clamped 1..50)
+--   -> {ok:true, games:[...], next_cursor:{posted_at, id} | null}   (no total)
+--    | {ok:false, error:'not_signed_in'|'invalid_input', message}
+-- Membership (equals _v30_can_view_game_note AND is_posted AND created_by is distinct from caller):
+--   posted, not recorded by the caller, and either the caller has a live seat in it, or the caller
+--   is an ACCEPTED friend of a player (recorder, or a seat with user_id and deleted_at null).
+--   Group membership never counts. Set-based: one friend list, an index range per friend for
+--   "recorded by a friend" (idx_games_feed_recorder), the live-seat index for "a friend sat in it",
+--   union = one row per game. Order posted_at desc, id desc; keyset strictly before the cursor.
+--   A re-post (unpost then post) gets a new posted_at and moves back to the top.
+-- Item = list_friend_games summary without note, photo_path, recorder_id, can_edit, plus
+--   recorder_is_friend, via_friend_name (null when the recorder is a friend; otherwise the seat
+--   name of one friend who played, first by lower(name), then seat order), note_excerpt (<= 200
+--   chars, cut at a word boundary when possible), note_truncated. thumb_path, posted_at,
+--   recorder_name, i_played come from the summary. No account ids.
+create index if not exists idx_games_feed_recorder
+  on public.games (created_by, posted_at desc, id desc) where is_posted;
+-- Seat-side feed key. "A friend sat in it" cannot be ordered by posted_at through an index on
+-- game_participants alone (posted_at lives on games), which at 200 friends x 500 posts meant joining
+-- ~200k seats per page (~420 ms). game_participants.game_posted_at mirrors games.posted_at
+-- (null while unposted), maintained ONLY by triggers: a seat copies it from its game on every
+-- insert/update (clients cannot set it), and a games posted_at change rewrites its seats.
+-- Then each friend is one short index range, like idx_games_feed_recorder.
+alter table public.game_participants add column if not exists game_posted_at timestamptz;
+create index if not exists idx_game_participants_feed
+  on public.game_participants (user_id, game_posted_at desc, game_id desc)
+  where user_id is not null and deleted_at is null and game_posted_at is not null;
+
+create or replace function public._v30_seat_posted_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.game_posted_at := (select g.posted_at from public.games g where g.id = new.game_id);
+  return new;
+end;
+$$;
+revoke all on function public._v30_seat_posted_at() from public, anon, authenticated;
+drop trigger if exists trg_v30_seat_posted_at on public.game_participants;
+create trigger trg_v30_seat_posted_at
+  before insert or update on public.game_participants
+  for each row execute function public._v30_seat_posted_at();
+
+create or replace function public._v30_games_sync_seat_posted()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.game_participants set game_posted_at = new.posted_at
+   where game_id = new.id and game_posted_at is distinct from new.posted_at;
+  return null;
+end;
+$$;
+revoke all on function public._v30_games_sync_seat_posted() from public, anon, authenticated;
+drop trigger if exists trg_v30_games_sync_seat_posted on public.games;
+create trigger trg_v30_games_sync_seat_posted
+  after update of is_posted, posted_at on public.games
+  for each row when (old.posted_at is distinct from new.posted_at)
+  execute function public._v30_games_sync_seat_posted();
+
+-- backfill (no-op on re-apply)
+update public.game_participants gp set game_posted_at = g.posted_at
+  from public.games g where g.id = gp.game_id and gp.game_posted_at is distinct from g.posted_at;
+
+create or replace function public._v30_note_excerpt(p_note text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select case
+    when p_note is null then null
+    when char_length(p_note) <= 200 then p_note
+    when substr(p_note, 201, 1) ~ '\s' then rtrim(left(p_note, 200))
+    else coalesce(nullif(rtrim(regexp_replace(left(p_note, 200), '\s+\S*$', '')), ''), left(p_note, 200))
+  end
+$$;
+revoke all on function public._v30_note_excerpt(text) from public, anon, authenticated;
+
+create or replace function public._v30_feed_item(p_game_id uuid, p_uid uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with s as (select public._v30_game_summary(p_game_id, p_uid) j),
+  g as (select created_by from public.games where id = p_game_id),
+  rf as (select (g.created_by is not null and public._v24_are_friends(p_uid, g.created_by)) as ok from g),
+  n as (select note from public.game_notes where game_id = p_game_id)
+  select (s.j - 'note' - 'photo_path' - 'recorder_id' - 'can_edit')
+    || jsonb_build_object(
+         'recorder_is_friend', rf.ok,
+         'via_friend_name', case when rf.ok then null else (
+            select gp.display_name from public.game_participants gp
+             where gp.game_id = p_game_id and gp.user_id is not null and gp.deleted_at is null
+               and gp.user_id <> p_uid
+               and exists (select 1 from public.friendships f where f.status = 'accepted'
+                            and ((f.requester_id = p_uid and f.addressee_id = gp.user_id)
+                              or (f.addressee_id = p_uid and f.requester_id = gp.user_id)))
+             order by lower(gp.display_name), gp.seat_order, gp.id limit 1) end,
+         'note_excerpt', public._v30_note_excerpt((select note from n)),
+         'note_truncated', coalesce(char_length((select note from n)) > 200, false))
+  from s, rf
+$$;
+revoke all on function public._v30_feed_item(uuid, uuid) from public, anon, authenticated;
+
+create or replace function public.list_feed_games(
+  p_before_posted_at timestamptz default null,
+  p_before_id uuid default null,
+  p_limit int default 20
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_limit int := least(greatest(coalesce(p_limit, 20), 1), 50);
+  v_bid uuid := coalesce(p_before_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid);
+  v_ids uuid[];
+  v_ats timestamptz[];
+  v_more boolean;
+  v_games jsonb;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if p_before_id is not null and p_before_posted_at is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'message', 'Cursor needs posted_at and id.');
+  end if;
+
+  with fr as (
+    select case when f.requester_id = v_uid then f.addressee_id else f.requester_id end as fid
+      from public.friendships f
+     where f.status = 'accepted' and (f.requester_id = v_uid or f.addressee_id = v_uid)
+  ), c as (
+    -- recorded by a friend: one index range per friend, top (limit+1) each
+    select x.id, x.posted_at
+      from fr cross join lateral (
+        select g.id, g.posted_at from public.games g
+         where g.created_by = fr.fid and g.is_posted and fr.fid <> v_uid
+           and (p_before_posted_at is null or (g.posted_at, g.id) < (p_before_posted_at, v_bid))
+         order by g.posted_at desc, g.id desc
+         limit v_limit + 1) x
+    union
+    -- a friend (or the caller) has a live seat, not recorded by the caller: one index range per
+    -- person on idx_game_participants_feed, distinct games, top (limit+1) each
+    select y.id, y.posted_at
+      from (select fid from fr union select v_uid) u
+      cross join lateral (
+        select distinct gp.game_id as id, gp.game_posted_at as posted_at
+          from public.game_participants gp
+          join public.games g on g.id = gp.game_id and g.is_posted and g.created_by is distinct from v_uid
+         where gp.user_id = u.fid and gp.deleted_at is null and gp.game_posted_at is not null
+           and (p_before_posted_at is null or (gp.game_posted_at, gp.game_id) < (p_before_posted_at, v_bid))
+         order by gp.game_posted_at desc, gp.game_id desc
+         limit v_limit + 1) y
+  ), pg as (
+    select id, posted_at from c order by posted_at desc, id desc limit v_limit + 1
+  )
+  select array_agg(id order by posted_at desc, id desc), array_agg(posted_at order by posted_at desc, id desc)
+    into v_ids, v_ats from pg;
+
+  v_more := coalesce(cardinality(v_ids), 0) > v_limit;
+  if v_more then
+    v_ids := v_ids[1:v_limit]; v_ats := v_ats[1:v_limit];
+  end if;
+  select coalesce(jsonb_agg(public._v30_feed_item(u.id, v_uid) order by u.o), '[]'::jsonb)
+    into v_games from unnest(coalesce(v_ids, '{}')) with ordinality as u(id, o);
+
+  return jsonb_build_object('ok', true, 'games', v_games,
+    'next_cursor', case when v_more then jsonb_build_object('posted_at', v_ats[v_limit], 'id', v_ids[v_limit]) end);
+end;
+$$;
+revoke all on function public.list_feed_games(timestamptz, uuid, int) from public, anon;
+grant execute on function public.list_feed_games(timestamptz, uuid, int) to authenticated;
