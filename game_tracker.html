@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0c0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"> <!-- kept on purpose (v26.2.1): only black-translucent lets each game's background run under the status bar; iOS 26/27 then blurs the top ~112px, so every interactive element starts below that line (--tt-sat-c in v262_controls.css) -->
-<meta name="score-tracker-build" content="v27-history-list-v263-2026-11-28">
+<meta name="score-tracker-build" content="v27-catan-board-v27h-2026-11-30">
 <meta name="apple-mobile-web-app-title" content="TallyIt">
 <title>TallyIt — Score Tracker</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
@@ -2268,6 +2268,8 @@ body.theme-carcassonne #app-shell > .bottom-nav { padding-left: 4px; padding-rig
   align-items: center;
   justify-content: center;
   gap: 0.42rem;
+  box-sizing: border-box;
+  min-height: 44px;
   padding: 0.48rem 0.8rem;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -2321,6 +2323,8 @@ body.theme-catan .dice-open-btn {
   letter-spacing: 0.8px;
   text-transform: uppercase;
   padding: 0.5rem 0.85rem;
+  min-height: 44px;
+  box-sizing: border-box;
   border-radius: 8px;
 }
 
@@ -12619,9 +12623,92 @@ body.theme-qwirkle .v26-hist-sheet { --v27-del: #ff8a80; --v27-dice: #838b9d; --
 body.theme-spoons .v26-hist-sheet { --v27-del: #fff0ee; --v27-dice: #fff9ee; --v27-link: #fff3d0; }
 
 </style>
+<style id="v27-catan-board-css">
+
+#v27-cb-sheet {
+  --v27-cb-ink: #2b1a0d; --v27-cb-cream: #f6e6bd; --v27-cb-soft: #dcc9a0; --v27-cb-muted: #cdb88c; --v27-cb-gold: #c99a3e; --v27-cb-gold-line: #8a6524;
+  --v27-cb-caps: 'Cinzel', 'Marcellus', Georgia, serif; --v27-cb-body: 'Crimson Text', Georgia, 'Times New Roman', serif;
+  --v27-cb-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --v27-cb-parch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .24 0 0 0 0 .1 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"), radial-gradient(ellipse at 50% 45%, #efdcb2 0%, #e4cc99 50%, #cfae74 92%, #c29e62 100%);
+  position: fixed; inset: 0; z-index: 9000; display: flex; align-items: stretch; justify-content: center;
+  color: var(--v27-cb-cream); font-family: var(--v27-cb-body); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+}
+#v27-cb-sheet[hidden] { display: none !important; }
+.v27-cb-scrim { position: absolute; inset: 0; background: #120a04; }
+.v27-cb-panel {
+  position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
+  background: #24160b url('./assets/catan/wood-bg.svg') center top / cover no-repeat;
+}
+.v27-cb-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(var(--tt-sat, 0px) + 8px) 14px 8px 16px; }
+.v27-cb-head-tx { min-width: 0; }
+.v27-cb-eyebrow { font: 700 12px/1.25 var(--v27-cb-caps); letter-spacing: 1.4px; text-transform: uppercase; color: var(--v27-cb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v27-cb-title { margin: 2px 0 0; font: 700 20px/1.15 var(--v27-cb-caps); letter-spacing: 1.4px; text-transform: uppercase; color: var(--v27-cb-cream); }
+.v27-cb-size-hint { margin: 8px 0 0; font: 400 14px/1.35 var(--v27-cb-body); color: var(--v27-cb-soft); max-width: 28em; }
+.v27-cb-size-hint[hidden] { display: none; }
+.v27-cb-x {
+  appearance: none; -webkit-appearance: none; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; margin: 0;
+  border-radius: 12px; border: 1px solid rgba(201,154,62,.45); background: transparent; color: #f0cf7a; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.v27-cb-x svg { width: 20px; height: 20px; display: block; }
+.v27-cb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.v27-cb-boardwrap { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 8px; }
+.v27-cb-svg { width: 100%; height: 100%; display: block; }
+.v27-cb-side { flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px calc(var(--tt-sab, 0px) + 12px); }
+.v27-cb-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: #1b1007; border: 1px solid #5b3e1d; }
+.v27-cb-seg-btn {
+  appearance: none; -webkit-appearance: none; height: 44px; margin: 0; padding: 0 8px; border-radius: 9px; border: 1px solid transparent; background: transparent; cursor: pointer;
+  color: #d8c598; font: 700 14px/1 var(--v27-cb-caps); letter-spacing: 1.2px; text-transform: uppercase; -webkit-tap-highlight-color: transparent;
+}
+.v27-cb-seg-btn[aria-checked="true"] { background: var(--v27-cb-parch); color: var(--v27-cb-ink); border-color: #5b3e1d; }
+.v27-cb-seg-btn:focus-visible, .v27-cb-primary:focus-visible, .v27-cb-x:focus-visible { outline: 2px solid #f0cf7a; outline-offset: 2px; }
+.v27-cb-help { margin: 0; font: 400 15px/1.3 var(--v27-cb-body); color: var(--v27-cb-soft); }
+.v27-cb-primary {
+  appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 50px; margin: 0; padding: 0 12px;
+  border-radius: 12px; border: 1px solid var(--v27-cb-gold-line); background: var(--v27-cb-gold); color: var(--v27-cb-ink); cursor: pointer;
+  font: 700 15px/1 var(--v27-cb-caps); letter-spacing: 1.6px; text-transform: uppercase; -webkit-tap-highlight-color: transparent;
+}
+.v27-cb-primary svg { width: 20px; height: 20px; flex: 0 0 auto; }
+.v27-cb-primary:active, .v27-cb-seg-btn:active, .v27-cb-x:active { transform: scale(.98); }
+.v27-cb-fact { display: none; margin: 0; font: 400 14px/1.35 var(--v27-cb-body); color: #bba982; }
+.v27-cb-error { margin: 0; padding: 10px 12px; border-radius: 10px; background: #3a160b; border: 1px solid #a5482a; color: #ffd9c9; font: 600 15px/1.3 var(--v27-cb-body); }
+.v27-cb-error[hidden] { display: none; }
+.v27-cb-code { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 700 12px/1.25 var(--v27-cb-caps); letter-spacing: 1.4px; text-transform: uppercase; color: var(--v27-cb-muted); }
+.v27-cb-code[hidden] { display: none; }
+.v27-cb-code-v { font: 700 16px/1 var(--v27-cb-caps); letter-spacing: 2px; color: #f0c66c; font-variant-numeric: tabular-nums; text-transform: none; }
+#v27-cb-board-btn[hidden] { display: none !important; }
+
+.v27-cb-tablet, .v27-cb-desk { align-items: center; padding: calc(var(--tt-sat, 0px) + 24px) 24px calc(var(--tt-sab, 0px) + 24px); box-sizing: border-box; }
+.v27-cb-tablet .v27-cb-scrim, .v27-cb-desk .v27-cb-scrim { background: rgba(14, 8, 3, .8); }
+.v27-cb-tablet .v27-cb-panel, .v27-cb-desk .v27-cb-panel { border-radius: 14px; border: 1px solid #1a0f06; box-shadow: inset 0 1px 0 rgba(255,214,150,.22), 0 24px 60px rgba(0,0,0,.6); background-size: 700px auto; }
+.v27-cb-tablet .v27-cb-panel { width: 700px; max-width: 100%; height: 1020px; max-height: 100%; }
+.v27-cb-tablet .v27-cb-head, .v27-cb-desk .v27-cb-head { padding: 14px 16px 8px 20px; }
+.v27-cb-tablet .v27-cb-boardwrap { padding: 0 24px; }
+.v27-cb-tablet .v27-cb-side { padding: 12px 24px 24px; }
+
+.v27-cb-desk .v27-cb-panel { width: 1120px; max-width: 100%; height: 720px; max-height: 100%; }
+.v27-cb-desk .v27-cb-body { flex-direction: row; gap: 24px; padding: 0 20px 20px; }
+.v27-cb-desk .v27-cb-boardwrap { padding: 0; }
+.v27-cb-desk .v27-cb-side { width: 340px; gap: 14px; padding: 6px 0 0; }
+.v27-cb-desk .v27-cb-fact { display: block; margin-top: auto; }
+
+.v27-cb-entry-wrap[hidden] { display: none !important; }
+.v27-cb-entry { justify-content: flex-start !important; gap: 12px; min-height: 64px; text-align: left; }
+.v27-cb-entry-ic { width: 20px; height: 20px; flex: 0 0 auto; color: #8a3418; }
+.v27-cb-entry-tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.v27-cb-entry-label { font-weight: 600; }
+.v27-cb-entry-sub { font-size: 14px; line-height: 1.25; font-weight: 400; opacity: .85; }
+.v27-cb-entry-chev { width: 18px; height: 18px; flex: 0 0 auto; opacity: .7; }
+.v27-cb-board-btn { order: 2; }
+
+
+
+body.theme-catan #catan-dice-slot.has-dice, body.theme-catan #catan-dice-slot.v27-cb-has-board { display: flex; justify-content: center; align-items: center; gap: 10px; }
+body.theme-catan #catan-dice-slot .v27-cb-board-btn svg { color: #f0c66c; }
+
+</style>
 </head>
 <body>
-<!-- Build: v27-history-list-v263-2026-11-28 -->
+<!-- Build: v27-catan-board-v27h-2026-11-30 -->
 
 <!-- Login: starts hidden until getSession() resolves -->
 <section id="login-view" class="auth-hidden" hidden aria-label="Sign in to Score Tracker">
@@ -36553,6 +36640,793 @@ if ('serviceWorker' in navigator) {
   };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<!-- v27 Catan board generator (UI). Mounted once before </body> by build.py. Zero emoji; 1.75px-stroke inline SVG icons.
+     The two templates are cloned by v27_catan_board.js into the Catan Setup (after Customize Rules) and the Catan tracker dice slot. -->
+<template id="v27-cb-tpl-row">
+  <div class="v22-hr-wrap v27-cb-entry-wrap" id="v27-cb-entry-wrap" hidden>
+    <button type="button" class="v22-hr-toggle v27-cb-entry" id="v27-cb-entry" aria-haspopup="dialog" aria-controls="v27-cb-sheet">
+      <svg class="v27-cb-entry-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3.3"/></svg>
+      <span class="v27-cb-entry-tx"><span class="v27-cb-entry-label">Generate board</span><span class="v27-cb-entry-sub" id="v27-cb-entry-sub">Shuffle the island for this table</span></span>
+      <svg class="v27-cb-entry-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+    </button>
+  </div>
+</template>
+<template id="v27-cb-tpl-btn">
+  <button type="button" id="v27-cb-board-btn" class="dice-open-btn v27-cb-board-btn" aria-haspopup="dialog" aria-controls="v27-cb-sheet" aria-label="Open board generator">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3.3"/></svg>
+    <span>Board</span>
+  </button>
+</template>
+<div id="v27-cb-sheet" class="v27-cb-sheet" hidden>
+  <div class="v27-cb-scrim" id="v27-cb-scrim"></div>
+  <div class="v27-cb-panel" role="dialog" aria-modal="true" aria-labelledby="v27-cb-title" aria-describedby="v27-cb-help">
+    <header class="v27-cb-head">
+      <div class="v27-cb-head-tx">
+        <div class="v27-cb-eyebrow" id="v27-cb-eyebrow">Catan</div>
+        <h2 class="v27-cb-title" id="v27-cb-title">Board generator</h2>
+        <p class="v27-cb-size-hint" id="v27-cb-size-hint" hidden>Base board fits 3-4 players. Pick the 5-6 Player version for a bigger board.</p>
+      </div>
+      <button type="button" class="v27-cb-x" id="v27-cb-close" aria-label="Close board generator">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+    <div class="v27-cb-body">
+      <div class="v27-cb-boardwrap" id="v27-cb-board" aria-live="polite"></div>
+      <div class="v27-cb-side">
+        <p class="v27-cb-code" id="v27-cb-code" hidden><span>Board code</span><span class="v27-cb-code-v" id="v27-cb-code-v"></span></p>
+        <p class="v27-cb-error" id="v27-cb-error" role="alert" hidden>The board could not be built. Tap Regenerate to try again.</p>
+        <div class="v27-cb-seg" role="radiogroup" aria-label="Layout style">
+          <button type="button" role="radio" class="v27-cb-seg-btn" data-mode="random" aria-checked="false">Random</button>
+          <button type="button" role="radio" class="v27-cb-seg-btn" data-mode="balanced" aria-checked="true">Balanced</button>
+        </div>
+        <p class="v27-cb-help" id="v27-cb-help">Rulebook rules, plus no three tiles of one resource joined together. Pairs are fine.</p>
+        <button type="button" class="v27-cb-primary" id="v27-cb-regen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.2"/><path d="M4 4.5v3.8h3.8"/><path d="M4 13a8 8 0 0 0 14.5 4.2"/><path d="M20 19.5v-3.8h-3.8"/></svg>
+          <span>Regenerate</span>
+        </button>
+        <p class="v27-cb-fact" id="v27-cb-fact">Lay out the same tiles and numbers on the table, then close this. The Board button on the tracker brings the same island back.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="v27-catan-board-logic">
+/* ==========================================================================
+   TallyIt v27 - Catan board generator (window.TallyItCatanBoard + module.exports)
+   Pure logic: no DOM, no storage, no Date/Math.random except to pick a seed
+   when the caller does not pass one. Same seed + size + mode => same board.
+
+   OFFICIAL SOURCES (opened 28 Nov 2026)
+   - Base rules + Almanac (catan.com 2021-06 catan_base_rules_2020_200707.pdf, 2024-01 Almanac):
+       19 land hexes (4 wood/forest, 4 sheep/pasture, 4 wheat/fields, 3 brick/hills, 3 ore/mountains,
+       1 desert), 18 number tokens (2, 3x2, 4x2, 5x2, 6x2, 8x2, 9x2, 10x2, 11x2, 12), 9 harbor pieces
+       (4 generic 3:1 + one 2:1 per resource) "randomly placed, one on top of each harbor on the frame".
+       Robber starts in the desert.
+       Almanac, Set-up Variable Board, 4b "fully random": the red numbers (6 and 8) must never be on
+       adjacent hexes, AND no two adjacent hexes may carry the same number.
+   - 5-6 Player Extension (catan.com 2024-02 CATAN_5-6 Player Extension.pdf):
+       +11 hexes (1 desert, 2 each resource) => 30 hexes, 2 deserts; ONLY the extension's 28 number
+       tokens are used (2x2, 3x3, 4x3, 5x3, 6x3, 8x3, 9x3, 10x3, 11x3, 12x2); +2 harbor pieces
+       (1 generic 3:1, 1 wool 2:1) => 11 harbors "randomly placed on each harbor on the frame";
+       robber goes on any ONE desert. Illustration A shows rows 3-4-5-6-5-4-3.
+
+   GEOMETRY (matches the mockup generator UI already renders)
+   - Pointy-top hexes, rows laid out horizontally. Unit hex circumradius 1, centre-to-centre sqrt(3).
+   - x = (col - (rowLen-1)/2) * sqrt(3);  y = (row - (rows-1)/2) * 1.5.  Hex ids are row-major from 0.
+   - Perimeter edge k of a hex joins corner k and k+1 (corner angle -90 + 60k, clockwise on screen).
+     Perimeter edges are ordered clockwise starting at the NW edge of hex 0 (edge index 0).
+   - HARBOR SLOTS (perimeter edge indices; 1 harbor per edge, shown outside the coast):
+       base 3-4: [0,3,7,10,13,17,20,23,27]  (30 edges; 3-fold symmetric rhythm 3,4,3 | 3,4,3 | 3,4,3).
+                 Agrees with Catanatron BASE_MAP_TEMPLATE and JSettlers2 SOCBoard4p.
+       ext  5-6: [0,3,7,10,14,17,21,24,28,31,34] (38 edges). JSettlers2 SOCBoard6p
+                 port facings, clockwise from the upper-left hex. Edge 31 is the W edge of hex 12.
+                 Edge 5 is not a slot. Which TYPE sits on which slot is random (the rules say so).
+
+   RULES BY MODE (see RULES)
+   - random   : the Almanac's "fully random" method: no 6/8 adjacent (6-6, 8-8, 6-8) and no two equal
+                numbers adjacent. Resources, harbors, desert and robber are otherwise fully random.
+   - balanced : random + no connected group of 3 or more hexes of the same resource (pairs allowed).
+                No pip cap, no special 2/12 rule. Deserts carry no token.
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  var VERSION = 27;
+  var RES = ['wood', 'sheep', 'wheat', 'brick', 'ore'];
+  // Board codes drop 0/O/1/I/L. 31^6 still fits in a 6-char XXX-XXX code.
+  // Seeds are 0..SEED_SPACE-1 so every seed round-trips. Legacy base-36 codes are not decoded.
+  var CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  var SEED_SPACE = 887503681; // 31^6
+  var SQRT3 = Math.sqrt(3);
+
+  var RULES = {
+    random:   ['noAdjacentRed', 'noAdjacentSameNumber'],
+    balanced: ['noAdjacentRed', 'noAdjacentSameNumber', 'noSameResourceGroup']
+  };
+  var MODES = ['random', 'balanced'];
+
+  // ---- official content ----------------------------------------------------
+  var SPEC = {
+    '34': {
+      size: '34', label: '3-4 players', rows: [3, 4, 5, 4, 3],
+      resources: { wood: 4, sheep: 4, wheat: 4, brick: 3, ore: 3, desert: 1 },
+      tokens: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
+      harbors: { any: 4, wood: 1, sheep: 1, wheat: 1, brick: 1, ore: 1 },
+      harborEdges: [0, 3, 7, 10, 13, 17, 20, 23, 27]
+    },
+    '56': {
+      size: '56', label: '5-6 players', rows: [3, 4, 5, 6, 5, 4, 3],
+      resources: { wood: 6, sheep: 6, wheat: 6, brick: 5, ore: 5, desert: 2 },
+      tokens: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
+      harbors: { any: 5, wood: 1, sheep: 2, wheat: 1, brick: 1, ore: 1 },
+      harborEdges: [0, 3, 7, 10, 14, 17, 21, 24, 28, 31, 34]
+    }
+  };
+
+  function sumVals(o) { var s = 0; for (var k in o) s += o[k]; return s; }
+
+  // ---- seeded RNG (mulberry32) --------------------------------------------
+  function createRng(seed) {
+    var a = (seed >>> 0);
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(arr, rand) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rand() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function shuffleInPlace(a, rand) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(rand() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  // ---- seeds & board codes -------------------------------------------------
+  function seedCode(seed) {
+    var n = (seed >>> 0) % SEED_SPACE;
+    var c = '';
+    for (var i = 0; i < 6; i++) {
+      c = CODE_ALPHABET.charAt(n % 31) + c;
+      n = Math.floor(n / 31);
+    }
+    return c.slice(0, 3) + '-' + c.slice(3);
+  }
+  function parseSeedCode(code) {
+    // A raw integer still takes the old path: stringify, then parse if it is 1-6 base-36 digits.
+    if (typeof code === 'number') {
+      var raw = String(code).replace(/[\s-]/g, '').toUpperCase();
+      if (!/^[0-9A-Z]{1,6}$/.test(raw)) return null;
+      var parsed = parseInt(raw, 36);
+      return isFinite(parsed) ? parsed : null;
+    }
+    var c = String(code == null ? '' : code).trim().replace(/[\s-]/g, '').toUpperCase();
+    if (c.length < 1 || c.length > 6) return null;
+    var n = 0;
+    for (var i = 0; i < c.length; i++) {
+      var d = CODE_ALPHABET.indexOf(c.charAt(i));
+      if (d < 0) return null;
+      n = n * 31 + d;
+    }
+    return n;
+  }
+  function normalizeSeed(seed) {
+    if (typeof seed === 'string') {
+      var p = parseSeedCode(seed);
+      if (p != null) return p;
+      return null;
+    }
+    if (typeof seed === 'number' && isFinite(seed)) return Math.floor(Math.abs(seed)) % SEED_SPACE;
+    return null;
+  }
+  function randomSeed() { return Math.floor(Math.random() * SEED_SPACE); }
+
+  // ---- size helper ---------------------------------------------------------
+  function normalizeSize(size) {
+    var s = String(size == null ? '' : size).toLowerCase().replace(/[\s_-]/g, '');
+    if (s === '34' || s === 'base' || s === '3' || s === '4') return '34';
+    if (s === '56' || s === 'ext' || s === 'extension' || s === '5' || s === '6') return '56';
+    return null;
+  }
+  // Version picker labels: 'Base (to 10 VP)', 'Cities & Knights (to 13 VP)', 'Seafarers (to 12 VP)',
+  // '5-6 Player (to 10 VP)'. A recognised version wins; otherwise 5+ players => 5-6 board.
+  function sizeFor(version, playerCount) {
+    var v = String(version == null ? '' : version).toLowerCase();
+    if (/(^|[^0-9])5\s*[-\u2013 ]?\s*6/.test(v) || /extension/.test(v)) return '56';
+    if (/base|cities|knights|seafarer|c\s*&\s*k/.test(v)) return '34';
+    var n = Number(playerCount);
+    return n >= 5 ? '56' : '34';
+  }
+  // Seafarers uses its own scenario frames; the 3-4 / 5-6 land board does not fit it.
+  function boardSupported(version) { return !/seafarer/i.test(String(version == null ? '' : version)); }
+
+  // ---- geometry (built once) ----------------------------------------------
+  function buildGeometry(spec) {
+    var rows = spec.rows, hexes = [], i, r;
+    rows.forEach(function (n, row) {
+      for (i = 0; i < n; i++) {
+        hexes.push({ id: hexes.length, row: row, col: i,
+          x: (i - (n - 1) / 2) * SQRT3, y: (row - (rows.length - 1) / 2) * 1.5, nb: [] });
+      }
+    });
+    hexes.forEach(function (h) {
+      hexes.forEach(function (o) {
+        if (o !== h && Math.hypot(o.x - h.x, o.y - h.y) < SQRT3 * 1.05) h.nb.push(o.id);
+      });
+    });
+    function corner(h, k) { var a = (-90 + 60 * k) * Math.PI / 180; return [h.x + Math.cos(a), h.y + Math.sin(a)]; }
+    var raw = [];
+    hexes.forEach(function (h) {
+      for (var k = 0; k < 6; k++) {
+        var na = (-60 + 60 * k) * Math.PI / 180, nx = h.x + Math.cos(na) * SQRT3, ny = h.y + Math.sin(na) * SQRT3;
+        if (hexes.some(function (o) { return Math.hypot(o.x - nx, o.y - ny) < 0.3; })) continue;
+        var p = corner(h, k), q = corner(h, (k + 1) % 6);
+        var mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+        raw.push({ hex: h.id, k: k, p: p, q: q, mx: mx, my: my, nx: Math.cos(na), ny: Math.sin(na), ang: Math.atan2(my, mx) });
+      }
+    });
+    function same(u, v) { return Math.hypot(u[0] - v[0], u[1] - v[1]) < 1e-6; }
+    var cur = raw.filter(function (e) { return e.hex === 0 && e.k === 5; })[0] || raw[0];
+    var ordered = [cur], left = raw.filter(function (e) { return e !== cur; });
+    while (left.length) {
+      var idx = -1;
+      for (var j = 0; j < left.length; j++) if (same(left[j].p, cur.q)) { idx = j; break; }
+      if (idx < 0) throw new Error('perimeter not contiguous');
+      cur = left.splice(idx, 1)[0]; ordered.push(cur);
+    }
+    ordered.forEach(function (e, n) { e.edge = n; });
+    // adjacency pairs (a < b) for fast checks
+    var pairs = [];
+    hexes.forEach(function (h) { h.nb.forEach(function (j) { if (j > h.id) pairs.push([h.id, j]); }); });
+    return { hexes: hexes, perimeterEdges: ordered, pairs: pairs };
+  }
+
+  var GEO = {};
+  var LAYOUTS = {};
+  Object.keys(SPEC).forEach(function (key) {
+    var s = SPEC[key], g = buildGeometry(s);
+    if (sumVals(s.resources) !== g.hexes.length) throw new Error('layout ' + key + ': resource total != hex count');
+    if (s.harborEdges.length !== sumVals(s.harbors)) throw new Error('layout ' + key + ': harbor slot count mismatch');
+    GEO[key] = g;
+    LAYOUTS[key] = {
+      size: key, label: s.label, rows: s.rows.slice(), hexCount: g.hexes.length,
+      resources: Object.assign({}, s.resources), tokens: s.tokens.slice(),
+      tokenCount: s.tokens.length, harbors: Object.assign({}, s.harbors),
+      harborCount: s.harborEdges.length, harborEdges: s.harborEdges.slice(),
+      perimeterLength: g.perimeterEdges.length,
+      hexes: g.hexes.map(function (h) { return { id: h.id, row: h.row, col: h.col, x: h.x, y: h.y, nb: h.nb.slice() }; })
+    };
+  });
+
+  function pips(n) { return (n === 6 || n === 8) ? 5 : (n >= 2 && n <= 12 && n !== 7) ? 6 - Math.abs(7 - n) : 0; }
+  function isRed(n) { return n === 6 || n === 8; }
+
+  // ---- generation ---------------------------------------------------------
+  var RES_TRIES = 4000, TOK_TRIES = 4000, BT_BUDGET = 20000, BT_RESTARTS = 400;
+  var forceBacktrack = false; // test hook only: skip rejection sampling to exercise the backtracking fallback
+
+  function resourceBag(spec) {
+    var bag = [];
+    Object.keys(spec.resources).forEach(function (k) { for (var i = 0; i < spec.resources[k]; i++) bag.push(k); });
+    return bag;
+  }
+
+  // no hex may have 2+ same-resource neighbours  <=>  no connected same-resource group of 3+
+  function resourcesOk(res, hexes) {
+    for (var i = 0; i < hexes.length; i++) {
+      var nb = hexes[i].nb, c = 0;
+      for (var j = 0; j < nb.length; j++) if (res[nb[j]] === res[i] && ++c >= 2) return false;
+    }
+    return true;
+  }
+  function tokensOk(tok, pairs) {
+    for (var i = 0; i < pairs.length; i++) {
+      var a = tok[pairs[i][0]], b = tok[pairs[i][1]];
+      if (a == null || b == null) continue;
+      if (a === b || (isRed(a) && isRed(b))) return false;
+    }
+    return true;
+  }
+
+  // randomized complete backtracking over a random hex order (fallback when rejection sampling is unlucky)
+  function backtrack(positions, bag, canPlace, rand) {
+    for (var attempt = 0; attempt < BT_RESTARTS; attempt++) {
+      var order = shuffle(positions, rand), counts = {}, keys = [];
+      bag.forEach(function (v) { if (counts[v] == null) { counts[v] = 0; keys.push(v); } counts[v]++; });
+      var assign = {}, steps = 0, n = order.length;
+      var go = function (i) {
+        if (i === n) return true;
+        if (++steps > BT_BUDGET) return false;
+        var cand = shuffle(keys.filter(function (k) { return counts[k] > 0; }), rand), h = order[i];
+        for (var c = 0; c < cand.length; c++) {
+          var k = cand[c];
+          if (!canPlace(h, k, assign)) continue;
+          assign[h] = k; counts[k]--;
+          if (go(i + 1)) return true;
+          counts[k]++; delete assign[h];
+        }
+        return false;
+      };
+      if (go(0)) return assign;
+    }
+    return null;
+  }
+
+  function placeResources(spec, geo, mode, rand) {
+    var bag = resourceBag(spec), hexes = geo.hexes, res, t;
+    if (mode !== 'balanced') return shuffle(bag, rand);
+    for (t = 0; t < (forceBacktrack ? 0 : RES_TRIES); t++) {
+      res = shuffleInPlace(bag.slice(), rand);
+      if (resourcesOk(res, hexes)) return res;
+    }
+    var canPlace = function (h, v, assign) {
+      var nb = hexes[h].nb, same = 0;
+      for (var j = 0; j < nb.length; j++) {
+        if (assign[nb[j]] === v) {
+          if (++same >= 2) return false;
+          var nn = hexes[nb[j]].nb;
+          for (var m = 0; m < nn.length; m++) if (nn[m] !== h && assign[nn[m]] === v) return false;
+        }
+      }
+      return true;
+    };
+    var as = backtrack(hexes.map(function (h) { return h.id; }), bag, canPlace, rand);
+    if (!as) throw new Error('no resource layout found');
+    return hexes.map(function (h) { return as[h.id]; });
+  }
+
+  function placeTokens(spec, geo, res, rand) {
+    var hexes = geo.hexes, land = [], tok, t, i;
+    for (i = 0; i < hexes.length; i++) if (res[i] !== 'desert') land.push(i);
+    for (t = 0; t < (forceBacktrack ? 0 : TOK_TRIES); t++) {
+      var s = shuffleInPlace(spec.tokens.slice(), rand);
+      tok = new Array(hexes.length); for (i = 0; i < tok.length; i++) tok[i] = null;
+      for (i = 0; i < land.length; i++) tok[land[i]] = s[i];
+      if (tokensOk(tok, geo.pairs)) return tok;
+    }
+    var canPlace = function (h, v, assign) {
+      var nb = hexes[h].nb;
+      for (var j = 0; j < nb.length; j++) {
+        var o = assign[nb[j]];
+        if (o != null && (o === v || (isRed(o) && isRed(v)))) return false;
+      }
+      return true;
+    };
+    var as = backtrack(land, spec.tokens, canPlace, rand);
+    if (!as) throw new Error('no number layout found');
+    tok = new Array(hexes.length); for (i = 0; i < tok.length; i++) tok[i] = null;
+    land.forEach(function (h) { tok[h] = as[h]; });
+    return tok;
+  }
+
+  function harborTypes(spec) {
+    var out = [];
+    Object.keys(spec.harbors).forEach(function (k) { for (var i = 0; i < spec.harbors[k]; i++) out.push(k); });
+    return out;
+  }
+
+  function buildHarbors(spec, geo, types) {
+    return spec.harborEdges.map(function (ei, slot) {
+      var e = geo.perimeterEdges[ei], type = types[slot];
+      return { slot: slot, edge: ei, type: type, ratio: type === 'any' ? 3 : 2, hexId: e.hex, hex: e.hex, k: e.k,
+        p: e.p.slice(), q: e.q.slice(), mx: e.mx, my: e.my, nx: e.nx, ny: e.ny, ang: e.ang };
+    });
+  }
+
+  // generateBoard({size:'34'|'56'|'base'|'ext', mode:'random'|'balanced', seed?, version?, players?})
+  function generateBoard(opts) {
+    opts = opts || {};
+    var size = normalizeSize(opts.size);
+    if (!size) size = sizeFor(opts.version, opts.players);
+    var mode = opts.mode == null ? 'balanced' : String(opts.mode).toLowerCase();
+    if (MODES.indexOf(mode) < 0) throw new Error('Unknown mode: ' + opts.mode);
+    var seed = normalizeSeed(opts.seed);
+    if (seed == null) seed = randomSeed();
+    var spec = SPEC[size], geo = GEO[size], rand = createRng(seed);
+
+    var res = placeResources(spec, geo, mode, rand);
+    var tok = placeTokens(spec, geo, res, rand);
+    var types = shuffle(harborTypes(spec), rand);
+    var deserts = []; res.forEach(function (r, i) { if (r === 'desert') deserts.push(i); });
+    var robberHexId = deserts[Math.floor(rand() * deserts.length)];
+
+    var hexes = geo.hexes.map(function (g, i) {
+      var n = tok[i];
+      return { id: g.id, row: g.row, col: g.col, x: g.x, y: g.y, nb: g.nb,
+        resource: res[i], res: res[i], number: n, num: n, pips: n == null ? 0 : pips(n), hasRobber: i === robberHexId };
+    });
+    var board = {
+      version: VERSION, size: size, mode: mode, seed: seed, code: seedCode(seed), rules: RULES[mode].slice(),
+      rows: spec.rows.slice(), hexes: hexes, harbors: buildHarbors(spec, geo, types),
+      robberHexId: robberHexId, perimeterEdges: geo.perimeterEdges
+    };
+    var viol = validateBoard(board, mode);
+    if (viol.length) throw new Error('generated an invalid board: ' + viol[0].message);
+    board.report = analyze(board);
+    return board;
+  }
+
+  // ---- validation ---------------------------------------------------------
+  function resOf(h) { return h.resource != null ? h.resource : h.res; }
+  function numOf(h) { var n = h.number !== undefined ? h.number : h.num; return n === undefined ? null : n; }
+
+  function sameResGroups(hexes, res, geo) {
+    var seen = {}, groups = [];
+    for (var i = 0; i < hexes.length; i++) {
+      if (seen[i]) continue;
+      var g = [i], stack = [i]; seen[i] = true;
+      while (stack.length) {
+        var c = stack.pop(), nb = geo.hexes[c].nb;
+        for (var j = 0; j < nb.length; j++) if (!seen[nb[j]] && res[nb[j]] === res[i]) { seen[nb[j]] = true; g.push(nb[j]); stack.push(nb[j]); }
+      }
+      groups.push(g);
+    }
+    return groups;
+  }
+
+  // Facts about a board (no judgement): used for board.report and by the UI.
+  function analyze(board) {
+    var geo = GEO[board.size], spec = SPEC[board.size];
+    var H = board.hexes, res = H.map(resOf), num = H.map(numOf);
+    var redAdj = 0, sameNumAdj = 0, twoTwelveAdj = 0, sameResAdj = 0, i;
+    geo.pairs.forEach(function (pr) {
+      var a = num[pr[0]], b = num[pr[1]];
+      if (a != null && b != null) {
+        if (isRed(a) && isRed(b)) redAdj++;
+        if (a === b) sameNumAdj++;
+        if ((a === 2 || a === 12) && (b === 2 || b === 12)) twoTwelveAdj++;
+      }
+      if (res[pr[0]] === res[pr[1]] && res[pr[0]] !== 'desert') sameResAdj++;
+    });
+    var maxGroup = 0, groupsOf3 = 0;
+    sameResGroups(H, res, geo).forEach(function (g) {
+      if (res[g[0]] === 'desert') return;
+      if (g.length > maxGroup) maxGroup = g.length;
+      if (g.length >= 3) groupsOf3++;
+    });
+    var pipsByRes = {}; RES.forEach(function (r) { pipsByRes[r] = 0; });
+    for (i = 0; i < H.length; i++) if (res[i] !== 'desert' && num[i] != null) pipsByRes[res[i]] += pips(num[i]);
+    var flags = { redAdj: redAdj, sameNumAdj: sameNumAdj, sameResAdj: sameResAdj, sameResMaxGroup: maxGroup,
+      sameResGroups3: groupsOf3, twoTwelveAdj: twoTwelveAdj };
+    var randomOk = redAdj === 0 && sameNumAdj === 0;
+    return { flags: flags, pipsByRes: pipsByRes, officialRandomOk: randomOk,
+      balancedOk: randomOk && groupsOf3 === 0, hexCount: spec ? sumVals(spec.resources) : H.length,
+      errors: [] };
+  }
+
+  function V(code, message, ids) { var v = { code: code, message: message }; if (ids) v.ids = ids; return v; }
+
+  // Returns [] when the board is valid, else a list of {code, message, ids?}.
+  // mode defaults to board.mode. Adjacency is recomputed from the official layout, never trusted from the board.
+  function validateBoard(board, mode) {
+    var out = [];
+    if (!board || typeof board !== 'object') return [V('not_a_board', 'Not a board')];
+    var size = normalizeSize(board.size);
+    if (!size || (board.size !== '34' && board.size !== '56')) { out.push(V('bad_size', 'Unknown board size: ' + board.size)); if (!size) return out; }
+    mode = mode == null ? board.mode : mode;
+    if (MODES.indexOf(mode) < 0) out.push(V('bad_mode', 'Unknown mode: ' + mode));
+    var spec = SPEC[size], geo = GEO[size], H = board.hexes, i;
+    if (!Array.isArray(H) || H.length !== geo.hexes.length) { out.push(V('hex_count', 'Expected ' + geo.hexes.length + ' hexes')); return out; }
+    // layout identity
+    for (i = 0; i < H.length; i++) {
+      var g = geo.hexes[i];
+      if (H[i].id !== i || H[i].row !== g.row || H[i].col !== g.col) { out.push(V('layout', 'Hex ' + i + ' is not at its official row/col', [i])); break; }
+    }
+    // resources
+    var res = H.map(resOf), cnt = {};
+    res.forEach(function (r) { cnt[r] = (cnt[r] || 0) + 1; });
+    Object.keys(spec.resources).forEach(function (k) {
+      if ((cnt[k] || 0) !== spec.resources[k]) out.push(V('resource_count', 'Resource ' + k + ': ' + (cnt[k] || 0) + ' != ' + spec.resources[k]));
+    });
+    Object.keys(cnt).forEach(function (k) { if (spec.resources[k] == null) out.push(V('resource_unknown', 'Unknown resource ' + k)); });
+    // tokens
+    var num = H.map(numOf), want = spec.tokens.slice().sort(function (a, b) { return a - b; }), got = [];
+    for (i = 0; i < H.length; i++) {
+      if (res[i] === 'desert') { if (num[i] != null) out.push(V('desert_token', 'Desert ' + i + ' has a token', [i])); }
+      else if (num[i] == null) out.push(V('missing_token', 'Hex ' + i + ' has no token', [i]));
+      else got.push(num[i]);
+      if (num[i] != null && H[i].pips !== undefined && H[i].pips !== pips(num[i])) out.push(V('pips', 'Hex ' + i + ' pips do not match its number', [i]));
+    }
+    got.sort(function (a, b) { return a - b; });
+    if (got.length !== want.length || got.some(function (v, j) { return v !== want[j]; })) out.push(V('token_multiset', 'Number tokens do not match the official set'));
+    // robber
+    var robbers = []; H.forEach(function (h, j) { if (h.hasRobber) robbers.push(j); });
+    if (robbers.length !== 1) out.push(V('robber_count', 'Expected exactly one robber, found ' + robbers.length, robbers));
+    else {
+      if (res[robbers[0]] !== 'desert') out.push(V('robber_not_desert', 'Robber must start on a desert', robbers));
+      if (board.robberHexId !== robbers[0]) out.push(V('robber_id', 'robberHexId does not match the hex with the robber', robbers));
+    }
+    // harbors
+    var HB = board.harbors;
+    if (!Array.isArray(HB) || HB.length !== spec.harborEdges.length) out.push(V('harbor_count', 'Expected ' + spec.harborEdges.length + ' harbors'));
+    else {
+      var hc = {};
+      HB.forEach(function (b, j) {
+        hc[b.type] = (hc[b.type] || 0) + 1;
+        if (b.slot !== j || b.edge !== spec.harborEdges[j]) out.push(V('harbor_slot', 'Harbor ' + j + ' is not on its official slot'));
+        if (b.ratio !== (b.type === 'any' ? 3 : 2)) out.push(V('harbor_ratio', 'Harbor ' + j + ' has the wrong ratio'));
+      });
+      Object.keys(spec.harbors).forEach(function (k) {
+        if ((hc[k] || 0) !== spec.harbors[k]) out.push(V('harbor_types', 'Harbor ' + k + ': ' + (hc[k] || 0) + ' != ' + spec.harbors[k]));
+      });
+      Object.keys(hc).forEach(function (k) { if (spec.harbors[k] == null) out.push(V('harbor_types', 'Unknown harbor type ' + k)); });
+    }
+    // mode rules
+    var rules = RULES[mode] || [];
+    if (rules.indexOf('noAdjacentRed') >= 0 || rules.indexOf('noAdjacentSameNumber') >= 0) {
+      geo.pairs.forEach(function (pr) {
+        var a = num[pr[0]], b = num[pr[1]];
+        if (a == null || b == null) return;
+        if (rules.indexOf('noAdjacentRed') >= 0 && isRed(a) && isRed(b)) out.push(V('adjacent_red', 'Hexes ' + pr[0] + ' and ' + pr[1] + ' both carry a 6 or 8', pr.slice()));
+        if (rules.indexOf('noAdjacentSameNumber') >= 0 && a === b) out.push(V('adjacent_same_number', 'Hexes ' + pr[0] + ' and ' + pr[1] + ' both carry ' + a, pr.slice()));
+      });
+    }
+    if (rules.indexOf('noSameResourceGroup') >= 0) {
+      sameResGroups(H, res, geo).forEach(function (grp) {
+        if (grp.length >= 3 && res[grp[0]] !== 'desert') out.push(V('resource_group', grp.length + ' connected ' + res[grp[0]] + ' hexes', grp.slice()));
+      });
+    }
+    return out;
+  }
+
+  var api = {
+    VERSION: VERSION, RES: RES, MODES: MODES, RULES: RULES, LAYOUTS: LAYOUTS, SEED_SPACE: SEED_SPACE,
+    generateBoard: generateBoard, validateBoard: validateBoard, analyzeBoard: analyze,
+    sizeFor: sizeFor, boardSupported: boardSupported, normalizeSize: normalizeSize,
+    createRng: createRng, shuffle: shuffle, seedCode: seedCode, parseSeedCode: parseSeedCode,
+    pips: pips, isRed: isRed,
+    _test: { forceBacktrack: function (on) { forceBacktrack = !!on; } }
+  };
+  global.TallyItCatanBoard = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script id="v27-catan-board">
+/* TallyIt v27: Catan board generator UI (window.TallyItV27CatanBoard).
+   UI only. Board logic is Score Tracker Scoring's window.TallyItCatanBoard (scoring/catan_board.js, shipped as
+   v3/catan_board.js): generateBoard / validateBoard / sizeFor / boardSupported. This file never decides the rules. Two entry points open ONE sheet:
+     - "Generate board" row on Catan Setup, right after Customize Rules
+     - "Board" button next to Dice on the Catan tracker (#catan-dice-slot)
+   Board size = TallyItCatanBoard.sizeFor(version, players) (a known version beats player count). Seafarers: no entry points.
+   No engine.js changes. */
+(function (global) {
+  'use strict';
+  const doc = global.document;
+  const STORE = 'tallyit_v27_catan_board';
+  const R = 40, W = Math.sqrt(3) * R;
+  const RES = {
+    wood: { fill: '#3f6a3a', name: 'Forest', res: 'Wood' }, sheep: { fill: '#a9c768', name: 'Pasture', res: 'Sheep' },
+    wheat: { fill: '#e6bf45', name: 'Fields', res: 'Wheat' }, brick: { fill: '#c0623a', name: 'Hills', res: 'Brick' },
+    ore: { fill: '#8b919a', name: 'Mountains', res: 'Ore' }, desert: { fill: '#e2c98f', name: 'Desert', res: '' },
+  };
+  const HELP = {
+    balanced: 'Rulebook rules, plus no three tiles of one resource joined together. Pairs are fine.',
+    random: 'Rulebook fully random: 6 and 8 never touch, and no two same numbers touch. The rest is the luck of the draw.',
+  };
+  const byId = (id) => doc.getElementById(id);
+  const f = (n) => Math.round(n * 100) / 100;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------------- board SVG (presentation only) ----------------
+  const GLYPH = {
+    wood: () => { const t = (x, y, k) => `<path d="M${x} ${y - .46 * k}L${x - .2 * k} ${y - .08 * k}H${x - .1 * k}L${x - .26 * k} ${y + .24 * k}H${x + .26 * k}L${x + .1 * k} ${y - .08 * k}H${x + .2 * k}Z" fill="#244a25"/><rect x="${x - .04 * k}" y="${y + .24 * k}" width="${.08 * k}" height="${.14 * k}" fill="#1a331b"/>`; return t(-.3, .06, .9) + t(.28, .1, .8) + t(0, -.05, 1.05); },
+    sheep: () => '<g fill="#f8f3e1" stroke="#7b8a43" stroke-width=".03"><circle cx="-.16" cy=".04" r=".17"/><circle cx=".04" cy="-.04" r=".19"/><circle cx="0" cy=".13" r=".16"/><circle cx="-.04" cy=".02" r=".2"/></g><ellipse cx=".3" cy=".08" rx=".1" ry=".12" fill="#3d3d2f"/><path d="M-.14 .24v.18M.06 .24v.18" stroke="#3d3d2f" stroke-width=".07" stroke-linecap="round"/>',
+    wheat: () => { const s = (x, h) => `<path d="M${x} .42V${-h}" stroke="#a5760f" stroke-width=".05" stroke-linecap="round"/>` + [0, 1, 2, 3].map((i) => { const y = -h + .12 + i * .15; return `<ellipse cx="${f(x - .07)}" cy="${f(y)}" rx=".05" ry=".1" transform="rotate(-28 ${f(x - .07)} ${f(y)})" fill="#a5760f"/><ellipse cx="${f(x + .07)}" cy="${f(y)}" rx=".05" ry=".1" transform="rotate(28 ${f(x + .07)} ${f(y)})" fill="#a5760f"/>`; }).join('') + `<ellipse cx="${x}" cy="${f(-h - .02)}" rx=".05" ry=".1" fill="#a5760f"/>`; return s(-.24, .22) + s(0, .38) + s(.24, .26); },
+    brick: () => { const b = (x, y) => `<rect x="${x}" y="${y}" width=".3" height=".16" rx=".02" fill="#8a3a1c"/>`; return b(-.32, .16) + b(.02, .16) + b(-.15, 0) + b(.17, 0) + b(-.32, -.16) + b(.02, -.16); },
+    ore: () => '<path d="M-.5 .34L-.16 -.3L.1 .1L.2 -.05L.5 .34Z" fill="#5b626c"/><path d="M-.16 -.3L-.28 -.06L-.2 -.1L-.14 -.02L-.06 -.1L.02 0Z" fill="#f2f4f6"/><path d="M.2 -.05L.12 .08L.2 .04L.26 .1L.31 .03Z" fill="#f2f4f6"/>',
+    desert: () => '<path d="M-.5 .2Q-.25 -.02 0 .2T.5 .2" fill="none" stroke="#b58f4a" stroke-width=".06" stroke-linecap="round"/><path d="M-.45 .38Q-.2 .16 .05 .38T.5 .38" fill="none" stroke="#b58f4a" stroke-width=".06" stroke-linecap="round"/><path d="M-.36 -.02Q-.18 -.2 0 -.02" fill="none" stroke="#b58f4a" stroke-width=".05" stroke-linecap="round"/>',
+  };
+  const glyph = (res, x, y, s) => `<g transform="translate(${f(x)} ${f(y)}) scale(${f(s)})">${GLYPH[res]()}</g>`;
+  const pips = (n) => 6 - Math.abs(7 - n);
+  function hexPath(cx, cy, r) { let d = ''; for (let k = 0; k < 6; k++) { const a = (-90 + 60 * k) * Math.PI / 180; d += (k ? 'L' : 'M') + f(cx + Math.cos(a) * r) + ' ' + f(cy + Math.sin(a) * r); } return d + 'Z'; }
+  function token(cx, cy, n, tr) {
+    const red = n === 6 || n === 8, col = red ? '#b3261e' : '#2f1c0a', pc = pips(n), gap = tr * .25, x0 = cx - (pc - 1) * gap / 2;
+    let dots = ''; for (let i = 0; i < pc; i++) dots += `<circle cx="${f(x0 + i * gap)}" cy="${f(cy + tr * .62)}" r="${f(tr * .075)}" fill="${col}"/>`;
+    return `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(tr)}" fill="#f5e8c4" stroke="#4a3218" stroke-width="1.2"/><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(tr - 2)}" fill="none" stroke="#c9a96a" stroke-width=".6"/>` +
+      `<text x="${f(cx)}" y="${f(cy + tr * .22)}" text-anchor="middle" font-family="'Crimson Text',Georgia,'Times New Roman',serif" font-weight="700" font-size="${f(tr * 1.28)}" fill="${col}">${n}</text>${dots}`;
+  }
+  const robber = (cx, cy, s) => `<g transform="translate(${f(cx)} ${f(cy)}) scale(${f(s)})"><ellipse cx="0" cy=".5" rx=".38" ry=".1" fill="#000" opacity=".25"/><path d="M-.3 .48C-.3 .1 -.14 0 -.12 -.14C-.3 -.2 -.18 -.62 0 -.62C.18 -.62 .3 -.2 .12 -.14C.14 0 .3 .1 .3 .48Z" fill="#2c2724" stroke="#f2e4bd" stroke-width=".05" stroke-linejoin="round"/></g>`;
+  function centres(rows) { const out = []; rows.forEach((n, r) => { for (let i = 0; i < n; i++) out.push({ row: r, col: i, x: (i - (n - 1) / 2) * W, y: (r - (rows.length - 1) / 2) * 1.5 * R }); }); return out; }
+  function hull(pts) {
+    pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = [];
+    pts.forEach((p) => { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 1e-6) lo.pop(); lo.push(p); });
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 1e-6) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  // Scoring's validator decides; a board the UI shows must return [] from validateBoard (stale or foreign boards are dropped)
+  const API = () => global.TallyItCatanBoard || null;
+  const numOf = (h) => (h.number !== undefined ? h.number : h.num);
+  function valid(b) {
+    const api = API();
+    if (!b || !Array.isArray(b.rows) || !Array.isArray(b.hexes) || !Array.isArray(b.harbors)) return false;
+    if (!b.hexes.every((h) => RES[h.resource])) return false;
+    if (!api || typeof api.validateBoard !== 'function') return false;
+    try { return api.validateBoard(b).length === 0; } catch (e) { return false; }
+  }
+  function renderSVG(b) {
+    const cs = centres(b.rows), at = (row, col) => cs.find((c) => c.row === row && c.col === col);
+    const hexById = {}; b.hexes.forEach((h) => { hexById[h.id] = Object.assign({}, h, at(h.row, h.col)); });
+    const tokByHex = {}; b.hexes.forEach((h) => { const n = numOf(h); if (n != null) tokByHex[h.id] = n; });
+    const SEA = 2.74 * R, WOOD = .3 * R, tr = .47 * R;
+    const xs = cs.map((c) => c.x), ys = cs.map((c) => c.y), pad = SEA + WOOD + 3;
+    const minx = Math.min(...xs) - pad, maxx = Math.max(...xs) + pad, miny = Math.min(...ys) - pad, maxy = Math.max(...ys) + pad;
+    const d = hull(cs.map((c) => [c.x, c.y])).map((p, i) => (i ? 'L' : 'M') + f(p[0]) + ' ' + f(p[1])).join('') + 'Z';
+    const label = `Generated Catan board, ${b.hexes.length} land hexes, ${b.mode === 'random' ? 'random' : 'balanced'} layout${b.code ? ', code ' + b.code : ''}`;
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" class="v27-cb-svg" viewBox="${f(minx)} ${f(miny)} ${f(maxx - minx)} ${f(maxy - miny)}" role="img" aria-label="${esc(label)}">`;
+    s += `<path d="${d}" fill="#4a2f18" stroke="#4a2f18" stroke-width="${f(2 * (SEA + WOOD))}" stroke-linejoin="round"/>`;
+    s += `<path d="${d}" fill="#c99a3e" stroke="#c99a3e" stroke-width="${f(2 * (SEA + WOOD * .22))}" stroke-linejoin="round"/>`;
+    s += `<path d="${d}" fill="#3a7690" stroke="#3a7690" stroke-width="${f(2 * SEA)}" stroke-linejoin="round"/>`;
+    b.harbors.forEach((hb) => {
+      // position comes from the board (Scoring's official slots, unit-radius coords); nothing hardcoded here
+      if (!Array.isArray(hb.p) || !Array.isArray(hb.q) || hb.nx == null) return;
+      const p = [hb.p[0] * R, hb.p[1] * R], q = [hb.q[0] * R, hb.q[1] * R];
+      const nx = hb.nx, ny = hb.ny, mx = hb.mx * R, my = hb.my * R, cr = .66 * R, cx = mx + nx * 1.06 * R, cy = my + ny * 1.06 * R;
+      const generic = hb.type === 'any' || !RES[hb.type], col = generic ? '#f1e2b9' : RES[hb.type].fill, txt = generic || hb.type === 'wheat' || hb.type === 'sheep' ? '#2a190a' : '#fff8e6';
+      const ratio = (hb.ratio ? hb.ratio + ':1' : (generic ? '3:1' : '2:1')), ex = cx - nx * cr * .55, ey = cy - ny * cr * .55;
+      s += `<path d="M${f(p[0])} ${f(p[1])}L${f(ex)} ${f(ey)}M${f(q[0])} ${f(q[1])}L${f(ex)} ${f(ey)}" stroke="#e9d7a4" stroke-width="2.4" stroke-linecap="round"/>`;
+      s += `<g><title>${generic ? 'Any resource, ' + ratio : RES[hb.type].res + ', ' + ratio}</title><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(cr)}" fill="${col}" stroke="#2a190a" stroke-width="1.4"/><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(cr - 2.6)}" fill="none" stroke="${generic ? '#b69455' : 'rgba(255,248,230,.55)'}" stroke-width=".8"/>`;
+      s += generic ? `<text x="${f(cx)}" y="${f(cy + cr * .2)}" text-anchor="middle" font-family="'Crimson Text',Georgia,serif" font-weight="700" font-size="${f(cr * .86)}" fill="${txt}">${esc(ratio)}</text>` :
+        glyph(hb.type, cx, cy - cr * .26, cr * .62) + `<text x="${f(cx)}" y="${f(cy + cr * .66)}" text-anchor="middle" font-family="'Crimson Text',Georgia,serif" font-weight="700" font-size="${f(cr * .66)}" fill="${txt}">${esc(ratio)}</text>`;
+      s += '</g>';
+    });
+    b.hexes.forEach((h0) => {
+      const h = hexById[h0.id], p = RES[h.resource], n = tokByHex[h.id];
+      s += `<g><title>${p.name}${n ? ', ' + n : ''}</title><path d="${hexPath(h.x, h.y, R - .6)}" fill="${p.fill}" stroke="#2a190a" stroke-width="1.6" stroke-linejoin="round"/>`;
+      s += glyph(h.resource, h.x, h.y - R * .68, R * .6) + glyph(h.resource, h.x, h.y + R * .7, R * .6);
+      if (n) s += token(h.x, h.y, n, tr); if (h0.hasRobber) s += robber(h.x, h.y, R * .72); // robber from hasRobber only (5-6 has 2 deserts)
+      s += '</g>';
+    });
+    return s + '</svg>';
+  }
+
+  // ---------------- context: where we are, what size ----------------
+  const ST = () => global.ScoreTracker || null;
+  function trackerGame() { const st = ST(); const g = st && st.getState ? st.getState().currentGame : null; return g && g.type === 'catan' ? g : null; }
+  function onTracker() { return !!(doc.body.classList.contains('theme-catan') && trackerGame()); }
+  function context() {
+    if (opener === 'tracker' && trackerGame()) { const g = trackerGame(); return { version: g.version || '', players: (g.players || []).length }; }
+    const sel = byId('version-select'), meta = byId('v21-cta-meta'), m = meta ? /(\d+)\s+players?/i.exec(meta.textContent || '') : null;
+    return { version: sel ? (sel.value || '') : '', players: m ? +m[1] : 0 };
+  }
+  // size and support are Scoring's calls; '34'/'56' internally, '3-4'/'5-6' on screen
+  function sizeFor(ctx) { ctx = ctx || context(); const api = API(); return api && api.sizeFor ? api.sizeFor(ctx.version, ctx.players) : (ctx.players >= 5 ? '56' : '34'); }
+  function supported(version) { const api = API(); return api && api.boardSupported ? api.boardSupported(version) : !/seafarer/i.test(version || ''); }
+  const sizeLabel = (sz) => (sz === '56' ? '5-6' : '3-4');
+
+  // ---------------- state ----------------
+  let state = { mode: 'balanced', board: null };
+  let opener = 'setup', lastFocus = null;
+  try { const s = JSON.parse(global.localStorage.getItem(STORE) || 'null'); if (s && (s.mode === 'random' || s.mode === 'balanced')) state = { mode: s.mode, board: valid(s.board) ? s.board : null }; } catch (e) { /* private mode: keep defaults */ }
+  const save = () => { try { global.localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* quota or private mode: board just isn't remembered */ } };
+
+  function layoutClass() {
+    const sh = byId('v27-cb-sheet'); if (!sh) return;
+    const w = global.innerWidth, h = global.innerHeight;
+    const cls = w < 700 ? 'v27-cb-phone' : (w < 1100 && h >= w * .9 ? 'v27-cb-tablet' : 'v27-cb-desk');
+    ['v27-cb-phone', 'v27-cb-tablet', 'v27-cb-desk'].forEach((c) => sh.classList.toggle(c, c === cls));
+  }
+  function paint() {
+    const ctx = context(), size = sizeFor(ctx), wrap = byId('v27-cb-board'), err = byId('v27-cb-error');
+    byId('v27-cb-eyebrow').textContent = 'Catan  ·  ' + (ctx.players ? ctx.players + (ctx.players === 1 ? ' player' : ' players') + '  ·  ' : '') + sizeLabel(size) + ' board';
+    doc.querySelectorAll('#v27-cb-sheet .v27-cb-seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === state.mode)));
+    byId('v27-cb-help').textContent = HELP[state.mode];
+    const hint = byId('v27-cb-size-hint');
+    if (hint) {
+      // Scoring's sizeFor: a known version wins, so Base + 5 players still gets the 3-4 board
+      const isBase = /base/i.test(ctx.version || '');
+      hint.hidden = !(isBase && ctx.players >= 5 && size === '34');
+    }
+    const cv = byId('v27-cb-code-v'), cd = byId('v27-cb-code');
+    // display board.code as Scoring produced it; this UI has no typed-code field and no alphabet of its own
+    if (state.board && valid(state.board)) { wrap.innerHTML = renderSVG(state.board); err.hidden = true; if (cv) cv.textContent = state.board.code; if (cd) cd.hidden = false; }
+    else { wrap.innerHTML = ''; err.hidden = false; if (cd) cd.hidden = true; }
+  }
+  function generate() {
+    const api = API(), ctx = context(), size = sizeFor(ctx);
+    try {
+      if (!api || typeof api.generateBoard !== 'function') throw new Error('no generator');
+      const b = api.generateBoard({ size, mode: state.mode, version: ctx.version, players: ctx.players });
+      if (!valid(b)) throw new Error('invalid board');
+      state.board = b;
+    } catch (e) { state.board = null; }
+    save(); paint();
+  }
+  function open(from) {
+    if (from === 'tracker' ? !(trackerGame() ? supported(trackerGame().version || '') : true) : !supported(context().version)) return;
+    opener = from === 'tracker' ? 'tracker' : 'setup';
+    const sh = byId('v27-cb-sheet'); if (!sh) return;
+    lastFocus = doc.activeElement;
+    if (!state.board || state.board.size !== sizeFor()) generate(); else paint();
+    layoutClass(); sh.hidden = false; doc.body.style.overflow = 'hidden';
+    const x = byId('v27-cb-close'); if (x) x.focus({ preventScroll: true });
+  }
+  function close() {
+    const sh = byId('v27-cb-sheet'); if (!sh || sh.hidden) return;
+    sh.hidden = true; doc.body.style.overflow = '';
+    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  }
+  function setMode(m) { if (m !== 'random' && m !== 'balanced') return; state.mode = m; generate(); }
+
+  // ---------------- entry points ----------------
+  function updateRow() {
+    const wrap = byId('v27-cb-entry-wrap'), scr = byId('setup-screen'); if (!wrap || !scr) return;
+    const ver = (byId('version-select') || {}).value || '';
+    const on = scr.dataset.game === 'catan' && supported(ver); wrap.hidden = !on;
+    const sub = byId('v27-cb-entry-sub'); if (on && sub) sub.textContent = 'Shuffle the island for this table (' + sizeLabel(sizeFor({ version: ver, players: context().players })) + ' board)';
+    if (!on && opener === 'setup') close();
+  }
+  function mountRow() {
+    if (byId('v27-cb-entry-wrap')) return;
+    const anchor = byId('v22-house-rules-wrap'), tpl = byId('v27-cb-tpl-row'); if (!anchor || !tpl) return;
+    anchor.parentNode.insertBefore(tpl.content.cloneNode(true), anchor.nextSibling);
+    byId('v27-cb-entry').addEventListener('click', () => open('setup'));
+    const scr = byId('setup-screen'); if (scr) new MutationObserver(updateRow).observe(scr, { attributes: true, attributeFilter: ['data-game', 'class'] });
+    const meta = byId('v21-cta-meta'); if (meta) new MutationObserver(updateRow).observe(meta, { childList: true, characterData: true, subtree: true });
+    const vs = byId('version-select'); if (vs) vs.addEventListener('change', updateRow);
+    updateRow();
+  }
+  function mountButton() {
+    if (byId('v27-cb-board-btn')) return;
+    const slot = byId('catan-dice-slot'), tpl = byId('v27-cb-tpl-btn'); if (!slot || !tpl) return;
+    slot.appendChild(tpl.content.cloneNode(true));
+    byId('v27-cb-board-btn').addEventListener('click', () => open('tracker'));
+    updateButton();
+    // the tracker re-renders its header per game: re-check Seafarers etc. on any change there
+    new MutationObserver(updateButton).observe(slot.parentNode || doc.body, { childList: true, subtree: true, characterData: true });
+  }
+  function updateButton() {
+    const btn = byId('v27-cb-board-btn'), slot = byId('catan-dice-slot'); if (!btn || !slot) return;
+    const g = trackerGame(), on = !g || supported(g.version || '');
+    if (btn.hidden === !on && slot.classList.contains('v27-cb-has-board') === on) return;
+    btn.hidden = !on; slot.classList.toggle('v27-cb-has-board', on);
+    if (!on && opener === 'tracker') close();
+  }
+  function mountSheet() {
+    const sh = byId('v27-cb-sheet'); if (!sh || sh.dataset.v27Wired) return; sh.dataset.v27Wired = '1';
+    byId('v27-cb-close').addEventListener('click', close);
+    byId('v27-cb-scrim').addEventListener('click', close);
+    byId('v27-cb-regen').addEventListener('click', generate);
+    sh.querySelectorAll('.v27-cb-seg-btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+    sh.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key === 'Tab') { // keep focus inside the dialog
+        const f2 = [...sh.querySelectorAll('button')].filter((b) => b.offsetParent !== null); if (!f2.length) return;
+        const first = f2[0], last = f2[f2.length - 1];
+        if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.classList.contains('v27-cb-seg-btn')) { e.preventDefault(); setMode(e.key === 'ArrowLeft' ? 'random' : 'balanced'); const t = sh.querySelector(`.v27-cb-seg-btn[data-mode="${state.mode}"]`); if (t) t.focus(); }
+    });
+    global.addEventListener('resize', layoutClass);
+  }
+  // the sheet belongs to Catan: close it when the Catan screen it was opened from goes away
+  function watchContext() {
+    const obs = new MutationObserver(() => {
+      updateButton();
+      const sh = byId('v27-cb-sheet'); if (!sh || sh.hidden) return;
+      const scr = byId('setup-screen');
+      if (opener === 'tracker' ? !onTracker() : !(scr && scr.dataset.game === 'catan')) close();
+    });
+    obs.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
+    const scr = byId('setup-screen'); if (scr) obs.observe(scr, { attributes: true, attributeFilter: ['data-game'] });
+  }
+  function init() { mountSheet(); mountRow(); mountButton(); watchContext(); layoutClass(); }
+  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
+
+  global.TallyItV27CatanBoard = { open, close, regenerate: generate, setMode, sizeFor, renderSVG, isValidBoard: valid, getState: () => JSON.parse(JSON.stringify(state)) };
+})(window);
 
 </script>
 </body>
