@@ -289,7 +289,7 @@ create temp table x_r as select public.export_my_data() as ex;
 select pg_temp.chk('X1 recorder export has her note text + photo_path',
   (select g->'note'->>'note' = 'Great comeback by Pat!' and g->'note'->>'photo_path' = :'P1' and (g->'note'->>'is_author')::boolean
      from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1'));
-select pg_temp.chk('X1c export includes is_posted', (select (g->>'is_posted')::boolean from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1'));
+select pg_temp.chk('X1c export includes is_posted and posted_at', (select (g->>'is_posted')::boolean and g->>'posted_at' is not null from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1'));
 select pg_temp.chk('X1b export includes thumb_path', (select g->'note'->>'thumb_path' = :'TH1'
      from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1'));
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
@@ -373,7 +373,8 @@ select pg_temp.chk('D2 Pat sees Ada''s note before deletion', (public.get_game_n
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
 select pg_temp.chk('D2b Ada posts her shared game', (public.set_game_posted('aaaaaaaa-0000-0000-0000-000000000003', true))->>'ok' = 'true');
 create temp table d_res as select public.delete_my_account_prepare('DELETE') as r;
-select pg_temp.chk('D2c account deletion unposts the games she recorded', (select not is_posted from public.games where id = 'aaaaaaaa-0000-0000-0000-000000000003'));
+select pg_temp.chk('D2c recorder deletion keeps the game posted (other players'' friends keep access); created_by null',
+  (select is_posted and posted_at is not null and created_by is null from public.games where id = 'aaaaaaaa-0000-0000-0000-000000000003'));
 select pg_temp.chk('D3 prepare ok and returns her photo paths (referenced + orphan)',
   (select (r->>'ok')::boolean and (r->'photo_paths') @> to_jsonb(array[:'P3', :'P3O']) and jsonb_array_length(r->'photo_paths') = 2 from d_res));
 select pg_temp.chk('D4 her note text is cleared; shared game kept with created_by null',

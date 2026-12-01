@@ -81,7 +81,10 @@ insert into public.game_notes (game_id, author_id, note, photo_path) values
  ('bbbbbbbb-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000a1',null,'bbbbbbbb-0000-0000-0000-000000000003/33333333-3333-4333-8333-333333333333.jpg'),
  ('bbbbbbbb-0000-0000-0000-000000000004','00000000-0000-0000-0000-0000000000a1','Seat deleted game',null),
  ('bbbbbbbb-0000-0000-0000-000000000005','00000000-0000-0000-0000-0000000000a1','Unposted note','bbbbbbbb-0000-0000-0000-000000000005/55555555-5555-4555-8555-555555555555.webp');
+update public.game_notes set thumb_path = 'bbbbbbbb-0000-0000-0000-000000000005/56565656-5656-4565-8565-565656565656.webp'
+ where game_id = 'bbbbbbbb-0000-0000-0000-000000000005';
 insert into storage.objects (bucket_id, name, owner_id) values
+ ('game-photos','bbbbbbbb-0000-0000-0000-000000000005/56565656-5656-4565-8565-565656565656.webp','00000000-0000-0000-0000-0000000000a1'),
  ('game-photos','bbbbbbbb-0000-0000-0000-000000000001/11111111-1111-4111-8111-111111111111.webp','00000000-0000-0000-0000-0000000000a1'),
  ('game-photos','bbbbbbbb-0000-0000-0000-000000000005/55555555-5555-4555-8555-555555555555.webp','00000000-0000-0000-0000-0000000000a1');
 insert into public.game_notes (game_id, author_id, note)
@@ -168,7 +171,7 @@ select pg_temp.chk('B12c friend: unposted H5 note hidden (RPC + RLS + storage)',
 set role authenticated;
 select pg_temp.chk('B12d friend RLS: H5 note row and photo object invisible, H1 photo visible',
   (select count(*) = 0 from public.game_notes where game_id = 'bbbbbbbb-0000-0000-0000-000000000005')
-  and (select count(*) = 0 from storage.objects where name like 'bbbbbbbb-0000-0000-0000-000000000005/%')
+  and (select count(*) = 0 from storage.objects where name like 'bbbbbbbb-0000-0000-0000-000000000005/%')   -- photo AND thumb
   and (select count(*) = 1 from storage.objects where name like 'bbbbbbbb-0000-0000-0000-000000000001/%'));
 reset role;
 
@@ -206,8 +209,10 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.chk('S1 set_game_posted input checks: null -> invalid_input, unknown -> not_found',
   (public.set_game_posted(:'H1', null))->>'error' = 'invalid_input'
   and (public.set_game_posted('bbbbbbbb-0000-0000-0000-0000000000ff', true))->>'error' = 'not_found');
-select pg_temp.chk('S2 unpost H1', (select r->>'is_posted' = 'false' and (r->>'changed')::boolean from (select public.set_game_posted(:'H1', false) r) s));
-select pg_temp.chk('S3 idempotent: unposting again changed=false', ((public.set_game_posted(:'H1', false))->>'changed')::boolean = false);
+select pg_temp.chk('S2 unpost H1 -> {ok, is_posted:false, posted_at:null}',
+  (select r->>'ok' = 'true' and r->>'is_posted' = 'false' and r->'posted_at' = 'null'::jsonb from (select public.set_game_posted(:'H1', false) r) s));
+select pg_temp.chk('S2b row: is_posted false, posted_at null', (select not is_posted and posted_at is null from public.games where id = :'H1'));
+select pg_temp.chk('S3 idempotent: unposting again stays false/null', (select r->>'is_posted' = 'false' and r->'posted_at' = 'null'::jsonb from (select public.set_game_posted(:'H1', false) r) s));
 select pg_temp.chk('S4 get_game_detail returns is_posted to the recorder', (public.get_game_detail(:'H1'))->'game'->>'is_posted' = 'false');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.chk('S5 unposting drops friend access on the next read (list, note, detail summary)',
@@ -218,7 +223,10 @@ select pg_temp.chk('S6 unposted: friend loses the photo object (storage RLS)', (
 reset role;
 select pg_temp.chk('S7 friend cannot post someone else''s game', (public.set_game_posted(:'H1', true))->>'error' = 'forbidden');
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
-select pg_temp.chk('S8 repost restores friend access', (public.set_game_posted(:'H1', true))->>'is_posted' = 'true');
+create temp table s8 as select public.set_game_posted(:'H1', true) r;
+select pg_temp.chk('S8 repost: is_posted true, posted_at set and matches the row',
+  (select r->>'is_posted' = 'true' and (r->>'posted_at')::timestamptz = (select posted_at from public.games where id = :'H1') from s8));
+select pg_temp.chk('S8b posting again keeps the original posted_at', (public.set_game_posted(:'H1', true))->>'posted_at' = (select r->>'posted_at' from s8));
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.chk('S9 friend sees H1 again', (public.get_game_note(:'H1'))->>'note' = 'Pat almost won');
 -- Log vs Log and post: the recorder sets is_posted on INSERT; later direct UPDATEs are ignored
@@ -227,8 +235,10 @@ set role authenticated;
 insert into public.games (id, client_game_id, created_by, game_type, winner, is_posted) values
  ('bbbbbbbb-0000-0000-0000-0000000000a1','logpost','00000000-0000-0000-0000-0000000000a1','hearts','Rita', true),
  ('bbbbbbbb-0000-0000-0000-0000000000a2','logonly','00000000-0000-0000-0000-0000000000a1','hearts','Rita', default);
-select pg_temp.chk('S10 log-and-post insert stores true; plain log defaults false',
-  (select bool_and(is_posted = (client_game_id = 'logpost')) from public.games where client_game_id in ('logpost','logonly')));
+select pg_temp.chk('S10 log-and-post insert stores true + posted_at; plain log defaults false / null',
+  (select bool_and(is_posted = (client_game_id = 'logpost') and (posted_at is not null) = is_posted) from public.games where client_game_id in ('logpost','logonly')));
+insert into public.games (created_by, client_game_id, game_type, is_posted, posted_at) values ('00000000-0000-0000-0000-0000000000a1','forged','hearts', false, '2020-01-01');
+select pg_temp.chk('S10b client cannot forge posted_at', (select posted_at is null from public.games where client_game_id = 'forged'));
 update public.games set is_posted = false where id = 'bbbbbbbb-0000-0000-0000-0000000000a1';
 insert into public.games (created_by, client_game_id, game_type, is_posted) values ('00000000-0000-0000-0000-0000000000a1','logonly','hearts', true)
   on conflict (created_by, client_game_id) do update set is_posted = excluded.is_posted, winner = 'Rita';
@@ -249,3 +259,146 @@ select pg_temp.chk('B21 after unfriend: list not_friends, get_game_note not_foun
 set role authenticated;
 select pg_temp.chk('B22 after unfriend: game_notes RLS returns nothing', (select count(*) = 0 from public.game_notes));
 reset role;
+
+-- ================================================================== mockup deltas (UI, 2026-12-01)
+-- get_game_detail friend view (item 2), every player sees is_posted (item 3)
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.set_game_posted('bbbbbbbb-0000-0000-0000-000000000003', true) is not null as h3 \gset
+insert into public.friendships (requester_id, addressee_id, status) values
+ ('00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-0000000000b1','accepted');      -- Fay <-> Pat again
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+create temp table gd as select public.get_game_detail(:'H1') r;
+select pg_temp.chk('G1 friend (not a player) gets a POSTED game read-only: can_edit false, read_only, viewer friend',
+  (select (r->>'ok')::boolean and r->'game'->>'can_edit' = 'false' and r->'game'->>'is_owner' = 'false'
+          and r->'game'->>'read_only' = 'true' and r->'game'->>'viewer' = 'friend' and r->'game'->>'is_posted' = 'true'
+          and r->'game'->>'posted_at' is not null and jsonb_array_length(r->'game'->'participants') = 3 from gd));
+select pg_temp.chk('G2 friend view carries no account ids (no user_id / userId anywhere)',
+  (select r::text !~ '"user_?[iI]d"' from gd));
+select pg_temp.chk('G3 friend: unposted game stays forbidden', (public.get_game_detail(:'H2'))->>'error' = 'forbidden');
+select pg_temp.chk('G4 friend cannot edit a posted game (update_game_record forbidden)',
+  (public.update_game_record(:'H1', '{"players":[{"name":"X","score":1}]}'))->>'error' = 'forbidden');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+select pg_temp.chk('G5 non-friend: posted game forbidden', (public.get_game_detail(:'H1'))->>'error' = 'forbidden');
+select pg_temp.as_user(:'PAT');
+select pg_temp.chk('G6 player (not recorder): get_game_detail unchanged + is_posted/posted_at, viewer player, read_only',
+  (select r->'game'->>'is_posted' = 'true' and r->'game'->>'posted_at' is not null and r->'game'->>'viewer' = 'player'
+          and r->'game'->>'read_only' = 'true' and r::text ~ '"user_id"' from (select public.get_game_detail(:'H1') r) s));
+set role authenticated;
+select pg_temp.chk('G7 player (not recorder) reads is_posted/posted_at through the loadMyGames games select (RLS)',
+  (select count(*) = 2 and bool_and(is_posted and posted_at is not null) from public.games where id in (:'H1', 'bbbbbbbb-0000-0000-0000-000000000003')));
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.chk('G8 recorder: viewer recorder, can_edit true, read_only false',
+  (select r->'game'->>'viewer' = 'recorder' and r->'game'->>'can_edit' = 'true' and r->'game'->>'read_only' = 'false' from (select public.get_game_detail(:'H1') r) s));
+
+-- update_game_record never touches is_posted / posted_at (item 5)
+insert into public.games (id, client_game_id, created_by, game_type, winner, is_posted) values
+ ('bbbbbbbb-0000-0000-0000-000000000011','h11','00000000-0000-0000-0000-0000000000a1','hearts','Gus', true);
+insert into public.game_participants (game_id, user_id, display_name, score, is_winner, seat_order) values
+ ('bbbbbbbb-0000-0000-0000-000000000011',null,'Gus',9,true,0), ('bbbbbbbb-0000-0000-0000-000000000011',null,'Ann',2,false,1);
+create temp table h11 as select posted_at from public.games where id = 'bbbbbbbb-0000-0000-0000-000000000011';
+select pg_temp.chk('U1 recorder edits the posted game via update_game_record',
+  (public.update_game_record('bbbbbbbb-0000-0000-0000-000000000011', '{"game":{"winner":"Ann","payload":{"players":[{"name":"Gus","score":1},{"name":"Ann","score":99,"is_winner":true}]}},"participants":[{"seat_order":0,"display_name":"Gus","score":1,"is_winner":false},{"seat_order":1,"display_name":"Ann","score":99,"is_winner":true}]}'))->>'ok' = 'true');
+select pg_temp.chk('U2 is_posted and posted_at unchanged after update_game_record',
+  (select g.is_posted and g.posted_at = h.posted_at and g.winner = 'Ann' from public.games g, h11 h where g.id = 'bbbbbbbb-0000-0000-0000-000000000011'));
+
+-- linked/claimed players read the original game's flag; group membership never grants friend access (item 7)
+insert into auth.users (id, email, last_sign_in_at) values
+ ('00000000-0000-0000-0000-0000000000a3','vic@example.com', now()), ('00000000-0000-0000-0000-0000000000b3','wes@example.com', now()),
+ ('00000000-0000-0000-0000-0000000000a4','lou@example.com', now()), ('00000000-0000-0000-0000-0000000000b4','lia@example.com', now()),
+ ('00000000-0000-0000-0000-0000000000a5','kim@example.com', now()), ('00000000-0000-0000-0000-0000000000b5','kip@example.com', now()),
+ ('00000000-0000-0000-0000-0000000000a6','oli@example.com', now()), ('00000000-0000-0000-0000-0000000000b6','ona@example.com', now());
+insert into public.profiles (id, display_name, email, friend_code) values
+ ('00000000-0000-0000-0000-0000000000a3','Vic','vic@example.com','VICC-0011'), ('00000000-0000-0000-0000-0000000000b3','Wes','wes@example.com','WESS-0012'),
+ ('00000000-0000-0000-0000-0000000000a4','Lou','lou@example.com','LOUU-0013'), ('00000000-0000-0000-0000-0000000000b4','Lia','lia@example.com','LIAA-0014'),
+ ('00000000-0000-0000-0000-0000000000a5','Kim','kim@example.com','KIMM-0015'), ('00000000-0000-0000-0000-0000000000b5','Kip','kip@example.com','KIPP-0016'),
+ ('00000000-0000-0000-0000-0000000000a6','Oli','oli@example.com','OLII-0017'), ('00000000-0000-0000-0000-0000000000b6','Ona','ona@example.com','ONAA-0018')
+on conflict (id) do update set display_name = excluded.display_name, email = excluded.email, friend_code = excluded.friend_code;
+insert into public.friendships (requester_id, addressee_id, status) values
+ ('00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a3','accepted'),   -- Rita <-> Vic (so Rita may link Vic)
+ ('00000000-0000-0000-0000-0000000000b3','00000000-0000-0000-0000-0000000000a3','accepted'),   -- Wes <-> Vic
+ ('00000000-0000-0000-0000-0000000000b4','00000000-0000-0000-0000-0000000000a4','accepted'),   -- Lia <-> Lou (recorder)
+ ('00000000-0000-0000-0000-0000000000b5','00000000-0000-0000-0000-0000000000a5','accepted'),   -- Kip <-> Kim (player)
+ ('00000000-0000-0000-0000-0000000000b6','00000000-0000-0000-0000-0000000000a6','accepted');   -- Ona <-> Oli (player)
+insert into public.games (id, client_game_id, created_by, game_type, winner, is_posted) values
+ ('bbbbbbbb-0000-0000-0000-000000000010','h10','00000000-0000-0000-0000-0000000000a1','hearts','Vic', true);
+insert into public.game_participants (game_id, user_id, display_name, score, is_winner, seat_order) values
+ ('bbbbbbbb-0000-0000-0000-000000000010','00000000-0000-0000-0000-0000000000a1','Rita',1,false,0),
+ ('bbbbbbbb-0000-0000-0000-000000000010',null,'Vic',9,true,1);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.chk('L1 before linking: Vic''s friend Wes is denied (Vic is only a guest name)', (public.get_game_note('bbbbbbbb-0000-0000-0000-000000000010'))->>'error' = 'not_found');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+create temp table gcount as select count(*) n from public.games;
+select pg_temp.chk('L2 recorder links Vic to his seat', (public.link_game_participant('bbbbbbbb-0000-0000-0000-000000000010', 'Vic', '00000000-0000-0000-0000-0000000000a3'))->>'ok' = 'true');
+select pg_temp.chk('L3 linking makes no copy of the game', (select count(*) from public.games) = (select n from gcount));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');
+set role authenticated;
+select pg_temp.chk('L4 linked player Vic reads is_posted from the original row', (select is_posted from public.games where id = 'bbbbbbbb-0000-0000-0000-000000000010'));
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.chk('L5 after linking: Wes (friend of the linked player) sees the posted game', (public.get_game_note('bbbbbbbb-0000-0000-0000-000000000010'))->>'ok' = 'true'
+  and exists (select 1 from jsonb_array_elements((public.list_friend_games('00000000-0000-0000-0000-0000000000a3'))->'games') g where g->>'game_id' = 'bbbbbbbb-0000-0000-0000-000000000010'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.chk('L6 unpost the original: linked player''s friend loses it on the next read',
+  (public.set_game_posted('bbbbbbbb-0000-0000-0000-000000000010', false))->>'is_posted' = 'false');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.chk('L7 Wes denied after unpost', (public.get_game_note('bbbbbbbb-0000-0000-0000-000000000010'))->>'error' = 'not_found');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f1');
+select pg_temp.chk('L8 group member (Rita''s group, not her friend): list_friend_games(Rita) not_friends',
+  (public.list_friend_games('00000000-0000-0000-0000-0000000000a1'))->>'error' = 'not_friends');
+select pg_temp.chk('L9 group member: a posted game outside the group stays forbidden (group gives no friend access)',
+  (public.get_game_detail('bbbbbbbb-0000-0000-0000-000000000003'))->>'error' = 'forbidden'
+  and (public.get_game_note('bbbbbbbb-0000-0000-0000-000000000003'))->>'error' = 'not_found');
+
+-- audience = friends of everyone who played (Rand 2026-12-01) + account deletion (steering a/b/c)
+--  H9: Lou records, Kim and Oli play (accounts), posted, Lou's note.
+insert into public.games (id, client_game_id, created_by, game_type, winner, is_posted) values
+ ('bbbbbbbb-0000-0000-0000-000000000009','h9','00000000-0000-0000-0000-0000000000a4','catan','Kim', true);
+insert into public.game_participants (game_id, user_id, display_name, score, is_winner, seat_order) values
+ ('bbbbbbbb-0000-0000-0000-000000000009','00000000-0000-0000-0000-0000000000a4','Lou',7,false,0),
+ ('bbbbbbbb-0000-0000-0000-000000000009','00000000-0000-0000-0000-0000000000a5','Kim',10,true,1),
+ ('bbbbbbbb-0000-0000-0000-000000000009','00000000-0000-0000-0000-0000000000a6','Oli',5,false,2);
+insert into public.game_notes (game_id, author_id, note) values ('bbbbbbbb-0000-0000-0000-000000000009','00000000-0000-0000-0000-0000000000a4','Kim''s big night');
+\set H9 'bbbbbbbb-0000-0000-0000-000000000009'
+select pg_temp.chk('A0 audience helper = every player (recorder + live seats)',
+  (select array_agg(pid order by pid) from public._v30_post_audience(:'H9')) = array['00000000-0000-0000-0000-0000000000a4','00000000-0000-0000-0000-0000000000a5','00000000-0000-0000-0000-0000000000a6']::uuid[]);
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b5');
+select pg_temp.chk('A1 (a) friend of a NON-recorder player (Kip, friend of Kim) sees the posted game',
+  (public.get_game_note(:'H9'))->>'note' = 'Kim''s big night' and (public.get_game_detail(:'H9'))->'game'->>'viewer' = 'friend');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b3');
+select pg_temp.chk('A2 (b) a friend of nobody in the game (Wes) is denied',
+  (public.get_game_note(:'H9'))->>'error' = 'not_found' and (public.get_game_detail(:'H9'))->>'error' = 'forbidden');
+-- (c) Kim (a non-recorder player) deletes her account
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a5');
+select pg_temp.chk('A3 Kim deletes her account (prepare ok)', (public.delete_my_account_prepare('DELETE'))->>'ok' = 'true');
+select pg_temp.as_user(null);
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000a5';
+delete from public.profiles where id = '00000000-0000-0000-0000-0000000000a5';
+select pg_temp.chk('A4 deletion removed Kim''s seat link: user_id null + deleted_at, no v24 links, not in the audience',
+  (select user_id is null and deleted_at is not null from public.game_participants where game_id = :'H9' and seat_order = 1)
+  and not exists (select 1 from public.game_participant_links where user_id = '00000000-0000-0000-0000-0000000000a5')
+  and not exists (select 1 from public._v30_post_audience(:'H9') where pid = '00000000-0000-0000-0000-0000000000a5'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b5');
+select pg_temp.chk('A5 (c) Kim''s friend Kip loses access', (public.get_game_note(:'H9'))->>'error' = 'not_found' and (public.get_game_detail(:'H9'))->>'error' = 'forbidden');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b6');
+select pg_temp.chk('A6 (c) Oli''s friend Ona keeps access', (public.get_game_note(:'H9'))->>'note' = 'Kim''s big night');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b4');
+select pg_temp.chk('A7 (c) Lou''s friend Lia keeps access', (public.get_game_note(:'H9'))->>'ok' = 'true');
+-- Lou (the RECORDER) deletes his account: game stays posted, his note is cleared, his friends drop
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a4');
+select pg_temp.chk('A8 recorder Lou deletes his account (prepare ok)', (public.delete_my_account_prepare('DELETE'))->>'ok' = 'true');
+select pg_temp.as_user(null);
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000a4';
+delete from public.profiles where id = '00000000-0000-0000-0000-0000000000a4';
+select pg_temp.chk('A9 game kept and still posted; created_by null; recorder''s note cleared',
+  (select is_posted and posted_at is not null and created_by is null from public.games where id = :'H9')
+  and not exists (select 1 from public.game_notes where game_id = :'H9'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b4');
+select pg_temp.chk('A10 Lou''s friend Lia loses access', (public.get_game_detail(:'H9'))->>'error' = 'forbidden');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b6');
+select pg_temp.chk('A11 Oli''s friend Ona still sees the posted game summary (note gone)',
+  (select r->>'ok' = 'true' and r->>'note' is null and r->'game'->>'game_id' = :'H9' from (select public.get_game_note(:'H9') r) s)
+  and exists (select 1 from jsonb_array_elements((public.list_friend_games('00000000-0000-0000-0000-0000000000a6'))->'games') g where g->>'game_id' = :'H9'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a6');
+select pg_temp.chk('A12 nobody can unpost a game whose recorder deleted their account (set_game_posted forbidden)',
+  (public.set_game_posted(:'H9', false))->>'error' = 'forbidden');
