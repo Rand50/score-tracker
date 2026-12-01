@@ -113,7 +113,9 @@
     const was = on(); AV = v; AVuid = uid;
     doc.documentElement.classList.toggle('tt-v30', on());
     if (was !== on()) refreshAll();
+    LISTENERS.forEach((f) => { try { f(on()); } catch (e) { warn('listener', e); } });
   }
+  const LISTENERS = [];
   function probe(force) {
     const u = user(), c = client();
     if (!u || !c || typeof c.rpc !== 'function') { if (AV !== false || AVuid !== null) setAv(false, null); return Promise.resolve(false); }
@@ -406,8 +408,9 @@
   function failedFor(sid, localId) { const a = pend.all(); return Object.keys(a).map((k) => a[k]).find((j) => j && j.failed && ((sid && j.sid === sid) || (localId && j.localId === localId))) || null; }
 
   // ---------------- History list marks ----------------
-  let flagTimer = null; const flagWant = new Set(); let F1_RENDER = false;
+  let flagTimer = null; const flagWant = new Set(); let F1_RENDER = false, NO_MARKS = false;
   function cardMarks(g, sid) {
+    if (NO_MARKS) return null; // the Friends Feed shows the note and photo themselves, so no marks
     if (!on()) { check(); return null; }
     let f = null;
     if (g && g._v30) f = g._v30;
@@ -706,7 +709,11 @@
   global.TallyItV30 = {
     isOn: on, probe, check, beforeLog, logAndPost, onLogOpen, cardMarks, decorateDetail, decorateFriends, retryPending,
     openFriendSheet: (id, name) => { const b = doc.createElement('button'); b.setAttribute('data-v30-friend', id); b.innerHTML = '<span class="soc-row-name">' + esc(name || 'Friend') + '</span>'; openFriendSheet(b); },
-    closeFriendSheet, closeEdit, closeViewer, _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
+    closeFriendSheet, closeEdit, closeViewer,
+    // shared with v30_feed.js (the Friends Feed): gate changes, rpc, signed-URL cache, card html without marks
+    onChange: (f) => { if (typeof f === 'function') LISTENERS.push(f); }, _rpc: rpc, _user: user, _client: client,
+    _cardNoMarks: (fn) => { NO_MARKS = true; try { return fn(); } finally { NO_MARKS = false; } },
+    _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
   };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,45 @@
+/* TallyIt v30 - Friends Feed (option 3). Structure only: colours come from the app tokens (Friends page is app-neutral)
+   and from each History card's own --v27-* palette. 44px taps, 12px control radius, 16px card radius, 1.75px icons.
+   Everything here is inert unless v30_feed.js has added the Feed segment (#soc-tab-feed / #soc-panel-feed). */
+.soc-tabs.v30-seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.soc-tabs.v30-seg3 .soc-tab { padding-left: 0.4rem; padding-right: 0.4rem; min-width: 0; min-height: 44px; }
+.soc-tabs.v30-seg3 .soc-tab.active { background: var(--accent, #d4a853); } /* solid fill: the 3-segment control drops the old gradient */
+.v30-fd { min-width: 0; max-width: 560px; margin: 0 auto; }
+.v30-fd[hidden] { display: none !important; }
+.v30-fd-ic { width: 16px; height: 16px; flex: none; }
+.v30-fd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
+.v30-fd-status { margin: 0; font-size: 0.8rem; line-height: 1.35; color: var(--muted, #94a3b8); min-width: 0; }
+.v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; }
+.v30-fd .v30-fd-refresh[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.v30-fd-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.v30-fd-cards .v27-hl-card { margin: 0; }
+.v30-fd-by { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; margin: 0 0 10px; font-size: 0.8rem; line-height: 1.35; color: var(--v27-cm); }
+.v30-fd-by b { font-size: 0.96rem; font-weight: 700; color: var(--v27-ct); }
+.v30-fd-you { margin-left: 6px; font-size: 0.8rem; font-weight: 500; color: var(--v27-cm); }
+.v30-fd-note { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--v27-cb); }
+.v30-fd-txt { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.96rem; line-height: 1.4; color: var(--v27-ct); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.v30-fd-th { margin-left: auto; flex: 0 0 64px; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; display: block; background: var(--v27-cs2); border: 1px solid var(--v27-cb); box-sizing: border-box; }
+.v30-fd-th.ph { display: grid; place-items: center; color: var(--v27-cm); }
+.v30-fd-th.ph .v30-fd-ic { width: 20px; height: 20px; }
+.v30-fd-more, .v30-fd-act { -webkit-appearance: none; appearance: none; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; font-family: inherit; font-size: 0.88rem; font-weight: 600; line-height: 1; color: var(--text, #f1f5f9); cursor: pointer; }
+.v30-fd-more { width: 100%; max-width: 320px; margin: 16px auto 0; }
+.v30-fd-more[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.v30-fd-act { display: inline-flex; margin-top: 12px; background: var(--accent, #d4a853); border-color: transparent; color: #0c0d10; }
+.v30-fd-act.quiet { background: transparent; border-color: rgba(255, 255, 255, 0.18); color: var(--text, #f1f5f9); }
+.v30-fd-end { margin: 16px 0 0; text-align: center; font-size: 0.8rem; line-height: 1.4; color: var(--muted, #94a3b8); }
+.v30-fd-empty { text-align: center; padding: 28px 8px 8px; }
+.v30-fd-empty h3 { margin: 0; font-size: 1.08rem; font-weight: 700; color: var(--text, #f1f5f9); }
+.v30-fd-empty p { margin: 6px auto 0; max-width: 300px; font-size: 0.88rem; line-height: 1.45; color: var(--muted, #94a3b8); }
+.v30-fd .soc-state-banner { margin-bottom: 12px; }
+.v30-fd .soc-state-banner.is-offline { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14); color: #d5d9e2; }
+.v30-fd .soc-state-banner .v30-fd-ic { margin-right: 8px; vertical-align: -3px; }
+.v30-fd .v30-fd-more-err { margin: 16px 0 0; }
+.v30-fd-sk { pointer-events: none; }
+.v30-fd-sk i { display: block; border-radius: 6px; background: var(--v27-cs2); }
+.v30-fd-sk .r1 { display: flex; gap: 12px; align-items: center; }
+.v30-fd-sk .nm { flex: 1; }
+.v30-fd-sk .art { width: 44px; height: 44px; border-radius: 11px; flex: none; }
+.v30-fd-sk .a { height: 14px; width: 55%; }
+.v30-fd-sk .b { height: 10px; width: 35%; margin-top: 6px; }
+.v30-fd-sk .d { height: 10px; width: 56px; }
+.v30-fd-sk .l { height: 12px; margin-top: 12px; }
