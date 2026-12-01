@@ -41,15 +41,15 @@
         thumb_path: ok && n ? n.thumb_path : null, can_edit: g.created_by === x.u, note_updated_at: ok && n ? n.updated_at : null };
     }
     function syncFlags(gid, n) { const d = sdb(); const g = (d.games || []).find((r) => r.id === gid); if (g) { g.has_note = !!(n && n.note); g.has_photo = !!(n && n.photo_path); saveSdb(d); } }
-    // list_feed_games (c6f8679): posted, not recorded by me, and I sat in it or a friend played; via_friend_name null when the
-    // recorder is my friend (or no friend played); newest posted_at first, ties by id; keyset cursor
+    // list_feed_games: posted, not recorded by me, and a friend played or recorded it (my own seat alone does not count, Manager
+    // 2026-12-01); via_friend_name null when the recorder is my friend; newest posted_at first, ties by id; keyset cursor
     async function feed(args) {
       window.__v30calls.push(['list_feed_games', JSON.parse(JSON.stringify(args))]);
       if (sessionStorage.getItem('__v30_feed_fail') || (args.p_before_posted_at && sessionStorage.getItem('__v30_feed_more_fail'))) return { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } };
       if (sessionStorage.getItem('__v30_feed_okfalse')) return { data: { ok: false, error: 'internal_error', message: 'Try again.' }, error: null };
       const x = ctx(); const v = ld();
       if (!x.u) return { data: { ok: false, error: 'not_signed_in', message: 'Sign in first.' }, error: null };
-      const all = x.d.games.filter((g) => g.is_posted && g.created_by !== x.u && (x.parts(g.id).some((p) => p.user_id === x.u) || x.players(g).some((pid) => pid !== x.u && x.friends(pid, x.u))))
+      const all = x.d.games.filter((g) => g.is_posted && g.created_by !== x.u && x.players(g).some((pid) => pid !== x.u && x.friends(pid, x.u)))
         .sort((a, b) => (a.posted_at < b.posted_at ? 1 : a.posted_at > b.posted_at ? -1 : (a.id < b.id ? 1 : -1)));
       let rest = all; if (args.p_before_posted_at) rest = all.filter((r) => r.posted_at < args.p_before_posted_at || (r.posted_at === args.p_before_posted_at && r.id < args.p_before_id));
       const lim = Math.min(Math.max(args.p_limit || 20, 1), 50); const page = rest.slice(0, lim); const more = rest.length > lim;
@@ -84,6 +84,9 @@
         const n0 = v.notes[g.id] || null;
         if (args.p_expected_updated_at && (!n0 || n0.updated_at !== args.p_expected_updated_at)) return { data: { ok: false, error: 'conflict', message: 'This note was changed somewhere else. Reload it and try again.' }, error: null };
         const note = String(args.p_note || '').trim() || null, path = args.p_photo_path || null, thumb = args.p_thumb_path || null;
+        // server cap (1c0bfe5): 500 characters by char_length = code points, after trim; sessionStorage.__v30_note_cap lowers it for tests
+        const capN = Number(sessionStorage.getItem('__v30_note_cap')) || 500;
+        if (note && Array.from(note).length > capN) return { data: { ok: false, error: 'invalid_input', reason: 'note_too_long', message: 'Notes can be up to ' + capN + ' characters.' }, error: null };
         if (path && !v.objects[path]) return { data: { ok: false, error: 'photo_not_uploaded', message: 'Upload the photo first.' }, error: null };
         if (thumb && !/\.webp$/.test(thumb)) return { data: { ok: false, error: 'invalid_input', reason: 'thumb_path' }, error: null };
         if (!note && !path) { delete v.notes[g.id]; sv(v); syncFlags(g.id, null); return { data: { ok: true, game_id: g.id, note: null, photo_path: null, thumb_path: null, updated_at: null, can_edit: true }, error: null }; }

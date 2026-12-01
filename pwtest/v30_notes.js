@@ -90,13 +90,28 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       const g = await P.evaluate(() => { const r = (id) => { const e = typeof id === 'string' ? document.querySelector(id) : id; if (!e) return null; const q = e.getBoundingClientRect(); return { x: Math.round(q.left), y: Math.round(q.top), w: Math.round(q.width * 10) / 10, h: Math.round(q.height) }; };
         const hint = document.getElementById('v30-log-hint');
         return { post: r('#btn-v30-log-post'), save: r('#btn-v21-end-save'), keep: r('#btn-v21-end-cancel'), add: r('.v30-add'), note: r('#v30-log-note'), hint: r(hint), hintOne: hint && hint.scrollWidth <= hint.clientWidth, hintTxt: hint && hint.textContent,
-          desc: getComputedStyle(document.querySelector('#btn-v21-end-save .v21-sheet-btn-desc')).display, ph: document.getElementById('v30-log-note').placeholder, max: document.getElementById('v30-log-note').maxLength,
+          desc: getComputedStyle(document.querySelector('#btn-v21-end-save .v21-sheet-btn-desc')).display, ph: document.getElementById('v30-log-note').placeholder, max: document.getElementById('v30-log-note').getAttribute('data-max'), ml: document.getElementById('v30-log-note').maxLength,
           nav: getComputedStyle(document.querySelector('.bottom-nav')).visibility, describedby: document.getElementById('btn-v30-log-post').getAttribute('aria-describedby') }; });
       check('Log sheet (v30): Close | Add photo | Log and post | Log game | Keep playing', JSON.stringify(btns) === '["Close","Add photo","Log and post","Log game","Keep playing"]', btns);
       check('Log sheet: Log and post left, Log game right, equal halves, both 52px, same row', g.post && g.save && g.post.x < g.save.x && Math.abs(g.post.w - g.save.w) < 0.6 && g.post.h === 52 && g.save.h === 52 && g.post.y === g.save.y, g);
       check('Log sheet: 88px photo square beside the note (16px text, 500 max, game placeholder), one hint line, Keep playing 44px, nav hidden',
-        g.add.w === 88 && g.add.h === 88 && g.note.x > g.add.x && g.max === 500 && /Longest Road/.test(g.ph) && g.hintOne && g.hintTxt === 'Posted: friends see date, players, scores, note and photo.' && g.desc === 'none' && g.keep.h >= 44 && g.nav === 'hidden' && g.describedby === 'v30-log-hint', g);
+        g.add.w === 88 && g.add.h === 88 && g.note.x > g.add.x && g.max === '500' && g.ml === -1 && /Longest Road/.test(g.ph) && g.hintOne && g.hintTxt === 'Posted: friends see date, players, scores, note and photo.' && g.desc === 'none' && g.keep.h >= 44 && g.nav === 'hidden' && g.describedby === 'v30-log-hint', g);
       check('Log sheet: every control >= 44px', (await P.evaluate(audit44, '#v21-end-game-modal')).length === 0, await P.evaluate(audit44, '#v21-end-game-modal'));
+      // 500-character cap counted in code points ([...text].length, like the server's char_length); "N left" from 450
+      const noteSt = () => P.evaluate(() => { const t = document.getElementById('v30-log-note'), c = document.getElementById('v30-log-count'), sh = document.querySelector('#v21-end-game-modal .v21-modal-sheet').getBoundingClientRect();
+        return { cp: Array.from(t.value).length, u16: t.value.length, count: c && !c.hidden ? c.textContent : '', h: Math.round(t.getBoundingClientRect().height), sheetIn: sh.top >= -0.5 && sh.bottom <= innerHeight + 0.5 }; });
+      const DIE = '\u{1F3B2}';
+      await P.fill('#v30-log-note', 'x'.repeat(449)); await L.sleep(120); const n449 = await noteSt();
+      await P.fill('#v30-log-note', 'x'.repeat(488)); await L.sleep(120); const n488 = await noteSt();
+      check('note counter: hidden at 449, "12 left" at 488', n449.count === '' && n488.count === '12 left', { n449, n488 });
+      await P.fill('#v30-log-note', 'x'.repeat(620)); await L.sleep(120); const n620 = await noteSt();
+      check('note cap: 620 typed -> 500 kept, "0 left", field stops at 200px, sheet on screen', n620.cp === 500 && n620.count === '0 left' && n620.h <= 200 && n620.sheetIn, n620);
+      await P.fill('#v30-log-note', DIE.repeat(495)); await L.sleep(120); const e495 = await noteSt();
+      check('astral characters count 1 each: 495 dice emoji = "5 left" (990 UTF-16 units; maxlength would have stopped at 250)', e495.cp === 495 && e495.u16 === 990 && e495.count === '5 left', e495);
+      await P.fill('#v30-log-note', ''); await P.focus('#v30-log-note'); await P.keyboard.insertText('ab' + DIE.repeat(510)); await L.sleep(120); const e510 = await noteSt();
+      check('paste of 512 code points is cut to 500 code points, no split emoji, "0 left"', e510.cp === 500 && e510.u16 === 2 + 498 * 2 && e510.count === '0 left' && !(await P.evaluate(() => /[\uD800-\uDBFF]$/.test(document.getElementById('v30-log-note').value))), e510);
+      await P.fill('#v30-log-note', ''); await L.sleep(100);
+      check('note counter hides again when the note is cleared', (await noteSt()).count === '');
       // photo: re-encoded, <= 1600 edge, < 1 MB, EXIF gone, 176 thumb
       await P.setInputFiles('#v21-end-game-modal .v30-file', PHOTO); await L.sleep(2500);
       const pv = await P.evaluate(() => ({ prev: !document.querySelector('#v21-end-game-modal .v30-prev').hidden, add: document.querySelector('#v21-end-game-modal .v30-add').hidden, under: !document.querySelector('#v21-end-game-modal .v30-under').hidden,
@@ -169,6 +184,18 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       const ed = await P.evaluate(() => { const m = document.getElementById('v30-edit'); return { open: !m.hidden, note: m.querySelector('textarea').value, prev: !m.querySelector('.v30-prev').hidden, btns: [...m.querySelectorAll('button')].filter((x) => x.checkVisibility()).map((x) => ((x.querySelector('.v21-sheet-btn-title') || x).textContent.trim() || x.getAttribute('aria-label'))), nav: getComputedStyle(document.querySelector('.bottom-nav')).visibility }; });
       check('Edit note sheet: same fields, Replace / Remove, Save note / Cancel, nav hidden', ed.open && ed.note === 'Robber sat on the 8 all night.' && ed.prev && JSON.stringify(ed.btns) === '["Close","Replace","Remove","Save note","Cancel"]' && ed.nav === 'hidden', ed);
       check('Edit note sheet: every control >= 44px', (await P.evaluate(audit44, '#v30-edit')).length === 0, await P.evaluate(audit44, '#v30-edit'));
+      // over-length note (server note_too_long): the existing failure line, the sheet stays open, nothing saved
+      const before5 = (await calls(P, 'update_game_note')).length;
+      await P.evaluate(() => sessionStorage.setItem('__v30_note_cap', '20'));
+      await P.fill('#v30-edit-note', 'This note is longer than twenty characters.');
+      await P.click('#btn-v30-edit-save'); await L.sleep(1000);
+      const tl = await P.evaluate(() => { const m = document.getElementById('v30-edit'), e = m.querySelector('.v30-err'); return { open: !m.hidden, err: e && !e.hidden ? e.textContent : '', saveTxt: document.querySelector('#btn-v30-edit-save .v21-sheet-btn-title').textContent }; });
+      const un5 = (await calls(P, 'update_game_note')).slice(before5);
+      check('Edit note: server note_too_long -> "Couldn\'t save. Notes can be up to 500 characters.", sheet stays open, nothing saved', tl.open && tl.err === 'Couldn\u2019t save. Notes can be up to 500 characters.' && tl.saveTxt === 'Save note' && un5.length === 1 && (await detail(P)).note === 'Robber sat on the 8 all night.', { tl, un5: un5.length });
+      await P.evaluate(() => sessionStorage.removeItem('__v30_note_cap'));
+      await P.fill('#v30-edit-note', DIE.repeat(500)); await L.sleep(120);
+      const e500 = await P.evaluate(() => ({ cp: Array.from(document.getElementById('v30-edit-note').value).length, count: document.getElementById('v30-edit-count').textContent }));
+      check('Edit note: same code-point cap and counter (500 emoji = "0 left")', e500.cp === 500 && e500.count === '0 left', e500);
       await P.fill('#v30-edit-note', 'Robber sat on the 8 all night. Kit won the last trade.');
       await P.click('#btn-v30-edit-save'); await L.sleep(1000);
       const un3 = (await calls(P, 'update_game_note')).pop();
@@ -237,6 +264,17 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       const stl = await P.evaluate(() => { const p = document.getElementById('v30-status'); return p && !p.hidden ? p.textContent : null; });
       check('post never went through: History shows "Logged, but not posted. Post it from History when you\'re back online."', stl === 'Logged, but not posted. Post it from History when you\u2019re back online.', stl);
       await P.evaluate(() => sessionStorage.removeItem('__v30_post_fail'));
+      // note_too_long on Log and post: the game stays logged and posted, the note is not saved, and the status line says so
+      await P.evaluate(() => { const a = window.TallyItV30._pending.all(); Object.keys(a).forEach((k) => { a[k].seen = true; window.TallyItV30._pending.put(k, a[k]); }); sessionStorage.setItem('__v30_note_cap', '20'); });
+      await start(P, 'flip7', ['Audrey', 'Kit', 'Zoe']); await logOpen(P);
+      await P.fill('#v30-log-note', 'This note is longer than twenty characters.');
+      await P.click('#btn-v30-log-post'); await L.sleep(1800);
+      await P.click('#nav-history'); await L.sleep(1200);
+      const tlj = await P.evaluate(() => { const p = document.getElementById('v30-status'), d = JSON.parse(sessionStorage.getItem('__sdb')), g = d.games.filter((x) => x.game_type === 'flip7').pop(), v = JSON.parse(sessionStorage.getItem('__v30db') || '{}');
+        return { line: p && !p.hidden ? p.textContent : null, logged: !!g, posted: g && g.is_posted, note: g && v.notes ? v.notes[g.id] || null : 'n/a' }; });
+      check('note_too_long on Log and post: game logged and posted, note not saved, line "Logged and posted, but the note wasn\'t saved. Notes can be up to 500 characters; edit it from History."',
+        tlj.line === 'Logged and posted, but the note wasn\u2019t saved. Notes can be up to 500 characters; edit it from History.' && tlj.logged && tlj.posted === true && !tlj.note, tlj);
+      await P.evaluate(() => sessionStorage.removeItem('__v30_note_cap'));
       check('v30 present: zero console / page errors through the whole flow', errs.length === 0, errs);
       await ctx.close();
     }
