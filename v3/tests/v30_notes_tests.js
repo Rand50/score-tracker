@@ -26,6 +26,19 @@ t('URL_TTL is 600 s (backend default, max 3600)', V.URL_TTL === 600);
 
 t('clampNote: 500 characters max', V.clampNote('x'.repeat(700)).length === 500 && V.NOTE_MAX === 500);
 t('clampNote: CRLF -> LF', V.clampNote('a\r\nb\rc') === 'a\nb\nc');
+const DIE = '\u{1F3B2}', FAM = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+t('noteLen: code points, like char_length (emoji 1, é 1, ZWJ family 5)', V.noteLen(DIE) === 1 && DIE.length === 2 && V.noteLen('\u00e9') === 1 && V.noteLen(FAM) === 5 && V.noteLen(null) === 0);
+t('clampNote: 600 astral characters -> 500 code points (1000 UTF-16 units), no split surrogate', (() => { const c = V.clampNote(DIE.repeat(600)); return V.noteLen(c) === 500 && c.length === 1000 && c === DIE.repeat(500); })());
+t('clampNote: 500 emoji kept whole (maxlength would have stopped at 250)', V.clampNote(DIE.repeat(500)) === DIE.repeat(500));
+t('clampNote: mixed text cut at 500 code points', (() => { const c = V.clampNote('ab' + DIE.repeat(499) + 'zz'); return V.noteLen(c) === 500 && c.endsWith(DIE) && c.startsWith('ab'); })());
+t('noteOut: trims before the cap (500 code points after trim are kept)', V.noteOut('   ' + DIE.repeat(500) + '  ') === DIE.repeat(500));
+t('countLeft: hidden under 450, "N left" from 450, "0 left" at the cap', V.NOTE_COUNT_FROM === 450 && V.countLeft(449) === '' && V.countLeft(450) === '50 left' && V.countLeft(488) === '12 left' && V.countLeft(500) === '0 left' && V.countLeft(V.noteLen(DIE.repeat(495))) === '5 left');
+t('tooLong: server note_too_long (invalid_input + reason) only', V.tooLong({ ok: false, error: 'invalid_input', reason: 'note_too_long' }) && !V.tooLong({ ok: false, error: 'invalid_input', reason: 'photo_path' }) && !V.tooLong({ ok: true }) && !V.tooLong(null));
+t('statusText: note failure says what happened (logged / posted / note not saved)',
+  V.statusText({ posted: true, noteFail: 'too_long' }) === 'Logged and posted, but the note wasn\u2019t saved. Notes can be up to 500 characters; edit it from History.' &&
+  V.statusText({ posted: false, noteFail: 'too_long', noteHadPhoto: true }) === 'Logged, but the note and photo weren\u2019t saved. Notes can be up to 500 characters; edit it from History.' &&
+  V.statusText({ posted: true, failed: true, noteFail: 'too_long' }) === 'Logged, but not posted, and the note wasn\u2019t saved. Notes can be up to 500 characters.' &&
+  V.statusText({ posted: true, failed: true }) === 'Logged, but not posted. Post it from History when you\u2019re back online.');
 t('noteOut: blank -> null, trimmed otherwise', V.noteOut('   \n ') === null && V.noteOut('  hi ') === 'hi' && V.noteOut(null) === null);
 t('photoPath: <game id>/<uuid>.<ext>', V.photoPath('g', 'u', 'webp') === 'g/u.webp' && V.photoPath('g', 'u', 'jpg') === 'g/u.jpg' && V.photoPath('g', 'u') === 'g/u.webp');
 

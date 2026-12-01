@@ -49,6 +49,8 @@
 .v30-tbtn .v30-ic { width: 16px; height: 16px; color: var(--ls-acc); }
 .v30-err { margin: 0; font: 400 12.5px/1.35 var(--ls-body-font); color: var(--ls-ink); }
 .v30-err[hidden] { display: none; }
+.v30-count { margin: -4px 0 0; text-align: right; font: 500 12.5px/1.35 var(--ls-body-font); color: var(--ls-ink); font-variant-numeric: tabular-nums; }
+.v30-count[hidden] { display: none; }
 .v30-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 .v30-ls .v21-sheet-btn.is-primary { background: var(--ls-acc); color: var(--ls-acc-ink); border: 0; border-radius: 12px; box-shadow: none; min-height: 52px; }
