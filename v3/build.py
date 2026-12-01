@@ -648,9 +648,10 @@ print('v28 sweep ok', len(html))
 
 # ---- v30 game notes + posting (UI, Layout C3, Rand 2026-12-01). One CSS block last in <head>, one module before </body>.
 # The module adds nothing to the page unless v30 is live (rpc get_game_note exists) and the user is signed in. ----
-_v30_css = (V/'v30_notes.css').read_text()
+_v30_css = (V/'v30_notes.css').read_text() + '\n' + (V/'v30_feed.css').read_text()  # notes + Friends Feed (option 3)
 _v30_js = (V/'v30_notes.js').read_text(); assert 'global.TallyItV30' in _v30_js
-for _n, _t in [('css', _v30_css), ('js', _v30_js)]:
+_v30_feed = (V/'v30_feed.js').read_text(); assert 'global.TallyItV30Feed' in _v30_feed
+for _n, _t in [('css', _v30_css), ('js', _v30_js), ('feed js', _v30_feed)]:
     assert not _emoji.search(_t), 'emoji in v30 ' + _n
 if re.search(r'backdrop-filter\s*:\s*(?!none)', re.sub(r'/\*.*?\*/', '', _v30_css, flags=re.S)): raise SystemExit('v30_notes.css: no backdrop-filter')
 html = (D/'game_tracker.html').read_text()
@@ -659,7 +660,7 @@ if 'id="v30-notes-css"' not in html:
     _v30_css_out = re.sub(r'env\(safe-area-inset-bottom(?:,\s*0px)?\)', 'var(--tt-sab)', _v30_css_out)
     html = html.replace('</head>', '<style id="v30-notes-css">\n' + _v30_css_out + '\n</style>\n</head>', 1)
     _bi = html.rindex('</body>')
-    html = html[:_bi] + '<script id="v30-notes">\n' + _v30_js + '\n</script>\n' + html[_bi:]
-assert html.count('id="v30-notes"') == 1 and html.count('id="v30-notes-css"') == 1
+    html = html[:_bi] + '<script id="v30-notes">\n' + _v30_js + '\n</script>\n<script id="v30-feed">\n' + _v30_feed + '\n</script>\n' + html[_bi:]
+assert html.count('id="v30-notes"') == 1 and html.count('id="v30-notes-css"') == 1 and html.count('id="v30-feed"') == 1
 (D/'game_tracker.html').write_text(html)
 print('v30 notes ok', len(html))
