@@ -8,7 +8,7 @@
      load-more error / offline (last first page, cleared on sign-out, account switch or after 24h) / end of list.
      A card opens the read-only detail, or your own History entry when you played.
    Gating: needs TallyItV30 live (v30_notes.js) AND list_feed_games. When either is missing nothing is added and the Friends
-   tab is what it is today. Backend (backend/v30-game-notes @ c364e1f): SocialAPI.listFeedGames(cursor, limit) ->
+   tab is what it is today. Backend (backend/v30-game-notes @ 2f385b4, client shapes from c364e1f): SocialAPI.listFeedGames(cursor, limit) ->
    {ok, games, next_cursor} | {ok:false, unavailable} (-> hide the Feed) | {ok:false, retry} (-> error, or offline when there is
    no network) | {ok:false, terminal} (-> error); SocialAPI.getGamePhotoUrls(paths, ttl) -> {ok, urls:{path:url}, failed[], expires_at},
    one batch per page, failed paths show the camera placeholder. Without those helpers (main) the same calls run inline. */

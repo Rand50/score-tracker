@@ -12998,6 +12998,8 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 .v30-tbtn .v30-ic { width: 16px; height: 16px; color: var(--ls-acc); }
 .v30-err { margin: 0; font: 400 12.5px/1.35 var(--ls-body-font); color: var(--ls-ink); }
 .v30-err[hidden] { display: none; }
+.v30-count { margin: -4px 0 0; text-align: right; font: 500 12.5px/1.35 var(--ls-body-font); color: var(--ls-ink); font-variant-numeric: tabular-nums; }
+.v30-count[hidden] { display: none; }
 .v30-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 .v30-ls .v21-sheet-btn.is-primary { background: var(--ls-acc); color: var(--ls-acc-ink); border: 0; border-radius: 12px; box-shadow: none; min-height: 52px; }
@@ -38517,7 +38519,7 @@ if ('serviceWorker' in navigator) {
 </script>
 <script id="v30-notes">
 /* TallyIt v30 - game notes + posting (UI, Layout C3). window.TallyItV30
-   - Log sheet: optional note (500 chars) + one photo (88px square), and "Log and post" beside "Log game".
+   - Log sheet: optional note (500 characters, counted as code points like the server's char_length; "N left" from 450) + one photo (88px square), and "Log and post" beside "Log game".
      TallyLogSheet.logGame({ posted: true }) logs and posts; logGame() logs privately (the default).
    - History detail: Note section under Winner (photo opens full screen); recorder gets Edit note and the Friends card (Post / Unpost).
      Friends and other players read only ("By <recorder>").
@@ -38532,7 +38534,7 @@ if ('serviceWorker' in navigator) {
   'use strict';
 
   // ---------------- pure helpers (Node tests: v3/tests/v30_notes_tests.js) ----------------
-  const NOTE_MAX = 500, PHOTO_EDGE = 1600, PHOTO_MAX_BYTES = 1000000, THUMB_EDGE = 176, URL_TTL = 600, URL_SLACK_MS = 15000;
+  const NOTE_MAX = 500, NOTE_COUNT_FROM = 450, PHOTO_EDGE = 1600, PHOTO_MAX_BYTES = 1000000, THUMB_EDGE = 176, URL_TTL = 600, URL_SLACK_MS = 15000;
   const ZERO = '00000000-0000-0000-0000-000000000000';
   function fitSize(w, h, max) {
     w = Math.max(1, Math.round(Number(w) || 1)); h = Math.max(1, Math.round(Number(h) || 1)); max = max || PHOTO_EDGE;
@@ -38554,8 +38556,20 @@ if ('serviceWorker' in navigator) {
     return d && typeof d === 'object' && Object.prototype.hasOwnProperty.call(d, 'ok') ? true : null;
   }
   function urlFresh(entry, now) { return !!(entry && entry.url && Number(entry.expires_at) - URL_SLACK_MS > (now == null ? Date.now() : now)); }
-  function clampNote(s) { return String(s == null ? '' : s).replace(/\r\n?/g, '\n').slice(0, NOTE_MAX); }
-  function noteOut(s) { const t = clampNote(s).trim(); return t || null; }
+  // lengths are Unicode code points ([...s].length), like the server's char_length: an emoji counts 1, not 2
+  function noteLen(s) { return Array.from(String(s == null ? '' : s)).length; }
+  function clampNote(s) { const t = String(s == null ? '' : s).replace(/\r\n?/g, '\n'); return noteLen(t) <= NOTE_MAX ? t : Array.from(t).slice(0, NOTE_MAX).join(''); }
+  function noteOut(s) { const t = clampNote(String(s == null ? '' : s).trim()).trim(); return t || null; }
+  function countLeft(len) { len = Number(len) || 0; return len < NOTE_COUNT_FROM ? '' : Math.max(0, NOTE_MAX - len) + ' left'; }
+  function tooLong(r) { return !!(r && r.ok === false && (r.reason === 'note_too_long' || r.error === 'note_too_long')); }
+  // the History status line for a logged game whose post or note did not go through
+  function statusText(j) {
+    if (!j) return '';
+    const what = j.noteHadPhoto ? 'the note and photo weren\u2019t saved' : 'the note wasn\u2019t saved';
+    if (j.noteFail && j.failed) return 'Logged, but not posted, and ' + what + '. Notes can be up to ' + NOTE_MAX + ' characters.';
+    if (j.noteFail) return (j.posted ? 'Logged and posted' : 'Logged') + ', but ' + what + '. Notes can be up to ' + NOTE_MAX + ' characters; edit it from History.';
+    return 'Logged, but not posted. Post it from History when you\u2019re back online.';
+  }
   function photoPath(gameId, id, ext) { return String(gameId) + '/' + String(id) + '.' + (ext || 'webp'); }
   // which marks a History card shows; posted first, then photo (camera) or note
   function marksFor(f, opts) {
@@ -38582,7 +38596,7 @@ if ('serviceWorker' in navigator) {
       _v30: { is_posted: !!x.is_posted, has_note: !!x.has_note, has_photo: !!x.has_photo, i_played: !!x.i_played }
     };
   }
-  const PURE = { fitSize, cropSquare, classifyProbe, urlFresh, clampNote, noteOut, photoPath, marksFor, marksAria, recordFromSummary, NOTE_MAX, PHOTO_EDGE, PHOTO_MAX_BYTES, THUMB_EDGE, URL_TTL };
+  const PURE = { fitSize, cropSquare, classifyProbe, urlFresh, noteLen, clampNote, noteOut, countLeft, tooLong, statusText, NOTE_COUNT_FROM, photoPath, marksFor, marksAria, recordFromSummary, NOTE_MAX, PHOTO_EDGE, PHOTO_MAX_BYTES, THUMB_EDGE, URL_TTL };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   const doc = global.document;
   if (!doc || !doc.createElement) return;
@@ -38722,6 +38736,7 @@ if ('serviceWorker' in navigator) {
   // note: string|null; photo: {blob,type,thumb} new | {keep:{photo_path,thumb_path}} | null (none / removed)
   async function saveNote(sid, note, photo, expectedAt) {
     let pathA = null, thumbA = null;
+    if (note && noteLen(note) > NOTE_MAX) return { ok: false, error: 'invalid_input', reason: 'note_too_long', message: 'Notes can be up to ' + NOTE_MAX + ' characters.' }; // before any upload
     if (photo && photo.blob) { const u = await uploadPhoto(sid, photo); if (!u.ok) return u; pathA = u.path; thumbA = u.thumb; }
     else if (photo && photo.keep) { pathA = photo.keep.photo_path || null; thumbA = photo.keep.thumb_path || null; } // always resend the current photo so it is not cleared
     const r = await rpc('update_game_note', { p_game_id: sid, p_note: note, p_photo_path: pathA, p_expected_updated_at: expectedAt || null, p_thumb_path: thumbA });
@@ -38763,7 +38778,8 @@ if ('serviceWorker' in navigator) {
     return '<div class="v30-fields" data-v30-fields="' + k + '"><div class="v30-row">' +
       '<button type="button" class="v30-ph v30-add" data-v30-act="pick" aria-label="Add photo from camera or library">' + ic(P.camera) + '<span>Add photo</span></button>' +
       '<div class="v30-ph v30-prev" hidden><img alt="Photo attached"></div>' +
-      '<textarea class="v30-note" id="v30-' + k + '-note" rows="3" maxlength="' + NOTE_MAX + '" aria-label="Note, optional" placeholder="Note, optional"></textarea></div>' +
+      '<textarea class="v30-note" id="v30-' + k + '-note" rows="3" data-max="' + NOTE_MAX + '" aria-label="Note, optional" aria-describedby="v30-' + k + '-count" placeholder="Note, optional"></textarea></div>' +
+      '<p class="v30-count" id="v30-' + k + '-count" aria-live="polite" hidden></p>' +
       '<div class="v30-under" hidden><button type="button" class="v30-tbtn" data-v30-act="pick" aria-label="Replace photo">' + ic(P.swap) + 'Replace</button>' +
       '<button type="button" class="v30-tbtn" data-v30-act="remove" aria-label="Remove photo">' + ic(P.trash) + 'Remove</button></div>' +
       '<p class="v30-err" role="status" hidden></p>' +
@@ -38771,8 +38787,18 @@ if ('serviceWorker' in navigator) {
   }
   function Fields(root) {
     const st = { photo: null, keep: null, keepUrl: '', removed: false, objUrl: '', busy: false };
-    const ta = $('.v30-note', root), add = $('.v30-add', root), prev = $('.v30-prev', root), img = $('img', prev), under = $('.v30-under', root), err = $('.v30-err', root), file = $('.v30-file', root);
-    function grow() { ta.style.height = '88px'; if (ta.value) ta.style.height = Math.max(88, Math.min(200, ta.scrollHeight + 3)) + 'px'; }
+    const ta = $('.v30-note', root), cnt = $('.v30-count', root), add = $('.v30-add', root), prev = $('.v30-prev', root), img = $('img', prev), under = $('.v30-under', root), err = $('.v30-err', root), file = $('.v30-file', root);
+    // no maxlength attribute (it counts UTF-16 units, so 250 emoji would fill it): cut to 500 code points on input / paste
+    function cap() {
+      if (noteLen(ta.value) <= NOTE_MAX) return;
+      const at = ta.selectionStart, v = clampNote(ta.value); ta.value = v;
+      try { const c = Math.min(at == null ? v.length : at, v.length); ta.setSelectionRange(c, c); } catch (_) {}
+    }
+    function grow() {
+      cap();
+      ta.style.height = '88px'; if (ta.value) ta.style.height = Math.max(88, Math.min(200, ta.scrollHeight + 3)) + 'px';
+      const t = countLeft(noteLen(ta.value)); if (cnt) { if (cnt.textContent !== t) cnt.textContent = t; cnt.hidden = !t; }
+    }
     function show() {
       const has = !!(st.photo || (st.keep && !st.removed));
       add.hidden = has; prev.hidden = !has; under.hidden = !has;
@@ -38905,13 +38931,14 @@ if ('serviceWorker' in navigator) {
         if (job.hasPhoto && !ph) job.hasPhoto = false; // the photo bytes were only kept for this session
         const s = await saveNote(job.sid, job.note, ph, null);
         if (s && s.ok) { job.noteDone = true; PHOTOS.delete(job.localId); }
+        else if (tooLong(s)) { job.noteDone = true; job.noteFail = 'too_long'; job.noteHadPhoto = !!ph; PHOTOS.delete(job.localId); }
         else if (s && TERMINAL.includes(s.error)) job.noteDone = true;
       }
     }
     job.tries++;
     const done = (!job.posted || job.postedDone) && job.noteDone;
     if (!done && (job.tries >= 6 || Date.now() - job.at > 86400000)) { if (job.posted && !job.postedDone) job.failed = true; job.postedDone = true; job.noteDone = true; }
-    const keep = job.failed || !((!job.posted || job.postedDone) && job.noteDone);
+    const keep = job.failed || !!job.noteFail || !((!job.posted || job.postedDone) && job.noteDone);
     pend.put(job.localId, keep ? job : null);
     if (job.sid) { NOTES.delete(job.sid); }
     try { const E = ENG(); if (E && E.refresh) E.refresh(); } catch (_) {}
@@ -38921,9 +38948,9 @@ if ('serviceWorker' in navigator) {
   let lastRetry = 0;
   function retryPending(force) {
     if (!on()) return; if (!force && Date.now() - lastRetry < 20000) return; lastRetry = Date.now();
-    const a = pend.all(); Object.keys(a).forEach((k) => { const j = a[k]; if (j && !j.failed) runJob(j).catch(() => {}); });
+    const a = pend.all(); Object.keys(a).forEach((k) => { const j = a[k]; if (j && !j.failed && !j.noteFail) runJob(j).catch(() => {}); });
   }
-  function failedFor(sid, localId) { const a = pend.all(); return Object.keys(a).map((k) => a[k]).find((j) => j && j.failed && ((sid && j.sid === sid) || (localId && j.localId === localId))) || null; }
+  function failedFor(sid, localId, key) { const a = pend.all(); return Object.keys(a).map((k) => a[k]).find((j) => j && j[key || 'failed'] && ((sid && j.sid === sid) || (localId && j.localId === localId))) || null; }
 
   // ---------------- History list marks ----------------
   let flagTimer = null; const flagWant = new Set(); let F1_RENDER = false, NO_MARKS = false;
@@ -38958,10 +38985,10 @@ if ('serviceWorker' in navigator) {
   function syncStatus() {
     const list = doc.getElementById('history-list'); if (!list || !list.parentNode) return;
     let p = doc.getElementById('v30-status');
-    const a = pend.all(), bad = on() && Object.keys(a).some((k) => a[k] && a[k].failed && !a[k].seen);
+    const a = pend.all(), bad = on() ? Object.keys(a).map((k) => a[k]).find((j) => j && ((j.failed && !j.seen) || (j.noteFail && !j.noteSeen))) : null;
     if (!bad) { if (p) p.hidden = true; return; }
     if (!p) { p = doc.createElement('p'); p.id = 'v30-status'; p.className = 'v30-status'; p.setAttribute('role', 'status'); list.parentNode.insertBefore(p, list); }
-    p.textContent = POST_FAILED; p.hidden = false;
+    p.textContent = statusText(bad); p.hidden = false;
   }
 
   // ---------------- History detail ----------------
@@ -39014,6 +39041,8 @@ if ('serviceWorker' in navigator) {
         '<button type="button" class="v30-vbtn" data-v30-act="' + (posted ? 'unpost' : 'post') + '" aria-describedby="v30-vt"' + (root.__v30Busy ? ' disabled aria-busy="true"' : '') + '>' + (posted ? 'Unpost' : ic(P.people) + 'Post to friends') + '</button></div>';
       anchor.after(vis);
       if (fail) { fail.seen = true; pend.put(fail.localId, fail); syncStatus(); }
+      const nf = failedFor(sid, d.localId, 'noteFail'); // the recorder has seen this game: drop the note-failure line
+      if (nf && !nf.noteSeen) { nf.noteSeen = true; pend.put(nf.localId, nf); syncStatus(); }
     }
   }
   function redecorateDetail() { const D = DET(), st = D && D._state && D._state(); if (lastDet && st && st.mode === 'view' && st.data && lastDet.root.isConnected && !lastDet.root.hidden) decorateDetail(lastDet.root, st.data); }
@@ -39088,7 +39117,7 @@ if ('serviceWorker' in navigator) {
     const r = await saveNote(m.__sid, EDIT.note(), EDIT.photo(), m.__expected);
     save.disabled = false; save.removeAttribute('aria-busy'); $('.v21-sheet-btn-title', save).textContent = 'Save note';
     if (r && r.ok) { NOTES.set(m.__sid, { at: Date.now(), data: Object.assign({}, (NOTES.get(m.__sid) || {}).data || {}, r, { ok: true, can_edit: true }) }); closeEdit(); redecorateDetail(); try { const E = ENG(); if (E && E.refresh) E.refresh(); } catch (_) {} return; }
-    EDIT.msg(r && r.error === 'conflict' ? 'This note was changed somewhere else. Close and open the game, then try again.' : r && r.retry ? 'Couldn\u2019t save. Check your connection and try again.' : ((r && r.message) || 'Couldn\u2019t save. Try again.'));
+    EDIT.msg(tooLong(r) ? 'Couldn\u2019t save. Notes can be up to ' + NOTE_MAX + ' characters.' : r && r.error === 'conflict' ? 'This note was changed somewhere else. Close and open the game, then try again.' : r && r.retry ? 'Couldn\u2019t save. Check your connection and try again.' : ((r && r.message) || 'Couldn\u2019t save. Try again.'));
   }
   function trap(e, m) {
     const f = $$('button:not([disabled]),textarea,[href],input:not([type=file])', m).filter((x) => x.offsetParent !== null);
@@ -39248,7 +39277,7 @@ if ('serviceWorker' in navigator) {
      load-more error / offline (last first page, cleared on sign-out, account switch or after 24h) / end of list.
      A card opens the read-only detail, or your own History entry when you played.
    Gating: needs TallyItV30 live (v30_notes.js) AND list_feed_games. When either is missing nothing is added and the Friends
-   tab is what it is today. Backend (backend/v30-game-notes @ c364e1f): SocialAPI.listFeedGames(cursor, limit) ->
+   tab is what it is today. Backend (backend/v30-game-notes @ 2f385b4, client shapes from c364e1f): SocialAPI.listFeedGames(cursor, limit) ->
    {ok, games, next_cursor} | {ok:false, unavailable} (-> hide the Feed) | {ok:false, retry} (-> error, or offline when there is
    no network) | {ok:false, terminal} (-> error); SocialAPI.getGamePhotoUrls(paths, ttl) -> {ok, urls:{path:url}, failed[], expires_at},
    one batch per page, failed paths show the camera placeholder. Without those helpers (main) the same calls run inline. */
