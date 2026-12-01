@@ -247,18 +247,19 @@ let server;
       const play9 = async () => { try { await P.evaluate(() => window.startGame()); } catch (e) { console.log('DBG', e.message.slice(0, 60), JSON.stringify(await P.evaluate(() => ({ chips: [...document.querySelectorAll('#player-chips .player-chip')].map((c) => c.textContent.trim().slice(0, 12)), g: window.ScoreTracker.getState().currentGame && window.ScoreTracker.getState().currentGame.players.map((p) => p.name), sel: window.ScoreTracker.getState().selectedGame })))); throw e; } await L.sleep(700); };
       // (a) with a sheet open nothing inside the nav or the dock paints: computed visibility of every descendant, elementFromPoint at each
       //     icon centre, and a pixel check (the nav / dock rect is byte-identical with and without the nav + dock in the page)
+      let IP = P;
       const iconsGone = async (label) => {
         await L.sleep(450);
-        const st = await P.evaluate(() => { const vis = []; const pts = [];
+        const st = await IP.evaluate(() => { const vis = []; const pts = [];
           for (const sel of ['.bottom-nav', '#v262-ctl']) { const root = document.querySelector(sel); if (!root) continue;
             for (const e of [root, ...root.querySelectorAll('*')]) { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); if (cs.display !== 'none' && cs.visibility === 'visible' && +cs.opacity > 0 && r.width > 0 && r.height > 0 && r.top < innerHeight && r.bottom > 0) vis.push((e.tagName + '.' + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).split(' ')[0]).toLowerCase()); } }
           for (const ic of document.querySelectorAll('.bottom-nav button .icon, .bottom-nav button .icon svg, #v262-ctl .v262-btn svg')) { const r = ic.getBoundingClientRect(); if (!r.width) continue; const h = document.elementFromPoint(r.left + r.width / 2, Math.min(innerHeight - 1, r.top + r.height / 2)); if (h && h.closest('.bottom-nav, #v262-ctl')) pts.push(String(ic.className && ic.className.baseVal !== undefined ? ic.className.baseVal : ic.className)); }
           const rr = (s) => { const e = document.querySelector(s); if (!e) return null; const q = e.getBoundingClientRect(); if (!q.width || !q.height || q.top >= innerHeight) return null; const y = Math.max(0, Math.floor(q.top)); return { x: Math.max(0, Math.floor(q.left)), y, width: Math.min(innerWidth, Math.ceil(q.right)) - Math.max(0, Math.floor(q.left)), height: Math.min(innerHeight, Math.ceil(q.bottom)) - y }; };
           return { open: document.documentElement.classList.contains('tt-sheet-open'), vis, pts, clips: [rr('.bottom-nav'), rr('#v262-ctl .v262-ctl-in')].filter(Boolean) }; });
-        const a = []; for (const c of st.clips) a.push(await P.screenshot({ clip: c }));
-        await P.evaluate(() => { const s = document.createElement('style'); s.id = '__v28nonav'; s.textContent = 'html:root body .bottom-nav,html:root body #v262-ctl{display:none!important}'; document.head.appendChild(s); }); await L.sleep(120);
-        const same = []; for (let i = 0; i < st.clips.length; i++) same.push(a[i].equals(await P.screenshot({ clip: st.clips[i] })));
-        await P.evaluate(() => document.getElementById('__v28nonav').remove());
+        const a = []; for (const c of st.clips) a.push(await IP.screenshot({ clip: c }));
+        await IP.evaluate(() => { const s = document.createElement('style'); s.id = '__v28nonav'; s.textContent = 'html:root body .bottom-nav,html:root body #v262-ctl{display:none!important}'; document.head.appendChild(s); }); await L.sleep(120);
+        const same = []; for (let i = 0; i < st.clips.length; i++) same.push(a[i].equals(await IP.screenshot({ clip: st.clips[i] })));
+        await IP.evaluate(() => document.getElementById('__v28nonav').remove());
         check(T(`QA-002 / UI-001 A gate 2: ${label} open: no nav or dock element paints (icons included): computed visibility, elementFromPoint, pixels`), st.open && st.vis.length === 0 && st.pts.length === 0 && st.clips.length > 0 && same.every(Boolean), { open: st.open, vis: st.vis.slice(0, 8), pts: st.pts, same });
       };
       await start9('catan'); await play9();
@@ -314,6 +315,34 @@ let server;
       await P.emulateMedia({ reducedMotion: 'no-preference' });
       check(T('rule 12 gate 2: no looping animation on the score screen; reduced motion makes the dice roll / scan line instant and single-run'), loops === 0 && /^0\.001s/.test(rm.an) && rm.it === '1' && rm.tr.split(',').every((x) => /0\.001s/.test(x)), { loops, rm });
       check(T('gate 2: zero console / page errors and no native dialogs'), errs.length === 0 && dialogs.length === 0, { errs: errs.slice(0, 6), dialogs });
+      // (g) gate 3: the Admin drill-down (list and row detail) hides the nav and dock like every other sheet; the sign-in eyebrow is gone (UI-016)
+      {
+        const ctxA = await b.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: vp.s, isMobile: vp.m, hasTouch: vp.m });
+        await ctxA.addInitScript(() => { sessionStorage.setItem('__social_mode', 'migrated'); sessionStorage.setItem('__admin', '1'); });
+        await ctxA.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: L.fs.readFileSync(path.join(__dirname, 'mock-social.js'), 'utf8') + '\n' + L.fs.readFileSync(path.join(__dirname, 'mock-admin.js'), 'utf8') }));
+        await ctxA.route(/supabase\.co/, (r) => r.abort());
+        const PA = await ctxA.newPage(); const errsA = [];
+        PA.on('pageerror', (e) => errsA.push('pageerror: ' + e.message)); PA.on('console', (m) => { if (m.type() === 'error') errsA.push(m.text()); }); PA.on('dialog', (d) => { errsA.push('dialog:' + d.message()); d.dismiss(); });
+        const cdpA = await ctxA.newCDPSession(PA); const insetA = () => cdpA.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: vp.top, bottom: vp.bottom, left: 0, right: 0 } });
+        await insetA(); await PA.goto(`http://localhost:${PORT}/game_tracker.html`, { waitUntil: 'networkidle' }); await insetA(); await L.sleep(400);
+        const sub = await PA.evaluate(() => { const s = document.querySelector('.auth-subtitle'), t = document.querySelector('.auth-title'), g = document.getElementById('btn-google-signin'); return { shown: !!s && s.checkVisibility(), gap: Math.round(g.getBoundingClientRect().top - t.getBoundingClientRect().bottom) }; });
+        check(T('UI-016 gate 3: sign-in card has no "Sign in to sync your games" eyebrow; title sits 16-32px above Continue with Google'), !sub.shown && sub.gap >= 16 && sub.gap <= 32, sub);
+        await PA.evaluate((e) => window.__fireAuth('SIGNED_IN', { access_token: 'x', user: { id: 'user-admin-1', email: e } }), 'randw50' + '@gmail.com'); await L.sleep(1400);
+        await PA.evaluate(() => document.getElementById('btn-open-admin').click()); await L.sleep(1000);
+        const navOnStats = await PA.evaluate(() => !document.documentElement.classList.contains('tt-sheet-open') && getComputedStyle(document.querySelector('.bottom-nav')).visibility === 'visible');
+        check(T('gate 3: the Admin stats page is a view, so the nav stays'), navOnStats);
+        await PA.evaluate(() => { const k = document.getElementById('kpi-games-total'); (k.closest('[data-v25-box], button, [role=button], .v20-kpi') || k).click(); }); await L.sleep(1000);
+        IP = PA; await iconsGone('Admin drill-down list');
+        await PA.evaluate(() => { const x = document.querySelector('#v25-admin-rows > *'); x && (x.querySelector('button') || x).click(); }); await L.sleep(700);
+        const det = await PA.evaluate(() => { const d = document.getElementById('v25-admin-detail'); return !!d && d.checkVisibility(); });
+        await iconsGone('Admin drill-down row detail'); IP = P;
+        await PA.keyboard.press('Escape'); await L.sleep(300); if (await PA.evaluate(() => !document.getElementById('v25-admin-drill').hidden)) { await PA.keyboard.press('Escape'); await L.sleep(300); }
+        await L.sleep(300);
+        const back = await PA.evaluate(() => { const ic = [...document.querySelectorAll('.bottom-nav button .icon svg')]; return { drill: !document.getElementById('v25-admin-drill').hidden, open: document.documentElement.classList.contains('tt-sheet-open'), icons: ic.length === 4 && ic.every((x) => getComputedStyle(x).visibility === 'visible') }; });
+        check(T('gate 3: Admin row detail opened; closing the drill-down brings the nav icons back'), det && !back.drill && !back.open && back.icons, { det, back });
+        check(T('gate 3: Admin flow has zero console / page errors and no native dialogs'), errsA.length === 0, errsA.slice(0, 6));
+        await ctxA.close();
+      }
       await ctx9.close();
     }
     await ctx.close();

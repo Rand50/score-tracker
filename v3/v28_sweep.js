@@ -52,8 +52,9 @@
   function dockUndo() { var h = H(), key = gameKey(); if (!h || !key) return false; var ok = h.undo(key); syncUndo(); return ok; }
 
   // ---------------- sheets hide the dock and nav (UI-001 A) ----------------
+  // gate 3: the Admin drill-down (.v25-admin-panel, list and row detail) counts as a sheet too; the Admin stats page itself is a view and keeps the nav.
   var SHEETS = '[role="dialog"][aria-modal="true"], #f7-sheet, #v27-cb-sheet, #v26-hist-sheet, .v27-hl-sheet, #tt-dlg';
-  function sheetOpen() { var l = doc.querySelectorAll(SHEETS); for (var i = 0; i < l.length; i++) { if (l[i].closest('#v25-admin-screen, .v25-admin-panel')) continue; if (vis(l[i])) return true; } return false; }
+  function sheetOpen() { var l = doc.querySelectorAll(SHEETS); for (var i = 0; i < l.length; i++) { if (vis(l[i])) return true; } return false; }
   function syncSheets() {
     var on = sheetOpen();
     if (root.classList.contains('tt-sheet-open') !== on) root.classList.toggle('tt-sheet-open', on);

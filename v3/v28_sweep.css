@@ -165,8 +165,10 @@ body.theme-spoons .tt-dlg-card { --tt-dlg-acc: #e3b37a; --tt-dlg-acc-ink: #3a220
 /* UI-017: one pending request shows as the nav dot and the Incoming Requests section; the tab badge goes */
 #soc-pending-badge { display: none !important; }
 
-/* ===== Sign-in (UI-016): plain sentence under the TallyIt title ===== */
-.auth-subtitle { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.9rem !important; font-weight: 500 !important; }
+/* ===== Sign-in (UI-016, gate 3): the "Sign in to sync your games" eyebrow goes; the card's own buttons say what it does.
+   The title keeps the gap the eyebrow used to leave above Continue with Google (1.4rem). ===== */
+.auth-subtitle { display: none !important; }
+.auth-title { margin-bottom: 1.4rem !important; }
 
 /* ===== Setup (UI-005, 014, 018, 021; QA-005, 006, 021) ===== */
 #version-select.tt-single, label[for="version-select"].tt-single { display: none !important; }
