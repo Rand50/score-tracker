@@ -35,7 +35,7 @@
         <span id="dice-total-rolls" class="dice-total-pill">0 rolls</span>
       </div>
       <button type="button" id="dice-close-btn" class="dice-close-btn" aria-label="Close Dice Roller" onclick="window.closeDiceModal && closeDiceModal()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="18" y1="6" x2="6" y2="18"/>
           <line x1="6" y1="6" x2="18" y2="18"/>
         </svg>
@@ -83,7 +83,7 @@
       </div>
 
       <button type="button" id="dice-roll-btn" class="dice-roll-btn" onclick="window.rollVirtualDice && rollVirtualDice()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/>
           <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/>
           <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>
@@ -155,14 +155,14 @@
     <!-- Undo & Reset Controls -->
     <div class="dice-footer">
       <button type="button" id="dice-undo-btn" class="dice-foot-btn" disabled onclick="window.undoDiceRoll && undoDiceRoll()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="9 14 4 9 9 4"/>
           <path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
         </svg>
         <span>Undo Roll</span>
       </button>
       <button type="button" id="dice-reset-btn" class="dice-foot-btn danger" disabled onclick="window.resetDiceRolls && resetDiceRolls()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
           <polyline points="3 3 3 8 8 8"/>
         </svg>
