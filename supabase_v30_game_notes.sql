@@ -20,7 +20,7 @@
 --   Note: Backend had advised option B (same audience as can_view_game); option C was chosen.
 --
 -- Adds
---   public.game_notes (game_id pk -> games on delete cascade, author_id, note <= 1000 chars,
+--   public.game_notes (game_id pk -> games on delete cascade, author_id, note <= 500 chars (Rand 2026-12-01; was 1000),
 --     photo_path '{game_id}/{uuid}.webp|jpg' inside the game's own folder, updated_at).
 --     RLS on; SELECT only for _v30_can_view_game_note(); no client INSERT/UPDATE/DELETE.
 --   public.game_photo_trash (path pk, owner_id, reason, queued_at): queue of Storage objects
@@ -89,6 +89,9 @@
 --     drop index if exists public.idx_games_feed_recorder, public.idx_game_participants_feed;
 --     alter table public.game_participants drop column if exists game_posted_at (derived copy, no data lost).
 --     The client's listFeedGames then gets a missing-function error and shows the feed as unavailable.
+--   - Note cap (500): to go back to 1000, alter table public.game_notes drop constraint game_notes_note_len,
+--     add it with "between 1 and 1000", and restore 1000 in update_game_note's check (widening never fails).
+--     Lowering it again fails while any note is longer than the new cap.
 --   - Once notes or photos exist, dropping game_notes destroys them and leaves orphan objects:
 --     remove the objects first (Storage API, service role), then drop. Needs Rand's approval.
 -- =============================================================================
@@ -106,13 +109,30 @@ create table if not exists public.game_notes (
   thumb_path text,                -- ~176px webp beside the full photo, same game folder
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint game_notes_note_len check (note is null or char_length(note) between 1 and 1000),
+  constraint game_notes_note_len check (note is null or char_length(note) between 1 and 500),
   constraint game_notes_photo_in_folder check (
     photo_path is null
     or photo_path ~ ('^' || game_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$')),
   constraint game_notes_not_empty check (note is not null or photo_path is not null)
 );
 create index if not exists idx_game_notes_author on public.game_notes (author_id);
+
+-- Note cap 500 characters (Rand 2026-12-01, replaces 1000). char_length counts Unicode code points
+-- (not bytes, not UTF-16 units): 'é' = 1, a single emoji = 1, a ZWJ family emoji = several.
+-- Re-apply: if an existing game_notes_note_len is not the 500 version (e.g. an older 1000 draft),
+-- drop it and add the 500 one; a no-op once it is current. If any row has more than 500 characters
+-- the ADD fails (23514) and the whole apply rolls back: shorten or export those notes first.
+do $$
+declare v_def text;
+begin
+  select pg_get_constraintdef(oid) into v_def from pg_constraint
+   where conrelid = 'public.game_notes'::regclass and conname = 'game_notes_note_len';
+  if v_def is null or v_def not like '%500)%' or v_def like '%1000%' then
+    alter table public.game_notes drop constraint if exists game_notes_note_len;
+    alter table public.game_notes add constraint game_notes_note_len
+      check (note is null or char_length(note) between 1 and 500);
+  end if;
+end $$;
 
 -- thumb_path (added after the 47bc911 draft; guarded so older local drafts upgrade cleanly)
 alter table public.game_notes add column if not exists thumb_path text;
@@ -414,8 +434,8 @@ begin
   if g.created_by is distinct from v_uid then
     return jsonb_build_object('ok', false, 'error', 'forbidden', 'message', 'Only the player who recorded this game can edit its note.');
   end if;
-  if v_note is not null and char_length(v_note) > 1000 then
-    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'note_too_long', 'message', 'Notes can be up to 1000 characters.');
+  if v_note is not null and char_length(v_note) > 500 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'note_too_long', 'message', 'Notes can be up to 500 characters.');
   end if;
   if v_path is not null and (not public._v30_photo_name_ok(v_path) or public._v30_path_game(v_path) is distinct from p_game_id) then
     return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'photo_path', 'message', 'That photo does not belong to this game.');

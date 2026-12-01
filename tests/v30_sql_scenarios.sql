@@ -123,12 +123,27 @@ select pg_temp.chk('S7 authenticated has no direct insert/update/delete on game_
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.chk('R1 recorder adds a note',
   (public.update_game_note(:'G1', '  Great comeback by Pat  ', null))->>'note' = 'Great comeback by Pat');
-select pg_temp.chk('R2 1001-char note rejected (invalid_input/note_too_long)',
-  (select r->>'error' = 'invalid_input' and r->>'reason' = 'note_too_long' from (select public.update_game_note(:'G1', repeat('x', 1001), null) r) s));
-select pg_temp.chk('R3 1000-char note accepted',
-  char_length((public.update_game_note(:'G1', repeat('y', 1000), null))->>'note') = 1000);
-select pg_temp.chk('R4 table check also caps at 1000 (direct superuser write fails)',
-  pg_temp.expect_err('x', $q$update public.game_notes set note = repeat('z', 1001) where game_id = 'aaaaaaaa-0000-0000-0000-000000000001'$q$, '23514') like 'PASS%');
+select pg_temp.chk('R2 501-char note rejected (invalid_input/note_too_long, message says 500)',
+  (select r->>'error' = 'invalid_input' and r->>'reason' = 'note_too_long' and r->>'message' like '%500%' from (select public.update_game_note(:'G1', repeat('x', 501), null) r) s));
+select pg_temp.chk('R2b 1000-char note (old cap) rejected',
+  (public.update_game_note(:'G1', repeat('x', 1000), null))->>'reason' = 'note_too_long');
+select pg_temp.chk('R3 500-char note accepted',
+  char_length((public.update_game_note(:'G1', repeat('y', 500), null))->>'note') = 500);
+select pg_temp.chk('R3b multibyte: 500 x ''é'' (1000 bytes) accepted, 501 rejected',
+  char_length((public.update_game_note(:'G1', repeat('é', 500), null))->>'note') = 500
+  and octet_length(repeat('é', 500)) = 1000
+  and (public.update_game_note(:'G1', repeat('é', 501), null))->>'reason' = 'note_too_long');
+select pg_temp.chk('R3c multibyte: 500 emoji (4 bytes, 2 UTF-16 units each) accepted, 501 rejected; cap counts code points',
+  char_length((public.update_game_note(:'G1', repeat('🎲', 500), null))->>'note') = 500
+  and (public.update_game_note(:'G1', repeat('🎲', 501), null))->>'reason' = 'note_too_long');
+select pg_temp.chk('R3d boundary after trim: 500 chars plus surrounding spaces accepted',
+  char_length((public.update_game_note(:'G1', '   ' || repeat('q', 500) || '   ', null))->>'note') = 500);
+select pg_temp.chk('R4 table check also caps at 500 (direct superuser write of 501 ASCII or 501 x ''é'' fails)',
+  pg_temp.expect_err('x', $q$update public.game_notes set note = repeat('z', 501) where game_id = 'aaaaaaaa-0000-0000-0000-000000000001'$q$, '23514') like 'PASS%'
+  and pg_temp.expect_err('x', $q$update public.game_notes set note = repeat('é', 501) where game_id = 'aaaaaaaa-0000-0000-0000-000000000001'$q$, '23514') like 'PASS%');
+select pg_temp.chk('R4b constraint definition is the 500 one',
+  (select pg_get_constraintdef(oid) like '%between 1 and 500%' or pg_get_constraintdef(oid) like '%<= 500)%'
+     from pg_constraint where conrelid = 'public.game_notes'::regclass and conname = 'game_notes_note_len'));
 select pg_temp.chk('R5 photo in another game''s folder rejected',
   (public.update_game_note(:'G1', 'n', 'aaaaaaaa-0000-0000-0000-000000000002/11111111-1111-4111-8111-111111111111.webp'))->>'reason' = 'photo_path');
 select pg_temp.chk('R6 nested/odd path rejected',
@@ -408,3 +423,21 @@ select pg_temp.chk('D10 direct profile delete clears his note and queues his pho
   and exists (select 1 from public.game_photo_trash where path = :'P4' and owner_id = '00000000-0000-0000-0000-0000000000d2')
   and exists (select 1 from public.games where id = 'aaaaaaaa-0000-0000-0000-000000000004'));
 select pg_temp.chk('D11 Pat (other player) keeps the game rows', (select count(*) from public.game_participants where user_id = '00000000-0000-0000-0000-0000000000b1') = 3);  -- G3, G4, G5
+
+-- ------------------------------------------------------------------ cap upgrade 1000 -> 500 on re-apply
+select pg_temp.as_user(null);
+alter table public.game_notes drop constraint game_notes_note_len;
+alter table public.game_notes add constraint game_notes_note_len check (note is null or char_length(note) between 1 and 1000);
+insert into public.games (id, client_game_id, created_by, game_type) values ('aaaaaaaa-0000-0000-0000-0000000000c9','cap','00000000-0000-0000-0000-0000000000a1','hearts');
+insert into public.game_notes (game_id, author_id, note) values ('aaaaaaaa-0000-0000-0000-0000000000c9','00000000-0000-0000-0000-0000000000a1', repeat('L', 600));
+select pg_temp.chk('CAP1 with a 600-char row, adding the 500 constraint fails with 23514 (apply would roll back)',
+  pg_temp.expect_err('x', $q$alter table public.game_notes drop constraint game_notes_note_len, add constraint game_notes_note_len check (note is null or char_length(note) between 1 and 500)$q$, '23514') like 'PASS%');
+delete from public.games where id = 'aaaaaaaa-0000-0000-0000-0000000000c9';
+\ir ../supabase_v30_game_notes.sql
+\pset tuples_only on
+\pset format unaligned
+select pg_temp.chk('CAP2 re-applying v30 over an old 1000-char constraint replaces it with 500',
+  (select pg_get_constraintdef(oid) like '%500)%' and pg_get_constraintdef(oid) not like '%1000%'
+     from pg_constraint where conrelid = 'public.game_notes'::regclass and conname = 'game_notes_note_len'));
+select pg_temp.chk('CAP3 and the table rejects 501 again',
+  pg_temp.expect_err('x', $q$insert into public.game_notes (game_id, author_id, note) select id, created_by, repeat('z', 501) from public.games where not exists (select 1 from public.game_notes n where n.game_id = games.id) limit 1$q$, '23514') like 'PASS%');
