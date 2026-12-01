@@ -14,7 +14,8 @@
  *   - createGroup(name, memberUserIds?)
  *   - deleteGroup(groupId)
  *   - saveSharedGame(game, options?)     // v30: options.posted === true -> "Log and post" (games.is_posted)
- *   - setGamePosted(gameId, posted)      // v30: rpc set_game_posted; never throws
+ *   - setGamePosted(gameId, posted)      // v30: rpc set_game_posted -> {ok, is_posted, posted_at}; never throws
+ *   - getGamePhotoUrl(path, ttlSeconds?) // v30: signed URL for a game-photos object (photo or thumb), 600 s default, 3600 max
  *   - loadMyGames(options?)
  *   - loadGroupGames(groupId)
  *   - getCachedProfile()
@@ -1162,6 +1163,26 @@
   //   {ok:false, unavailable:true}       v30 not applied yet (retry later)
   //   {ok:false, error, retry:true}      offline / network / other (retry on History load or 'online')
   const POSTED_TERMINAL = ['not_found', 'forbidden', 'invalid_input'];
+
+  // v30 signed photo URLs (DECISIONS 2026-12-01): default 10 minutes, never more than 60.
+  // A URL handed out before an unpost / unfriend keeps working until it expires, so keep it short,
+  // never persist it, and ask again instead of caching past expiry.
+  const PHOTO_URL_TTL_SECONDS = 600;
+  const PHOTO_URL_TTL_MAX_SECONDS = 3600;
+  const PHOTO_PATH_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$/;
+  async function getGamePhotoUrl(path, ttlSeconds) {
+    if (typeof path !== 'string' || !PHOTO_PATH_RE.test(path)) return { ok: false, error: 'invalid_input' };
+    const ttl = Math.min(Math.max(Math.floor(Number(ttlSeconds) || PHOTO_URL_TTL_SECONDS), 1), PHOTO_URL_TTL_MAX_SECONDS);
+    const client = getClient();
+    if (!client || !client.storage) return { ok: false, error: 'offline' };
+    try {
+      const { data, error } = await client.storage.from('game-photos').createSignedUrl(path, ttl);
+      if (error || !data || !data.signedUrl) return { ok: false, error: (error && error.message) || 'not_found' };
+      return { ok: true, url: data.signedUrl, expires_in: ttl, expires_at: Date.now() + ttl * 1000 };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline' };
+    }
+  }
   async function setGamePosted(gameId, posted) {
     if (!gameId || typeof posted !== 'boolean') return { ok: false, error: 'invalid_input', terminal: true };
     const client = getClient();
@@ -1393,6 +1414,8 @@
     deleteGroup,
     saveSharedGame,
     setGamePosted,
+    getGamePhotoUrl,
+    PHOTO_URL_TTL_SECONDS,
     deleteSharedGame,
     loadMyGames,
     loadGroupGames,
