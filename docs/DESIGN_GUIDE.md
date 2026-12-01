@@ -76,6 +76,17 @@ Every game uses these components as they are. A theme may reskin them (section 4
 - The sheet also holds the optional note and one photo (88px square beside the note). They are fields, not actions.
 - Qwirkle's finish sheet calls the same functions.
 
+### 1.6a Friends tab: Feed | Friends | Groups
+
+- The Friends tab's segmented control has three segments: **Feed**, **Friends**, **Groups** (the old Friends | Groups control plus one segment). The active segment is a solid `--accent` fill, no gradient. The bottom nav does not change (§1.2).
+- The profile card (name, friend code, My QR, Scan QR) lives in the Friends segment, after Incoming Requests.
+- The tab opens on **Friends** when friend requests are waiting, otherwise on **Feed**.
+- The Feed is one 560px column, centred on iPad and desktop. Each card is the History card (`.v27-hl-card`, the game's own palette) plus: a poster line ("**Audrey** posted 2h ago"; "**Dee** posted Sunday, 8:15 PM · with Zach" when the poster is not a friend), a 2-line note excerpt with a 64px thumbnail on the right, and "You played in this game" in History's footer style when true. No posted / note / photo marks in the Feed: the content is shown. The whole card is the only tap target. It opens the read-only detail, or your own History entry if you played.
+- Your own posts are not in the Feed (they are in History). No new-post dot.
+- Controls: Refresh (the Friends Refresh pill) with an "Updated h:mm" line, auto-refresh when the data is 60s old, and **Show more games** (10 per page). No pull-to-refresh, no infinite scroll.
+- States: loading (banner plus 3 static skeleton cards), no friends ("Your friends' games show up here" + Add a friend), no posts ("No posted games yet" + Start a game), error (banner + Retry), load-more error ("Could not load more games." + Retry), offline (the last first page, Refresh and Show more disabled, camera placeholders; the cache is cleared on sign-out or account switch and after 24 hours), and end of list ("That's every game your friends have posted.").
+- The Feed exists only when v30 and `list_feed_games` are live and the user is signed in. Otherwise the Friends tab is Friends | Groups with the profile card on top.
+
 ### 1.7 Setup: Ready to play bar
 
 <img src="design-guide/iphone-402-setup-ready-bar.svg" width="300" alt="Setup on iPhone 402: Ready bar at card width above the nav">
