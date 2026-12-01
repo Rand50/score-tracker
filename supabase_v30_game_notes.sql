@@ -5,6 +5,10 @@
 -- (needs social..v28 and v29: game_participants.deleted_at, delete_my_account_prepare,
 -- _v29_anonymize_user, _v29_profiles_before_delete).
 --
+-- POSTING (UI 2026-12-01, supersedes the friend rule below): friends of players see a game's note,
+--   photo and summary ONLY while the recorder has it posted (games.is_posted, default false; set at
+--   log time on INSERT or later with set_game_posted). Players always see their games' notes.
+--
 -- Rand's decision (2026-12-01, relayed by Manager): "Players and their friends can see it".
 --   VIEW (read-only): the recorder (games.created_by), every player seat with an account
 --   (game_participants.user_id not null AND deleted_at is null), and the ACCEPTED friends
@@ -69,7 +73,10 @@
 --     public.has_photo(public.games), public._v30_*; drop table public.game_notes,
 --     public.game_photo_trash; delete the empty bucket via the Storage API or dashboard.
 --   - Re-apply supabase_v29_account_deletion.sql afterward to restore the v29 bodies of
---     delete_my_account_prepare, _v29_profiles_before_delete and export_my_data.
+--     delete_my_account_prepare, _v29_profiles_before_delete and export_my_data; re-apply
+--     supabase_v26_favorites_game_edit.sql's get_game_detail only if v30 is fully dropped.
+--   - games.is_posted: drop trigger trg_v30_games_guard_posted, drop function set_game_posted(uuid,boolean),
+--     _v30_games_guard_posted(); dropping the column loses who posted what (needs Rand's approval).
 --   - Once notes or photos exist, dropping game_notes destroys them and leaves orphan objects:
 --     remove the objects first (Storage API, service role), then drop. Needs Rand's approval.
 -- =============================================================================
@@ -106,6 +113,32 @@ begin
           and thumb_path ~ ('^' || game_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$')));
   end if;
 end $$;
+
+-- is_posted (UI 2026-12-01 "Log" vs "Log and post"): the recorder posts a game to the players'
+-- accepted friends. Default false. Settable on INSERT (games_insert_creator RLS = recorder only);
+-- after that only set_game_posted can change it (guard below ignores direct UPDATEs, so a re-save
+-- upsert can never silently unpost or post a game).
+alter table public.games add column if not exists is_posted boolean not null default false;
+create index if not exists idx_games_posted_ended on public.games (ended_at desc, id desc) where is_posted;
+
+create or replace function public._v30_games_guard_posted()
+returns trigger
+language plpgsql
+as $$
+begin
+  if tg_op = 'INSERT' then
+    new.is_posted := coalesce(new.is_posted, false);
+  elsif new.is_posted is distinct from old.is_posted
+        and coalesce(current_setting('tallyit.v30_post', true), '') <> 'on' then
+    new.is_posted := old.is_posted;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists trg_v30_games_guard_posted on public.games;
+create trigger trg_v30_games_guard_posted
+  before insert or update on public.games
+  for each row execute function public._v30_games_guard_posted();
 
 create table if not exists public.game_photo_trash (
   path      text primary key,
@@ -158,7 +191,9 @@ as $$
      and exists (select 1 from public.games g where g.id = p_game_id and g.created_by = p_uid)
 $$;
 
--- Players = recorder + account seats that are not deleted. Viewers = players + their accepted friends.
+-- Players = recorder + account seats that are not deleted.
+-- Viewers = players always; their accepted friends ONLY while the game is posted (games.is_posted).
+-- Unposting or unfriending drops friend access on the next read (checked per call, no caching).
 create or replace function public._v30_can_view_game_note(p_game_id uuid, p_uid uuid default auth.uid())
 returns boolean
 language sql
@@ -178,10 +213,11 @@ as $$
           where gp.game_id = p_game_id and gp.user_id is not null and gp.deleted_at is null
        ) pl
        where pl.pid = p_uid
-          or exists (select 1 from public.friendships f
+          or (exists (select 1 from public.games gx where gx.id = p_game_id and gx.is_posted)
+              and exists (select 1 from public.friendships f
                       where f.status = 'accepted'
                         and ((f.requester_id = pl.pid and f.addressee_id = p_uid)
-                          or (f.requester_id = p_uid and f.addressee_id = pl.pid)))
+                          or (f.requester_id = p_uid and f.addressee_id = pl.pid))))
      )
 $$;
 
@@ -431,6 +467,10 @@ begin
   delete from public.game_notes n
    where n.author_id = p_uid
       or n.game_id in (select g.id from public.games g where g.created_by = p_uid);
+  -- their posts end with the account: games they recorded stop being visible to friends
+  perform set_config('tallyit.v30_post', 'on', true);
+  update public.games set is_posted = false where created_by = p_uid and is_posted;
+  perform set_config('tallyit.v30_post', '', true);
   insert into public.game_photo_trash (path, owner_id, reason)
   select o.name, p_uid, 'account_deleted'
     from storage.objects o
@@ -551,7 +591,7 @@ begin
                'id', g.id, 'game_type', g.game_type, 'version', g.version, 'target', g.target,
                'winner', g.winner, 'started_at', g.started_at, 'ended_at', g.ended_at,
                'created_at', g.created_at, 'edited_at', g.edited_at,
-               'is_creator', g.created_by = v_uid, 'payload', g.payload,
+               'is_creator', g.created_by = v_uid, 'payload', g.payload, 'is_posted', g.is_posted,
                -- v30: the game's note (text + storage path only; no signed URLs in an export)
                'note', (select jsonb_build_object('note', n.note, 'photo_path', n.photo_path, 'thumb_path', n.thumb_path,
                                                   'updated_at', n.updated_at, 'is_author', n.author_id = v_uid)
@@ -586,20 +626,20 @@ revoke all on function public.export_my_data() from public, anon;
 grant execute on function public.export_my_data() to authenticated;
 
 -- =============================================================================
--- 9. PENDING RAND'S DECISION (Manager 2026-12-01): friends who can view a note also see that
---    game's summary (date, players, scores), only for games that have a note or photo.
+-- 9. Friends' game summaries. 38a2bd4 shipped this as "games with a note or photo" (pending Rand);
+--    UI 2026-12-01 switched it to the POSTED rule: a player's accepted friends see the game summary,
+--    note and photo only while the recorder has the game posted (games.is_posted). Players always see.
 --    This whole section is one commit and can be dropped by reverting it. If it was applied
 --    and then dropped: drop function public.list_friend_games(uuid,timestamptz,uuid,int),
 --    public._v30_game_summary(uuid,uuid), public._v30_can_read_note_game(uuid,uuid);
 --    then re-run sections 1-8 (re-apply the file) to restore get_game_note without 'game'.
 --
 --    Rules (checked per game on every read, so unfriending drops access on the next read):
---    - A caller may read a game summary when can_view_game() (already true today: recorder,
---      participant, group member), OR when they are a note viewer AND the game has a note/photo.
+--    - A caller may read a game summary when can_view_game() (recorder, participant, group member),
+--      OR when _v30_can_view_game_note() is true (player, or accepted friend of a player AND posted).
 --    - Note fields inside a summary are filled only for note viewers.
---    - players[] never carries user_id; deleted seats show deleted:true.
---    - list_friend_games lists ONLY games with a note or photo, for every caller (even games
---      the caller played): it is the "friend's notes" page, and played games are already in History.
+--    - players[] never carries user_id; deleted seats show deleted:true; guest names are shown as recorded.
+--    - list_friend_games lists ONLY the friend's POSTED games (note or not), for every caller.
 -- =============================================================================
 create or replace function public._v30_can_read_note_game(p_game_id uuid, p_uid uuid default auth.uid())
 returns boolean
@@ -610,9 +650,7 @@ set search_path = public
 as $$
   select p_uid is not null and p_game_id is not null
      and (auth.uid() is null or auth.uid() = p_uid)
-     and (public.can_view_game(p_game_id, p_uid)
-          or (exists (select 1 from public.game_notes n where n.game_id = p_game_id)
-              and public._v30_can_view_game_note(p_game_id, p_uid)))
+     and (public.can_view_game(p_game_id, p_uid) or public._v30_can_view_game_note(p_game_id, p_uid))
 $$;
 revoke all on function public._v30_can_read_note_game(uuid, uuid) from public, anon, authenticated;
 
@@ -626,6 +664,7 @@ set search_path = public
 as $$
   select jsonb_build_object(
     'game_id', g.id, 'game_type', g.game_type, 'version', g.version, 'ended_at', g.ended_at,
+    'is_posted', g.is_posted,
     'players', coalesce((
       select jsonb_agg(jsonb_build_object(
                'display_name', x.display_name, 'score', x.score, 'place', x.place,
@@ -689,7 +728,7 @@ $$;
 revoke all on function public.get_game_note(uuid) from public, anon;
 grant execute on function public.get_game_note(uuid) to authenticated;
 
--- list_friend_games: one friend's games that have a note or photo, newest first (keyset on ended_at, id).
+-- list_friend_games: one friend's POSTED games, newest first (keyset on ended_at, id).
 --   p_friend_id must be an accepted friend of the caller, or the caller.
 --   -> {ok:true, total, games[], next_cursor:{ended_at, id}|null}
 --   | {ok:false, error:'not_signed_in'|'invalid_input'|'not_friends', message}
@@ -727,8 +766,8 @@ begin
   with fg as (
     select g.id, g.ended_at
       from public.games g
-      join public.game_notes n on n.game_id = g.id
-     where (g.created_by = p_friend_id
+     where g.is_posted
+       and (g.created_by = p_friend_id
             or exists (select 1 from public.game_participants gp
                         where gp.game_id = g.id and gp.user_id = p_friend_id and gp.deleted_at is null))
        and public._v30_can_view_game_note(g.id, v_uid)
@@ -756,3 +795,75 @@ end;
 $$;
 revoke all on function public.list_friend_games(uuid, timestamptz, uuid, int) from public, anon;
 grant execute on function public.list_friend_games(uuid, timestamptz, uuid, int) to authenticated;
+
+-- =============================================================================
+-- 10. Posting (UI 2026-12-01): set_game_posted + is_posted in get_game_detail
+-- =============================================================================
+-- set_game_posted(p_game_id, p_posted) -> {ok:true, game_id, is_posted, changed}
+--   | {ok:false, error:'not_signed_in'|'invalid_input'|'not_found'|'forbidden', message}
+--   Recorder only (games.created_by = auth.uid(); created_by NULL = nobody). Idempotent, so the
+--   v28 pending pattern can resend it; not_found / forbidden / invalid_input are terminal.
+create or replace function public.set_game_posted(p_game_id uuid, p_posted boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  g public.games%rowtype;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if p_game_id is null or p_posted is null then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'message', 'Pick a game and posted true or false.');
+  end if;
+  select * into g from public.games where id = p_game_id for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
+  end if;
+  if g.created_by is distinct from v_uid then
+    return jsonb_build_object('ok', false, 'error', 'forbidden', 'message', 'Only the player who recorded this game can post it.');
+  end if;
+  if g.is_posted is distinct from p_posted then
+    perform set_config('tallyit.v30_post', 'on', true);
+    update public.games set is_posted = p_posted where id = p_game_id;
+    perform set_config('tallyit.v30_post', '', true);
+  end if;
+  return jsonb_build_object('ok', true, 'game_id', p_game_id, 'is_posted', p_posted, 'changed', g.is_posted is distinct from p_posted);
+end;
+$$;
+revoke all on function public.set_game_posted(uuid, boolean) from public, anon;
+grant execute on function public.set_game_posted(uuid, boolean) to authenticated;
+
+-- get_game_detail: v26 body and grants, plus game.is_posted.
+create or replace function public.get_game_detail(p_game_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  g public.games%rowtype;
+begin
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
+  end if;
+  if p_game_id is null then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
+  end if;
+  select * into g from public.games where id = p_game_id;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
+  end if;
+  if not (g.created_by = v_uid or public.can_view_game(g.id, v_uid)) then
+    return jsonb_build_object('ok', false, 'error', 'forbidden', 'message', 'You are not part of this game.');
+  end if;
+  return jsonb_build_object('ok', true, 'game', public._v26_game_json(g.id, v_uid) || jsonb_build_object('is_posted', g.is_posted));
+end;
+$$;
+revoke all on function public.get_game_detail(uuid) from public;
+grant execute on function public.get_game_detail(uuid) to anon, authenticated;

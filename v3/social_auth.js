@@ -13,7 +13,8 @@
  *   - listGroups()
  *   - createGroup(name, memberUserIds?)
  *   - deleteGroup(groupId)
- *   - saveSharedGame(game, options?)
+ *   - saveSharedGame(game, options?)     // v30: options.posted === true -> "Log and post" (games.is_posted)
+ *   - setGamePosted(gameId, posted)      // v30: rpc set_game_posted; never throws
  *   - loadMyGames(options?)
  *   - loadGroupGames(groupId)
  *   - getCachedProfile()
@@ -1006,6 +1007,9 @@
     if (game.edited === true || game.edited_at || (game.meta && (game.meta.edited_at || game.meta.edited))) return { ok: true, skipped: 'edited', game };
 
     const groupId = opts.groupId || game.group_id || null;
+    // v30 "Log and post": only ever sent as true; plain Log leaves the column default (false).
+    // After the first insert only set_game_posted can change it (server guard ignores re-saves).
+    const wantPosted = opts.posted === true || game.posted === true;
     const clientGameId = String(game.client_game_id || game.id || (game.endTime ? 'g-' + game.endTime : 'g-' + Date.now()));
     const winnerNames = new Set(
       String(game.winner || '')
@@ -1022,7 +1026,8 @@
         client_game_id: clientGameId,
         group_id: groupId,
         created_by: user.id,
-        shared: false
+        shared: false,
+        posted: wantPosted
       };
       const filtered = localGames.filter((g) => g.client_game_id !== clientGameId && g.id !== entry.id);
       filtered.unshift(entry);
@@ -1057,11 +1062,25 @@
         }
       };
 
-      const { data: inserted, error: gameErr } = await client
+      if (wantPosted) gameRecord.is_posted = true;
+      let postedPending = false;
+      let { data: inserted, error: gameErr } = await client
         .from('games')
         .upsert(gameRecord, { onConflict: 'created_by,client_game_id' })
         .select('*')
         .single();
+
+      // v30 not applied yet: the is_posted column is unknown. Save without it (do NOT latch local-only)
+      // and report posted_pending so the caller queues setGamePosted (v28 pending pattern).
+      if (gameErr && wantPosted && isMissingPostedColumn(gameErr)) {
+        delete gameRecord.is_posted;
+        postedPending = true;
+        ({ data: inserted, error: gameErr } = await client
+          .from('games')
+          .upsert(gameRecord, { onConflict: 'created_by,client_game_id' })
+          .select('*')
+          .single());
+      }
 
       if (gameErr) {
         if (isMissingMigrationError(gameErr)) {
@@ -1117,9 +1136,50 @@
         }
       }
 
-      return { ok: true, game: inserted, isFallback: false };
+      // Row already existed unposted (re-save of a game logged earlier): post it through the RPC.
+      if (wantPosted && !postedPending && inserted && inserted.is_posted !== true) {
+        const pr = await setGamePosted(inserted.id, true);
+        if (pr && pr.ok) inserted.is_posted = true;
+        else postedPending = !(pr && pr.terminal);
+      }
+      const out = { ok: true, game: inserted, isFallback: false };
+      if (postedPending) out.posted_pending = true;
+      return out;
     } catch (err) {
       return { ok: false, error: (err && err.message) || 'Could not save shared game.', fallback: saveLocalGame() };
+    }
+  }
+
+  function isMissingPostedColumn(err) {
+    const code = String((err && err.code) || '').toUpperCase();
+    const msg = String((err && (err.message || err.details || err.hint)) || '').toLowerCase();
+    return msg.includes('is_posted') && (code === 'PGRST204' || code === '42703' || msg.includes('column'));
+  }
+
+  // v30: recorder posts / unposts a game. Never throws.
+  //   {ok:true, game_id, is_posted, changed}
+  //   {ok:false, error, terminal:true}   not_found | forbidden | invalid_input (do not retry)
+  //   {ok:false, unavailable:true}       v30 not applied yet (retry later)
+  //   {ok:false, error, retry:true}      offline / network / other (retry on History load or 'online')
+  const POSTED_TERMINAL = ['not_found', 'forbidden', 'invalid_input'];
+  async function setGamePosted(gameId, posted) {
+    if (!gameId || typeof posted !== 'boolean') return { ok: false, error: 'invalid_input', terminal: true };
+    const client = getClient();
+    if (!client) return { ok: false, error: 'offline', retry: true };
+    try {
+      const { data, error } = await client.rpc('set_game_posted', { p_game_id: gameId, p_posted: posted });
+      if (error) {
+        const code = String(error.code || '').toUpperCase();
+        const msg = String(error.message || '').toLowerCase();
+        if (code === 'PGRST202' || code === '42883' || msg.includes('could not find the function')) return { ok: false, unavailable: true };
+        return { ok: false, error: error.message || 'error', retry: true };
+      }
+      if (data && data.ok === true) return data;
+      const e = (data && data.error) || 'error';
+      if (e === 'not_signed_in') return { ok: false, error: e, retry: true };
+      return POSTED_TERMINAL.includes(e) ? { ok: false, error: e, terminal: true } : { ok: false, error: e, retry: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline', retry: true };
     }
   }
 
@@ -1332,6 +1392,7 @@
     createGroup,
     deleteGroup,
     saveSharedGame,
+    setGamePosted,
     deleteSharedGame,
     loadMyGames,
     loadGroupGames,

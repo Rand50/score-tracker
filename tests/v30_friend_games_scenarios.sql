@@ -2,8 +2,8 @@
 \pset tuples_only on
 \pset format unaligned
 -- =============================================================================
--- v30 section 9 (PENDING Rand): friends' game summaries + list_friend_games.
--- Runs in its own database (tests/run_v30_sql.sh). Drop this file if section 9 is reverted.
+-- v30 sections 9-10: friends' game summaries, list_friend_games, posting (set_game_posted, is_posted).
+-- Runs in its own database (tests/run_v30_sql.sh). Friend access = accepted friend of a player AND posted.
 -- Cast: R Rita (recorder), P Pat (player whose friends browse), F Fay (accepted friend of Pat, not in games),
 --       N Ned (stranger), Q Quin (pending friend of Pat), M Max (group member, not a player).
 -- =============================================================================
@@ -43,14 +43,17 @@ insert into public.group_members (group_id, user_id, role) values
  ('99999999-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1','owner'),
  ('99999999-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000f1','member');
 
--- H1 Rita's game in her group with Pat + a deleted seat, note + photo.  H2 same people, no note.
--- H3 photo only (no note).  H4 Pat's seat is deleted (not a player) with a note.
--- 70 more games recorded by Pat with notes (paging/limit), two pairs sharing ended_at (tie-break by id).
-insert into public.games (id, client_game_id, created_by, group_id, game_type, version, winner, ended_at) values
- ('bbbbbbbb-0000-0000-0000-000000000001','h1','00000000-0000-0000-0000-0000000000a1','99999999-0000-0000-0000-000000000001','catan','v2','Rita', '2026-11-30 20:00+00'),
- ('bbbbbbbb-0000-0000-0000-000000000002','h2','00000000-0000-0000-0000-0000000000a1',null,'hearts',null,'Pat', '2026-11-30 21:00+00'),
- ('bbbbbbbb-0000-0000-0000-000000000003','h3','00000000-0000-0000-0000-0000000000a1',null,'flip7',null,'Rita', '2026-11-29 21:00+00'),
- ('bbbbbbbb-0000-0000-0000-000000000004','h4','00000000-0000-0000-0000-0000000000a1',null,'flip7',null,'Rita', '2026-11-28 21:00+00');
+-- H1 Rita's posted game in her group with Pat + a deleted seat, note + photo.  H2 unposted, no note.
+-- H3 posted, photo only.  H4 posted, Pat's seat is deleted (not a player), note.
+-- H5 UNPOSTED with a note.  H6 posted, no note, with a guest (Gus).
+-- 70 more posted games recorded by Pat with notes (paging/limit), two pairs sharing ended_at (tie-break by id).
+insert into public.games (id, client_game_id, created_by, group_id, game_type, version, winner, ended_at, is_posted) values
+ ('bbbbbbbb-0000-0000-0000-000000000001','h1','00000000-0000-0000-0000-0000000000a1','99999999-0000-0000-0000-000000000001','catan','v2','Rita', '2026-11-30 20:00+00', true),
+ ('bbbbbbbb-0000-0000-0000-000000000002','h2','00000000-0000-0000-0000-0000000000a1',null,'hearts',null,'Pat', '2026-11-30 21:00+00', false),
+ ('bbbbbbbb-0000-0000-0000-000000000003','h3','00000000-0000-0000-0000-0000000000a1',null,'flip7',null,'Rita', '2026-11-29 21:00+00', true),
+ ('bbbbbbbb-0000-0000-0000-000000000004','h4','00000000-0000-0000-0000-0000000000a1',null,'flip7',null,'Rita', '2026-11-28 21:00+00', true),
+ ('bbbbbbbb-0000-0000-0000-000000000005','h5','00000000-0000-0000-0000-0000000000a1',null,'hearts',null,'Rita', '2026-11-30 22:00+00', false),
+ ('bbbbbbbb-0000-0000-0000-000000000006','h6','00000000-0000-0000-0000-0000000000a1',null,'qwirkle',null,'Gus', '2026-11-27 22:00+00', true);
 insert into public.game_participants (game_id, user_id, display_name, score, is_winner, seat_order, deleted_at) values
  ('bbbbbbbb-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1','Rita',10,true,0,null),
  ('bbbbbbbb-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000b1','Pat',8,false,1,null),
@@ -60,10 +63,15 @@ insert into public.game_participants (game_id, user_id, display_name, score, is_
  ('bbbbbbbb-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000a1','Rita',9,true,0,null),
  ('bbbbbbbb-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000b1','Pat',4,false,1,null),
  ('bbbbbbbb-0000-0000-0000-000000000004','00000000-0000-0000-0000-0000000000a1','Rita',9,true,0,null),
- ('bbbbbbbb-0000-0000-0000-000000000004',null,'Deleted player',4,false,1,now());
-insert into public.games (id, client_game_id, created_by, game_type, winner, ended_at)
+ ('bbbbbbbb-0000-0000-0000-000000000004',null,'Deleted player',4,false,1,now()),
+ ('bbbbbbbb-0000-0000-0000-000000000005','00000000-0000-0000-0000-0000000000a1','Rita',9,true,0,null),
+ ('bbbbbbbb-0000-0000-0000-000000000005','00000000-0000-0000-0000-0000000000b1','Pat',4,false,1,null),
+ ('bbbbbbbb-0000-0000-0000-000000000006','00000000-0000-0000-0000-0000000000a1','Rita',3,false,0,null),
+ ('bbbbbbbb-0000-0000-0000-000000000006','00000000-0000-0000-0000-0000000000b1','Pat',4,false,1,null),
+ ('bbbbbbbb-0000-0000-0000-000000000006',null,'Gus',9,true,2,null);
+insert into public.games (id, client_game_id, created_by, game_type, winner, ended_at, is_posted)
 select ('cccccccc-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, 'p' || i, '00000000-0000-0000-0000-0000000000b1', 'qwirkle', 'Pat',
-       '2026-10-01 12:00+00'::timestamptz + make_interval(hours => (case when i in (11,12) then 11 when i in (41,42) then 41 else i end))
+       '2026-10-01 12:00+00'::timestamptz + make_interval(hours => (case when i in (11,12) then 11 when i in (41,42) then 41 else i end)), true
   from generate_series(1, 70) i;
 insert into public.game_participants (game_id, user_id, display_name, score, is_winner, seat_order)
 select ('cccccccc-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, '00000000-0000-0000-0000-0000000000b1', 'Pat', 10, true, 0 from generate_series(1, 70) i;
@@ -71,7 +79,11 @@ select ('cccccccc-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, '00000000-0
 insert into public.game_notes (game_id, author_id, note, photo_path) values
  ('bbbbbbbb-0000-0000-0000-000000000001','00000000-0000-0000-0000-0000000000a1','Pat almost won','bbbbbbbb-0000-0000-0000-000000000001/11111111-1111-4111-8111-111111111111.webp'),
  ('bbbbbbbb-0000-0000-0000-000000000003','00000000-0000-0000-0000-0000000000a1',null,'bbbbbbbb-0000-0000-0000-000000000003/33333333-3333-4333-8333-333333333333.jpg'),
- ('bbbbbbbb-0000-0000-0000-000000000004','00000000-0000-0000-0000-0000000000a1','Seat deleted game',null);
+ ('bbbbbbbb-0000-0000-0000-000000000004','00000000-0000-0000-0000-0000000000a1','Seat deleted game',null),
+ ('bbbbbbbb-0000-0000-0000-000000000005','00000000-0000-0000-0000-0000000000a1','Unposted note','bbbbbbbb-0000-0000-0000-000000000005/55555555-5555-4555-8555-555555555555.webp');
+insert into storage.objects (bucket_id, name, owner_id) values
+ ('game-photos','bbbbbbbb-0000-0000-0000-000000000001/11111111-1111-4111-8111-111111111111.webp','00000000-0000-0000-0000-0000000000a1'),
+ ('game-photos','bbbbbbbb-0000-0000-0000-000000000005/55555555-5555-4555-8555-555555555555.webp','00000000-0000-0000-0000-0000000000a1');
 insert into public.game_notes (game_id, author_id, note)
 select ('cccccccc-0000-0000-0000-' || lpad(i::text, 12, '0'))::uuid, '00000000-0000-0000-0000-0000000000b1', 'Pat note ' || i from generate_series(1, 70) i;
 
@@ -88,18 +100,23 @@ select pg_temp.chk('B0 list_friend_games: anon cannot execute, authenticated can
 -- ------------------------------------------------------------------ friend of a player (not in the games)
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
 create temp table r1 as select public.list_friend_games(:'PAT', null, null, 50) r;
-select pg_temp.chk('B1 friend: total = 72 (H1, H3 + 70 of Pat''s); H2 (no note) and H4 (Pat''s seat deleted) absent',
-  (select (r->>'total')::int = 72 from r1)
-  and not exists (select 1 from r1, jsonb_array_elements(r->'games') g where g->>'game_id' in (:'H2', 'bbbbbbbb-0000-0000-0000-000000000004')));
+select pg_temp.chk('B1 friend: total = 73 posted (H1, H3, H6 + 70 of Pat''s); H2/H5 (unposted) and H4 (Pat''s seat deleted) absent',
+  (select (r->>'total')::int = 73 from r1)
+  and not exists (select 1 from r1, jsonb_array_elements(r->'games') g
+                   where g->>'game_id' in (:'H2', 'bbbbbbbb-0000-0000-0000-000000000004', 'bbbbbbbb-0000-0000-0000-000000000005')));
 select pg_temp.chk('B2 limit 50 returns 50 with a next_cursor', (select jsonb_array_length(r->'games') = 50 and r->'next_cursor' is not null and r->'next_cursor' <> 'null'::jsonb from r1));
 select pg_temp.chk('B3 limit cap: 500 -> 50; null -> 10; 0 -> 1',
   jsonb_array_length((public.list_friend_games(:'PAT', null, null, 500))->'games') = 50
   and jsonb_array_length((public.list_friend_games(:'PAT', null, null, null))->'games') = 10
   and jsonb_array_length((public.list_friend_games(:'PAT'))->'games') = 10
   and jsonb_array_length((public.list_friend_games(:'PAT', null, null, 0))->'games') = 1);
-select pg_temp.chk('B4 every listed game has a note or photo; newest first',
-  (select bool_and((g->>'has_note')::boolean or (g->>'has_photo')::boolean) from r1, jsonb_array_elements(r->'games') g)
+select pg_temp.chk('B4 every listed game is posted; newest first',
+  (select bool_and((g->>'is_posted')::boolean) from r1, jsonb_array_elements(r->'games') g)
   and (select (r->'games'->0->>'game_id') = :'H1' from r1));
+select pg_temp.chk('B4b posted game without a note is listed: flags false, guest name Gus shown',
+  (select not (g->>'has_note')::boolean and not (g->>'has_photo')::boolean
+          and exists (select 1 from jsonb_array_elements(g->'players') p where p->>'display_name' = 'Gus')
+     from r1, jsonb_array_elements(r->'games') g where g->>'game_id' = 'bbbbbbbb-0000-0000-0000-000000000006'));
 select pg_temp.chk('B5 H1 row: i_played false, can_edit false, recorder Rita, note + photo, flags right',
   (select g->>'i_played' = 'false' and g->>'can_edit' = 'false' and g->>'recorder_name' = 'Rita'
           and g->>'recorder_id' = '00000000-0000-0000-0000-0000000000a1' and g->>'note' = 'Pat almost won'
@@ -115,7 +132,7 @@ select pg_temp.chk('B7 players[]: deleted seat deleted:true, no user_id key anyw
           and string_agg(p->>'place', ',' order by (p->>'score')::numeric desc) = '1,2,3'
      from r1, jsonb_array_elements(r->'games') g, jsonb_array_elements(g->'players') p where g->>'game_id' = :'H1'));
 
--- paging: 72 rows at 10/page -> 8 pages, distinct, strictly descending (ended_at, id), stable on re-fetch
+-- paging: 73 rows at 10/page -> 8 pages, distinct, strictly descending (ended_at, id), stable on re-fetch
 create temp table pages (n int, gid uuid, ended timestamptz, pos int);
 do $$
 declare r jsonb; c_end timestamptz; c_id uuid; n int := 0;
@@ -129,8 +146,8 @@ begin
     c_end := (r->'next_cursor'->>'ended_at')::timestamptz; c_id := (r->'next_cursor'->>'id')::uuid;
   end loop;
 end $$;
-select pg_temp.chk('B8 paging: 8 pages, 72 distinct games, no overlap',
-  (select max(n) = 8 and count(*) = 72 and count(distinct gid) = 72 from pages));
+select pg_temp.chk('B8 paging: 8 pages, 73 distinct games, no overlap',
+  (select max(n) = 8 and count(*) = 73 and count(distinct gid) = 73 from pages));
 select pg_temp.chk('B9 paging order strictly descending by (ended_at, id), including ended_at ties',
   (select bool_and(ok) from (select (ended, gid) > (lead(ended) over w, lead(gid) over w) or lead(gid) over w is null as ok
                                from pages window w as (order by n, pos)) s));
@@ -142,8 +159,18 @@ select pg_temp.chk('B10 cursor stable: re-fetching page 3 with page 2''s cursor 
 -- get_game_note adds the summary for note games; not for a game without a note
 select pg_temp.chk('B11 get_game_note (friend, H1): game summary with players',
   (select r->'game'->>'game_id' = :'H1' and jsonb_array_length(r->'game'->'players') = 3 from (select public.get_game_note(:'H1') r) s));
-select pg_temp.chk('B12 get_game_note (friend, H2 no note): ok but no game summary',
-  (select (r->>'ok')::boolean and r->'game' = 'null'::jsonb from (select public.get_game_note(:'H2') r) s));
+select pg_temp.chk('B12 get_game_note (friend, H2 unposted): not_found', (public.get_game_note(:'H2'))->>'error' = 'not_found');
+select pg_temp.chk('B12b get_game_note (friend, H6 posted, no note): ok, note null, game summary present',
+  (select (r->>'ok')::boolean and r->>'note' is null and r->'game'->>'game_id' = 'bbbbbbbb-0000-0000-0000-000000000006'
+     from (select public.get_game_note('bbbbbbbb-0000-0000-0000-000000000006') r) s));
+select pg_temp.chk('B12c friend: unposted H5 note hidden (RPC + RLS + storage)',
+  (public.get_game_note('bbbbbbbb-0000-0000-0000-000000000005'))->>'error' = 'not_found');
+set role authenticated;
+select pg_temp.chk('B12d friend RLS: H5 note row and photo object invisible, H1 photo visible',
+  (select count(*) = 0 from public.game_notes where game_id = 'bbbbbbbb-0000-0000-0000-000000000005')
+  and (select count(*) = 0 from storage.objects where name like 'bbbbbbbb-0000-0000-0000-000000000005/%')
+  and (select count(*) = 1 from storage.objects where name like 'bbbbbbbb-0000-0000-0000-000000000001/%'));
+reset role;
 
 -- ------------------------------------------------------------------ denied callers
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
@@ -163,12 +190,56 @@ reset role;
 
 -- ------------------------------------------------------------------ self and recorder views
 select pg_temp.as_user(:'PAT');
-select pg_temp.chk('B18 self: Pat lists his own note games (72) with i_played true',
-  (select (r->>'total')::int = 72 and (select bool_and((g->>'i_played')::boolean) from jsonb_array_elements(r->'games') g) from (select public.list_friend_games(:'PAT', null, null, 50) r) s));
+select pg_temp.chk('B18 self: Pat lists his own posted games (73) with i_played true',
+  (select (r->>'total')::int = 73 and (select bool_and((g->>'i_played')::boolean) from jsonb_array_elements(r->'games') g) from (select public.list_friend_games(:'PAT', null, null, 50) r) s));
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.chk('B19 Rita is not Pat''s friend -> not_friends', (public.list_friend_games(:'PAT'))->>'error' = 'not_friends');
 select pg_temp.chk('B20 Rita (recorder) get_game_note H1: summary with can_edit true and i_played true',
   (select (r->'game'->>'can_edit')::boolean and (r->'game'->>'i_played')::boolean from (select public.get_game_note(:'H1') r) s));
+
+select pg_temp.as_user(:'PAT');
+select pg_temp.chk('B18b player Pat still sees the unposted H5 note', (public.get_game_note('bbbbbbbb-0000-0000-0000-000000000005'))->>'note' = 'Unposted note');
+select pg_temp.chk('B18c only the recorder can post: Pat forbidden', (public.set_game_posted('bbbbbbbb-0000-0000-0000-000000000005', true))->>'error' = 'forbidden');
+
+-- ------------------------------------------------------------------ set_game_posted / is_posted
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.chk('S1 set_game_posted input checks: null -> invalid_input, unknown -> not_found',
+  (public.set_game_posted(:'H1', null))->>'error' = 'invalid_input'
+  and (public.set_game_posted('bbbbbbbb-0000-0000-0000-0000000000ff', true))->>'error' = 'not_found');
+select pg_temp.chk('S2 unpost H1', (select r->>'is_posted' = 'false' and (r->>'changed')::boolean from (select public.set_game_posted(:'H1', false) r) s));
+select pg_temp.chk('S3 idempotent: unposting again changed=false', ((public.set_game_posted(:'H1', false))->>'changed')::boolean = false);
+select pg_temp.chk('S4 get_game_detail returns is_posted to the recorder', (public.get_game_detail(:'H1'))->'game'->>'is_posted' = 'false');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.chk('S5 unposting drops friend access on the next read (list, note, detail summary)',
+  not exists (select 1 from jsonb_array_elements((public.list_friend_games(:'PAT', null, null, 50))->'games') g where g->>'game_id' = :'H1')
+  and (public.get_game_note(:'H1'))->>'error' = 'not_found');
+set role authenticated;
+select pg_temp.chk('S6 unposted: friend loses the photo object (storage RLS)', (select count(*) = 0 from storage.objects where name like 'bbbbbbbb-0000-0000-0000-000000000001/%'));
+reset role;
+select pg_temp.chk('S7 friend cannot post someone else''s game', (public.set_game_posted(:'H1', true))->>'error' = 'forbidden');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.chk('S8 repost restores friend access', (public.set_game_posted(:'H1', true))->>'is_posted' = 'true');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.chk('S9 friend sees H1 again', (public.get_game_note(:'H1'))->>'note' = 'Pat almost won');
+-- Log vs Log and post: the recorder sets is_posted on INSERT; later direct UPDATEs are ignored
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+set role authenticated;
+insert into public.games (id, client_game_id, created_by, game_type, winner, is_posted) values
+ ('bbbbbbbb-0000-0000-0000-0000000000a1','logpost','00000000-0000-0000-0000-0000000000a1','hearts','Rita', true),
+ ('bbbbbbbb-0000-0000-0000-0000000000a2','logonly','00000000-0000-0000-0000-0000000000a1','hearts','Rita', default);
+select pg_temp.chk('S10 log-and-post insert stores true; plain log defaults false',
+  (select bool_and(is_posted = (client_game_id = 'logpost')) from public.games where client_game_id in ('logpost','logonly')));
+update public.games set is_posted = false where id = 'bbbbbbbb-0000-0000-0000-0000000000a1';
+insert into public.games (created_by, client_game_id, game_type, is_posted) values ('00000000-0000-0000-0000-0000000000a1','logonly','hearts', true)
+  on conflict (created_by, client_game_id) do update set is_posted = excluded.is_posted, winner = 'Rita';
+select pg_temp.chk('S11 direct UPDATE / re-save upsert cannot change is_posted (guard)',
+  (select bool_and(is_posted = (client_game_id = 'logpost')) from public.games where client_game_id in ('logpost','logonly')));
+select pg_temp.chk('S12 loadMyGames-style select can read is_posted', (select count(*) = 2 from public.games where client_game_id in ('logpost','logonly') and is_posted is not null));
+select pg_temp.expect_err('S13 cannot log a game as someone else (RLS)', $q$insert into public.games (created_by, client_game_id, game_type, is_posted) values ('00000000-0000-0000-0000-0000000000b1','x','hearts', true)$q$, '42501');
+reset role;
+select pg_temp.chk('S14 set_game_posted grants: anon none, authenticated yes',
+  not has_function_privilege('anon','public.set_game_posted(uuid,boolean)','execute')
+  and has_function_privilege('authenticated','public.set_game_posted(uuid,boolean)','execute'));
 
 -- ------------------------------------------------------------------ unfriend revokes on the next read
 delete from public.friendships where requester_id = '00000000-0000-0000-0000-0000000000c1' and addressee_id = :'PAT';
