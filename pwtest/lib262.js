@@ -48,7 +48,7 @@ function overlapScan(opts) {
   const ctl = [...new Set(document.querySelectorAll(SEL))].filter((e) => (!scope || e.closest(scope)) && vis(e) && getComputedStyle(e).pointerEvents !== 'none' && !e.closest('[inert]'));
   const hidden = (e) => !!e.closest('[aria-hidden="true"]') && !e.matches(SEL);
   const txt = [...document.querySelectorAll('body *')].filter((e) => {
-    if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') return false; if (e.closest('[aria-hidden="true"]') || e.closest('.qw-defs')) return false;
+    if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') return false; if (e.closest('[aria-hidden="true"]') || e.closest('.qw-defs') || e.closest('.tt-sr')) return false; /* v28: .tt-sr is visually hidden copy of an icon glyph (1px, clipped) */
     if ((scope && !e.closest(scope)) || ctl.includes(e) || !vis(e)) return false; const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()); return own || e.tagName === 'IMG' || (e.tagName.toLowerCase() === 'svg' && e.getBoundingClientRect().width >= 12);
   });
     const pin = new Map(); const isPin = (e) => { if (!pin.has(e)) pin.set(e, pinned(e)); return pin.get(e); };

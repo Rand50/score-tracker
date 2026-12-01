@@ -54,6 +54,22 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
 
 (async () => {
   const browser = await chromium.launch({ executablePath: chromePath(), args: ['--no-sandbox'] });
+  // v28 (QA-019): alert/confirm/prompt now open the themed #tt-dlg sheet. This suite's older flows were written
+  // against native dialogs, so a test-only bridge re-asks each themed sheet through the real native dialog and
+  // applies the answer the page.on('dialog') handler gives (no handler = dismissed, same as before).
+  // The themed sheet's own behaviour is covered in v28_sweep.js.
+  const TT_DLG_BRIDGE = `(() => { const nc = window.confirm.bind(window), np = window.prompt.bind(window), na = window.alert.bind(window);
+    let busy = false;
+    const check = () => { const d = document.getElementById('tt-dlg'); if (!d || d.hidden || busy) return; busy = true;
+      (() => { try { if (d.hidden) return; const kind = d.getAttribute('data-kind'), msg = (document.getElementById('tt-dlg-msg') || {}).textContent || '';
+        const inp = document.getElementById('tt-dlg-input');
+        if (kind === 'alert') { na(msg); document.getElementById('tt-dlg-ok').click(); }
+        else if (kind === 'prompt') { const v = np(msg, inp.value); if (v == null) document.getElementById('tt-dlg-cancel').click(); else { inp.value = v; document.getElementById('tt-dlg-ok').click(); } }
+        else { document.getElementById(nc(msg) ? 'tt-dlg-ok' : 'tt-dlg-cancel').click(); }
+      } finally { busy = false; } })(); check(); };
+    new MutationObserver(check).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'data-kind'] }); })();`;
+  const _newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...a) => { const c = await _newContext(...a); await c.addInitScript(TT_DLG_BRIDGE); return c; };
   const ctx = await browser.newContext({ viewport: { width: 430, height: 900 }, deviceScaleFactor: 2 });
   await ctx.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: MOCK }));
   const page = await ctx.newPage();
@@ -74,7 +90,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   const card = await page.evaluate(() => ({ bg: getComputedStyle(document.querySelector('.auth-card')).backgroundColor, crest: !!document.querySelector('.auth-crest svg'),
     title: document.querySelector('.auth-title').textContent, sub: document.querySelector('.auth-subtitle').textContent, divider: !!document.querySelector('.auth-divider'),
     google: !!document.getElementById('btn-google-signin'), email: !!document.getElementById('email'), btn: getComputedStyle(document.getElementById('btn-email-signin')).backgroundColor === 'rgb(244, 241, 234)' }));
-  check('login card structure + obsidian/alabaster styling', card.bg === 'rgb(20, 22, 27)' && card.crest && card.title === 'Score Tracker' && card.divider && card.google && card.email && card.btn, card);
+  check('login card structure + obsidian/alabaster styling', card.bg === 'rgb(20, 22, 27)' && card.crest && card.title === 'TallyIt' && card.divider && card.google && card.email && card.btn, card);
   await page.screenshot({ path: ROOT + '/shot_v3_login.png' });
 
   // ---- Sign in
@@ -118,11 +134,11 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     radius: getComputedStyle(document.querySelector('.f7-row')).borderRadius, meta: document.querySelector('meta[name=theme-color]').content }));
   check('flip7: teal gradient bg, cream cards, indigo ink, Barlow Condensed, generic board + navy header hidden',
     /82, 198, 192/.test(f7look.bg) && /58, 169, 166/.test(f7look.bg) && f7look.card === 'rgb(241, 236, 224)' && f7look.ink === 'rgb(34, 50, 102)' && /Barlow Condensed/.test(f7look.font) && f7look.gen === 'none' && f7look.hdr === 'none' && f7look.radius === '12px', f7look);
-  check('flip7: top bar (labeled Undo pill, 200 PTS pill, + player; no gear button) + date/round + sort', await page.isVisible('#f7-undo') && (await page.textContent('#f7-undo')).trim() === 'Undo' && (await page.$('#f7-options')) === null && await page.isVisible('#f7-add-player')
+  check('flip7: top bar (200 PTS pill, + player; no gear button; v28 Undo is the dock slot) + date/round + sort', (await page.$('#f7-undo')) === null && await page.isVisible('#v262-undo') && (await page.textContent('#v262-undo')).trim() === 'Undo' && (await page.$('#f7-options')) === null && await page.isVisible('#f7-add-player')
     && /^200\s*PTS$/.test((await page.textContent('#f7-target')).trim()) && /^[A-Z]{3} \d{1,2}, \d{4} · RD 1$/.test(await page.textContent('#f7-date')) && /TOP SCORE/i.test(await page.textContent('#f7-sort')));
-  check('flip7: 3 player cards with progress bars, undo disabled', (await page.$$eval('#f7-board .f7-row .f7-bar i', (e) => e.length)) === 3 && await page.isDisabled('#f7-undo'));
-  check('flip7: nav is floating aqua pill (Tracker active, v24.2 Play tab shown on every game)', await page.evaluate(() => { const n = getComputedStyle(document.querySelector('.bottom-nav')), a = document.getElementById('nav-active');
-    return n.borderTopLeftRadius === '999px' && n.maxWidth === '340px' && /210, 248, 246/.test(n.backgroundColor) && getComputedStyle(a).display !== 'none' && a.classList.contains('active') && getComputedStyle(document.getElementById('nav-new')).display !== 'none'; }));
+  check('flip7: 3 player cards with progress bars, undo disabled', (await page.$$eval('#f7-board .f7-row .f7-bar i', (e) => e.length)) === 3 && await page.isDisabled('#v262-undo'));
+  check('flip7: nav is the shared aqua bar (Tracker active, v24.2 Play tab shown on every game)', await page.evaluate(() => { const n = getComputedStyle(document.querySelector('.bottom-nav')), a = document.getElementById('nav-active');
+    /* v28 Nav B: one shared edge-to-edge bar skinned aqua for Flip 7 */ return n.position === 'fixed' && parseFloat(n.height) >= 64 && /210, 248, 246/.test(n.backgroundColor) && getComputedStyle(a).display !== 'none' && a.classList.contains('active') && getComputedStyle(document.getElementById('nav-new')).display !== 'none'; }));
   // Rand: 6 + 8 → +14, ×2 → +28, +4 → +32
   await page.click(f7row('Rand'));
   check('flip7: tap Rand → drawer opens + row gold', await page.isVisible('#f7-drawer .f7-pad') && await page.isVisible('#f7-preview')
@@ -172,18 +188,18 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   await page.click('#f7-sort');
   check('flip7: back to TOP SCORE', (await order()) === 'Sam,Alex,Rand' && /TOP SCORE/i.test(await page.textContent('#f7-sort')));
   // Undo
-  await page.click('#f7-undo');
+  await page.click('#v262-undo');
   check('flip7: undo removes the bust round', (await active()).rounds.length === 3 && (await f7s('Rand')).score === 32);
-  await page.click('#f7-undo');
+  await page.click('#v262-undo');
   check('flip7: undo reverts Sam 42 → 0', (await f7s('Sam')).score === 0 && (await active()).rounds.length === 2);
-  await page.click('#f7-undo');
+  await page.click('#v262-undo');
   check('flip7: undo Flip 7 round restores Alex 0 and flip7Count 0', (await f7s('Alex')).score === 0 && (await f7s('Alex')).flip7Count === 0);
   await page.click(f7row('Alex')); for (const n of [0, 1, 2, 3, 4, 5, 6]) await page.click('#f7-key-n' + n); await page.click('#f7-confirm');
   check('flip7: redo Alex Flip 7 round → 36, 7×1', (await f7s('Alex')).score === 36 && (await f7s('Alex')).flip7Count === 1);
   // touch-action / no-select on every Flip 7 tile
   await page.click(f7row('Rand'));
   const ta7 = await page.evaluate(() => { const g = (sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).touchAction + '/' + getComputedStyle(e).userSelect);
-    return { keys: g('#f7-cards .f7-key'), head: g('#f7-cancel, #f7-mode, #f7-bust, #f7-confirm'), rows: g('.f7-row'), top: g('#f7-undo, #f7-target, #f7-add-player, #f7-sort'), nav: g('.bottom-nav button') }; });
+    return { keys: g('#f7-cards .f7-key'), head: g('#f7-cancel, #f7-mode, #f7-bust, #f7-confirm'), rows: g('.f7-row'), top: g('#v262-undo, #f7-target, #f7-add-player, #f7-sort'), nav: g('.bottom-nav button') }; });
   await page.click('#f7-mode');
   ta7.nums = await page.$$eval('#f7-numpad .f7-num', (e) => e.map((x) => getComputedStyle(x).touchAction + '/' + getComputedStyle(x).userSelect));
   check('flip7 no-zoom: touch-action manipulation + no select on all keypad tiles, numpad, header, rows, top bar, nav',
@@ -245,7 +261,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   t = await theme(page);
   check('catan: theme ON, parchment, serif fonts, wood bg image', t.catan && t.parchmentVisible >= 3 && t.medievalFonts > 0 && t.catanBoardVisible && /wood-bg\.svg/.test(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)), t);
   check('catan: generic board + neutral header hidden', !(await page.isVisible('#generic-board')) && !(await page.isVisible('.app-header')));
-  check('catan: header text', (await page.textContent('#catan-title')) === 'Score Tracker' && (await page.textContent('#catan-sub')) === 'FIRST TO 13 VICTORY POINTS');
+  check('catan: header text', (await page.textContent('#catan-title')) === 'Catan' /* v28 UI-016 */ && (await page.textContent('#catan-sub')) === 'FIRST TO 13 VICTORY POINTS');
   check('catan: VICTORY POINTS ribbon', /victory points/i.test(await page.textContent('.cg-ribbon')));
   const imgs = await page.$$eval('#catan-board img', (a) => a.map((i) => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0 })));
   check('catan: all images loaded (3 shields + 5 icons)', imgs.length === 8 && imgs.every((i) => i.ok), imgs);
@@ -256,7 +272,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   const acts = await page.$$eval('#score-form .cg-act', (e) => e.map((a) => a.querySelector('.cg-act-title').textContent + '|' + a.querySelector('.cg-act-vp').textContent.trim() + '|' + !!a.querySelector('.cg-act-chev svg')));
   check('catan: 5 always-visible action rows incl. VP Dev Card', JSON.stringify(acts) === JSON.stringify(['Settlements|+1 VP|true', 'Cities|+2 VP|true', 'Longest Road|+2 VP|true', 'Largest Army|+2 VP|true', 'VP Dev Card|+1 VP|true']), acts);
   check('catan: adjust panel visible, default selection first player', await page.isVisible('#pad') && (await page.textContent('#pad-player-banner')).includes('Rand'));
-  check('catan: nav is wood/gold with Tracker active', await page.evaluate(() => { const a = document.getElementById('nav-active'), n = document.getElementById('nav-new'); return getComputedStyle(a).display !== 'none' && a.classList.contains('active') && getComputedStyle(n).display !== 'none' && getComputedStyle(a).color === 'rgb(240, 207, 122)'; }));
+  check('catan: nav is wood/gold with Tracker active', await page.evaluate(() => { const a = document.getElementById('nav-active'), n = document.getElementById('nav-new'); return getComputedStyle(a).display !== 'none' && a.classList.contains('active') && getComputedStyle(n).display !== 'none' && /* v28 Nav B catan skin ink */ getComputedStyle(a).color === 'rgb(231, 207, 155)'; }));
   const ta = await page.evaluate(() => { const g = (sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).touchAction + '/' + getComputedStyle(e).userSelect);
     return { plus: g('#catan-plus'), minus: g('#catan-minus'), acts: g('.cg-act'), rows: g('.cg-row'), nav: g('.bottom-nav button'), html: getComputedStyle(document.documentElement).touchAction,
       vp: document.querySelector('meta[name=viewport]').content, inputs: [...document.querySelectorAll('input:not([type=checkbox]), select')].map((e) => getComputedStyle(e).fontSize) }; });
@@ -288,14 +304,14 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   check('Longest Road again for holder is ignored', await cs('Alex') === 8);
   await page.click(crow('Rand')); await page.click('.cg-act[data-cat="longestRoad"]');
   check('Longest Road moves Alex → Rand (Alex 6, Rand 2)', await cs('Alex') === 6 && await cs('Rand') === 2 && (await bd('Alex')).longestRoad === 0 && (await bd('Rand')).longestRoad === 1);
-  await page.click('#btn-undo');
+  await page.click('#v262-undo');
   check('Undo restores Alex 8 / Rand 0 and breakdowns', await cs('Alex') === 8 && await cs('Rand') === 0 && (await bd('Alex')).longestRoad === 1 && (await bd('Rand')).longestRoad === 0);
   check('persisted to gst_active', (await page.evaluate(() => JSON.parse((window.ScoreTracker && window.ScoreTracker.persistedActive ? window.ScoreTracker.persistedActive() : localStorage.getItem('gst_active'))).players.find((p) => p.name === 'Alex').score)) === 8);
   await page.screenshot({ path: ROOT + '/shot_v3_catan_full.png', fullPage: true });
   // Reset scores (confirm auto-accepted), then undo
   await page.click('#btn-reset-scores');
   check('Reset Scores → all 0 + breakdown cleared', (await active()).players.every((p) => p.score === 0 && Object.values(p.breakdown).every((x) => x === 0)));
-  await page.click('#btn-undo');
+  await page.click('#v262-undo');
   check('Undo reset → Alex 8, Sam 2', await cs('Alex') === 8 && await cs('Sam') === 2);
   // Winner crown
   await page.click(crow('Alex')); for (let i = 0; i < 5; i++) await page.click('#catan-plus');
@@ -373,12 +389,12 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
       pills: [...document.querySelectorAll('.cc-mini .cc-pill')].map((b) => b.textContent.trim()), navBg: n.backgroundColor, navImg: n.backgroundImage,
       trackerOn: getComputedStyle(a).display !== 'none' && a.classList.contains('active'), playHidden: getComputedStyle(document.getElementById('nav-new')).display === 'none', navColor: getComputedStyle(a).color,
       navLabels: [...document.querySelectorAll('.bottom-nav button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.textContent.trim()),
-      masks: [...document.querySelectorAll('.bottom-nav button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.querySelector('.icon')).map((i) => /data:image\/svg/.test(getComputedStyle(i).maskImage || getComputedStyle(i).webkitMaskImage)),
+      masks: [...document.querySelectorAll('.bottom-nav button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.querySelector('.icon')).map((i) => !!(i && i.querySelector('svg') && getComputedStyle(i.querySelector('svg')).display !== 'none')), /* v28 Nav B: shared inline SVG icons */
       ta: { meeple: g('.cc-meeple'), finish: g('#v262-log'), pills: g('.cc-pill'), nav: g('.bottom-nav button') }, inputs: [...document.querySelectorAll('input:not([type=checkbox]), select')].map((e) => parseFloat(getComputedStyle(e).fontSize)) }; });
   check('carc: forest-green embossed "Finish and Save Game" pill w/ dashed stitch + "+ Player"/"Reset" pills', ccBtns.text === 'Finish and Save Game' && /59, 116, 48/.test(ccBtns.fbg) && /36, 79, 29/.test(ccBtns.fbg) && ccBtns.fradius === '999px' && ccBtns.fstitch === 'dashed'
     && JSON.stringify(ccBtns.pills) === JSON.stringify(['+ Player', 'Reset']), ccBtns);
-  check('carc: aged-parchment nav (#eedcb4), v24.2 4 tabs Play/Tracker/Friends/History, Tracker active, walnut mask icons',
-    ccBtns.navBg === 'rgb(238, 220, 180)' && /245, 232, 198/.test(ccBtns.navImg) && ccBtns.trackerOn && !ccBtns.playHidden && ccBtns.navColor === 'rgb(35, 22, 10)'
+  check('carc: aged-parchment nav (#eedcb4, v28 Nav B solid skin), 4 tabs Play/Tracker/Friends/History, Tracker active, walnut ink SVG icons',
+    ccBtns.navBg === 'rgb(238, 220, 180)' && ccBtns.navImg === 'none' && ccBtns.trackerOn && !ccBtns.playHidden && ccBtns.navColor === 'rgb(61, 44, 18)'
     && JSON.stringify(ccBtns.navLabels) === JSON.stringify(['Play', 'Tracker', 'Friends', 'History']) && ccBtns.masks.every(Boolean), ccBtns);
   check('carc no-zoom: manipulation + no select on meeples, Finish, pills, nav; every input >= 16px',
     allM(ccBtns.ta.meeple) && ccBtns.ta.meeple.length === 4 && allM(ccBtns.ta.finish) && allM(ccBtns.ta.pills) && allM(ccBtns.ta.nav) && ccBtns.inputs.every((f) => f >= 16), ccBtns.ta);
@@ -835,12 +851,12 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   const drawer = await N.textContent('#nz-history-drawer');
   const dBadges = await N.$$eval('#nz-history-drawer .nz-hist-row', (rs) => rs.map((r) => (r.querySelector('.nz-nertz-badge') ? 'N:' : '') + r.textContent.replace(/\s+/g, ' ').trim()));
   check('v12 rounds drawer: newest first, "♠ NERTZ" badge on Ann (round 2) and Rand (round 1) only', await N.isVisible('#nz-history-drawer') && /Round 2[\s\S]*Round 1/.test(drawer) && dBadges.length === 4 && /^N:Ann ♠ NERTZ/.test(dBadges[1]) && /^N:Rand ♠ NERTZ ?\+14/.test(dBadges[2]) && !/^N:/.test(dBadges[0]) && !/^N:/.test(dBadges[3]), dBadges);
-  await N.click('#nz-undo'); await settle(N);
+  await N.click('#v262-undo'); await settle(N);
   rows = await nzRows(); gN = await nzG();
   check('v12 undo: restores 14 / −14, Ann nertzCalls back to 0, undone caller (Ann) re-highlighted, drawer shows 1 round', rows[0].score === 14 && rows[1].score === -14 && gN.players[1].nertzCalls === 0 && rows[1].caller && !rows[0].caller && (await N.$$eval('#nz-history-drawer .nz-hist-round', (e) => e.length)) === 1, rows);
-  await N.click('#nz-undo'); await settle(N);
+  await N.click('#v262-undo'); await settle(N);
   rows = await nzRows(); gN = await nzG();
-  check('v12 undo: second Undo → 0 / 0, Rand nertzCalls 0, Rand re-highlighted as caller, Undo disabled', rows[0].score === 0 && rows[1].score === 0 && gN.players[0].nertzCalls === 0 && rows[0].caller && !rows[1].caller && await N.isDisabled('#nz-undo'), rows);
+  check('v12 undo: second Undo → 0 / 0, Rand nertzCalls 0, Rand re-highlighted as caller, Undo disabled', rows[0].score === 0 && rows[1].score === 0 && gN.players[0].nertzCalls === 0 && rows[0].caller && !rows[1].caller && await N.isDisabled('#v262-undo'), rows);
   await N.click('#nz-roster .nz-row[data-idx="0"]'); await N.click('#nz-got-nertz-btn'); await settle(N);
   check('v12 undo: restored caller can be cleared with Got Nertz!', !(await nzRows()).some((r) => r.caller));
   await N.click('#nz-rounds-toggle'); await settle(N);
@@ -859,7 +875,9 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
   const deckBg = await N.$eval('#nz-roster .nz-row[data-idx="1"] .nz-deck-btn', (b) => getComputedStyle(b).backgroundImage);
   check('v11 deck backs: pick Peacock Teal → tile re-renders teal, popover closes', (await nzRows())[1].deck === 'teal' && /20, 107, 116/.test(deckBg) && !(await N.$('#nz-color-pop')), deckBg);
   await N.click('#nz-roster .nz-row[data-idx="0"] .nz-deck-btn'); await settle(N);
-  await N.mouse.click(200, 20); await settle(N);
+  // v28: the 560 column moves the Solo/Teams pill under the old fixed (200, 20) point, so tap the first non-interactive spot down the centre line instead
+  const outPt = await N.evaluate(() => { for (let y = 20; y < innerHeight - 200; y += 6) { const e = document.elementFromPoint(200, y); if (e && !e.closest('button, a, input, select, textarea, label, [onclick], [role=button], .nz-row, #nz-color-pop')) return y; } return 20; });
+  await N.mouse.click(200, outPt); await settle(N);
   check('v11 deck backs: tapping outside closes the popover', !(await N.$('#nz-color-pop')));
   await N.evaluate(() => window.scrollTo(0, 0)); await settle(N);
   await N.screenshot({ path: path.join(__dirname, 'v12-nertz-solo.png') });
@@ -954,7 +972,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
       const navBtns = [...document.querySelectorAll('.bottom-nav button')];
       const sync = document.getElementById('sync-status');
       return { headerEmoji: re.test(txt('.app-header')), homeEmoji: re.test(txt('#view-new')), navEmoji: re.test(txt('.bottom-nav')), loginEmoji: re.test(txt('#login-view')),
-        navSvgs: navBtns.map((b) => { const s = b.querySelector('.icon > svg'); if (!s || getComputedStyle(s).strokeWidth !== '1.75px') return 0; if (getComputedStyle(b).display === 'none') return 1; const r = s.getBoundingClientRect(); return r.width === 20 && r.height === 20 ? 1 : 0; }).join(''),
+        navSvgs: navBtns.map((b) => { const s = b.querySelector('.icon > svg'); if (!s || getComputedStyle(s).strokeWidth !== '1.75px') return 0; if (getComputedStyle(b).display === 'none') return 1; const r = s.getBoundingClientRect(); /* v28 Nav B: 22px icons */ return r.width === 22 && r.height === 22 ? 1 : 0; }).join(''),
         brandSvg: !!document.querySelector('.app-header .app-brand-mark svg'), crestSvg: !!document.querySelector('.auth-crest svg'),
         sync: sync.textContent, syncState: sync.dataset.state || '', syncInHeader: !!sync.closest('.app-header'), syncDisplay: getComputedStyle(sync).display,
         home: document.getElementById('view-new').classList.contains('active'), activeView: document.getElementById('view-active').classList.contains('active'), themed: /theme-/.test(document.body.className),
@@ -1217,7 +1235,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
         sign: shown('rk-sign-minus') || shown('rk-sign-plus'), confirm: document.getElementById('rk-confirm').textContent.trim(), who: document.getElementById('rk-scorer-who').textContent.trim(),
         round: document.getElementById('rk-round-pill').textContent.trim(), upActive: document.getElementById('rk-mode-up').classList.contains('active'), classicActive: document.getElementById('rk-mode-classic').classList.contains('active'),
         calc: shown('rk-calc-panel'), expr: document.getElementById('rk-calc-expr').textContent.trim(), res: document.getElementById('rk-calc-res').textContent.trim(), input: document.getElementById('rk-delta-input').value,
-        undoDisabled: document.getElementById('rk-undo').disabled, addDisabled: document.getElementById('rk-add-player').disabled, drawer: shown('rk-history-drawer'), shell: shown('rk-shell'), dice: shown('dice-open-btn'),
+        undoDisabled: document.getElementById('v262-undo').disabled, addDisabled: document.getElementById('rk-add-player').disabled, drawer: shown('rk-history-drawer'), shell: shown('rk-shell'), dice: shown('dice-open-btn'),
         otherBoards: ['generic-board', 'catan-board', 'flip7-board', 'carc-board', 'nz-shell'].filter(shown), preview: document.getElementById('rk-preview').textContent.trim() }; });
     const calcType = async (seq) => { for (const k of seq) { const sel = k === '-' ? '.rk-calc-key.op:text-is("−")' : k === '=' ? '.rk-calc-key.op:text-is("=")' : `.rk-calc-key:text-is("${k}")`; await R.click('#rk-calc-panel ' + sel); } };
 
@@ -1289,7 +1307,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await R.click('#rk-rounds-btn'); await rs(); u = await ui();
     const hrows = await R.$$eval('#rk-history-list .rk-history-row', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
     check('v16 Rounds drawer: opens with 2 rounds newest-first (per-player deltas + Joker count)', u.drawer && hrows.length === 2 && /^Round 2\s*Rand \+5 · Alex \+10 · Sam 0/.test(hrows[0]) && /^Round 1\s*Rand \+58 · Alex 0 · Sam \+36 J×1/.test(hrows[1]) && /^\s*Hide\s*$/.test(await R.textContent('#rk-rounds-btn span')), hrows);
-    await R.click('#rk-undo'); await rs(); cs = await cards(); u = await ui();
+    await R.click('#v262-undo'); await rs(); cs = await cards(); u = await ui();
     check('v16 Undo: restores 58 / 0 / 36, Round 2, drawer shows 1 round', cs.map((c) => c.score).join() === '58,0,36' && u.round === 'Round 2' && (await R.$$eval('#rk-history-list .rk-history-row', (e) => e.length)) === 1, { cs, u });
     await R.click('#rk-history-drawer .rk-history-close'); await rs();
     check('v16 Rounds drawer: Close hides it', !(await ui()).drawer);
@@ -1431,7 +1449,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await V.click('#nav-social'); await vs(200);
     check('v17 non-blocking: Friends view shows Incoming Requests while games are still loading', await shown('#soc-pending-card') && /Scripps/.test(await txt('#soc-pending-list')));
     await V.evaluate(() => sessionStorage.removeItem('__slow_games')); await vs(2600);
-    check('v17 incoming: #nav-social-dot visible, #soc-pending-badge = 1, #soc-incoming-count = 1', await shown('#nav-social-dot') && (await txt('#soc-pending-badge')) === '1' && await shown('#soc-pending-badge') && (await txt('#soc-incoming-count')) === '1');
+    check('v17 incoming: #nav-social-dot visible, #soc-incoming-count = 1 (v28: the duplicate Friends tab badge is dropped)', await shown('#nav-social-dot') && !(await shown('#soc-pending-badge')) && (await txt('#soc-incoming-count')) === '1');
     const inc = await txt('#soc-pending-list');
     check('v17 incoming: real displayName + friendCode (not "Player"), Accept + Decline buttons', /Scripps/.test(inc) && /SCRI-7228/.test(inc) && !/Player/.test(inc) && await V.isVisible('#soc-pending-list button:has-text("Accept")') && await V.isVisible('#soc-pending-list button:has-text("Decline")'), inc);
     check('v17 hydration: accepted friends in both directions (requester_id = me: Kit, addressee_id = me: Mo) with codes, count 2', JSON.stringify((await names('#soc-friends-list')).sort()) === '["Kit","Mo"]' && /KIT-5555/.test(await txt('#soc-friends-list')) && /MOMO-2222/.test(await txt('#soc-friends-list')) && (await txt('#soc-friends-count')) === '2');
@@ -1492,7 +1510,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     check('v17 loading: refresh button spins + #soc-loading-banner while syncing, both clear after', ld.during && ld.after, ld);
     await V.evaluate(() => sessionStorage.setItem('__friends_err', 'network down'));
     await V.evaluate(() => { const realFrom = window.sb.from; window.__realFrom = realFrom; window.sb.from = (t) => t === 'friendships' ? ({ select: () => ({ or: () => ({ neq: () => ({ order: async () => ({ data: null, error: { code: '08006', message: 'network down' } }) }) }) }) }) : realFrom(t); });
-    await V.click('#btn-refresh-social'); await vs(400);
+    await V.evaluate(() => window.refreshSocial(true)); await vs(400); // v28 Friends B: no Refresh button; resume and sign-in still call refreshSocial
     const errState = { banner: await shown('#soc-error-banner'), text: await txt('#soc-error-text'), friends: (await names('#soc-friends-list')).length };
     check('v17 error: listFriends failure shows #soc-error-banner with the reason and keeps existing friends (not wiped)', errState.banner && /network down/.test(errState.text) && errState.friends === 4, errState);
     await V.evaluate(() => { sessionStorage.removeItem('__friends_err'); window.sb.from = window.__realFrom; });
@@ -1627,7 +1645,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
         rows: qa('#sw-player-rows .sw-row').map((r) => ({ name: r.dataset.name, treasury: r.classList.contains('is-treasury'), science: r.classList.contains('is-science'), val: (r.querySelector('.sw-num-input') || {}).value, sub: (r.querySelector('.sw-row-sub') || { textContent: '' }).textContent.trim(), coin: (r.querySelector('.sw-coin-vp') || { textContent: '' }).textContent.trim(),
           pill: (r.querySelector('.sw-sci-vp-pill') || { textContent: '' }).textContent.trim(), wild: shown(r.querySelector('.sw-sci-wild-hint')) ? r.querySelector('.sw-sci-wild-hint').textContent.trim() : '', ovr: (r.querySelector('.sw-sci-override-input') || {}).value, cells: r.querySelectorAll('.sw-sci-grid .sw-sci-cell').length,
           sci: [...r.querySelectorAll('.sw-sci-val')].map((x) => x.textContent.trim()).join(','), right: r.getBoundingClientRect().right })),
-        prevDisabled: q('#sw-btn-prev').disabled, nextDisabled: q('#sw-btn-next').disabled, nextLabel: q('#sw-btn-next-label').textContent.trim(), undoDisabled: q('#sw-btn-undo').disabled,
+        prevDisabled: q('#sw-btn-prev').disabled, nextDisabled: q('#sw-btn-next').disabled, nextLabel: q('#sw-btn-next-label').textContent.trim(), undoDisabled: q('#v262-undo').disabled,
         drawer: shown(q('#sw-exp-bar')), badge: shown(q('#sw-exp-badge')) ? q('#sw-exp-badge').textContent.trim() : '', chipsOn: qa('#sw-exp-bar .sw-exp-chip.is-on').map((c) => c.dataset.exp),
         otherBoards: ['generic-board', 'catan-board', 'flip7-board', 'carc-board', 'nz-shell', 'rk-shell'].filter((id) => shown(document.getElementById(id))), header: shown(q('.app-header')),
         overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth, bodyBg: getComputedStyle(document.body).backgroundColor,
@@ -1779,12 +1797,12 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await W.click('#sw-cat-tabs .sw-cat-tab[data-cat="military"]'); await ws();
     await plus('Ella'); await ws();
     const beforeUndo = (await swG()).players.find((p) => p.name === 'Ella').scores.military;
-    await W.click('#sw-btn-undo'); await ws(); st = await swState(); g = await swG();
+    await W.click('#v262-undo'); await ws(); st = await swState(); g = await swG();
     check('v18 swUndo: Ella military +1 → Undo restores 0 (total 4), Rand/Audrey tie intact', beforeUndo === 1 && gp('Ella').scores.military === 0 && rowOf(st, 'Ella').val === '0' && lbOf(st, 'Ella').score === '4' && st.lb[0].name === 'Rand' && lbOf(st, 'Audrey').score === '54', { beforeUndo, ella: gp('Ella').scores });
     const typedUndo = await W.evaluate(() => (window.ScoreTracker.getState().currentGame.undoStack || []).length);
     await W.fill(row('Scripps') + ' .sw-num-input', '1'); await W.fill(row('Scripps') + ' .sw-num-input', '12'); await W.press(row('Scripps') + ' .sw-num-input', 'Tab'); await ws();
     const afterTyped = await W.evaluate(() => (window.ScoreTracker.getState().currentGame.undoStack || []).length);
-    await W.click('#sw-btn-undo'); await ws(); g = await swG();
+    await W.click('#v262-undo'); await ws(); g = await swG();
     check('v18 swUndo: one typing session = one undo snapshot (Scripps 2 → typed 12 → Undo → 2)', gp('Scripps').scores.military === 2 && afterTyped - typedUndo <= 2 && afterTyped > typedUndo, { typedUndo, afterTyped, mil: gp('Scripps').scores.military });
 
     // 14) Finish → History + shared rows + group leaderboard credit the coin-tiebreak winner
@@ -1868,7 +1886,11 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     for (let i = 0; i < 5; i++) seedPlays.push({ id: 'p-ck-' + i, game_key: 'catan', variation_key: 'cities_knights', player_count: 4, created_at: new Date(now - i * 86400000).toISOString() });
     for (let i = 0; i < 2; i++) seedPlays.push({ id: 'p-b-' + i, game_key: 'catan', variation_key: 'base', player_count: 3, created_at: new Date(now - i * 2 * 86400000).toISOString() });
     seedPlays.push({ id: 'p-sw', game_key: '7wonders', variation_key: 'leaders', player_count: 5, created_at: new Date(now - 3 * 86400000).toISOString() });
-    await boot(A, SESSION, { plays: seedPlays, reqs: [] });
+    // v28 (UI-020): popularity shows only from 10 plays of a game, so A gets 10 Cities & Knights + 4 Base (same 71% / 29% split); B keeps the 8-play seed
+    const seedPlaysA = seedPlays.slice();
+    for (let i = 5; i < 10; i++) seedPlaysA.push({ id: 'p-ck-' + i, game_key: 'catan', variation_key: 'cities_knights', player_count: 4, created_at: new Date(now - i * 86400000).toISOString() });
+    for (let i = 2; i < 4; i++) seedPlaysA.push({ id: 'p-b-' + i, game_key: 'catan', variation_key: 'base', player_count: 3, created_at: new Date(now - i * 2 * 86400000).toISOString() });
+    await boot(A, SESSION, { plays: seedPlaysA, reqs: [] });
     check('v20 admin trigger hidden for non-admin user (rand@example.com)', !(await shown(A, '#btn-open-admin')) && !(await A.evaluate(() => window.TallyItV20.isAdminVisible())));
     await A.click('#btn-header-menu'); await A.waitForTimeout(200);
     check('v20.1 non-admin: header menu open shows Sign out but NO Admin Stats item', (await shown(A, '#v20-header-menu')) && (await shown(A, '#btn-signout')) && !(await shown(A, '#btn-open-admin')));
@@ -1907,7 +1929,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     check('v20 Compare drawer opens with all 4 Catan variations', (await shown(A, '#var-compare-modal')) && cards.length === 4, cards.map((c) => c.key));
     check('v20 Compare drawer: every card has "What\'s different" bullets', cards.every((c) => c.diffs >= 2 && /What's different/.test(c.diffTitle)), cards.map((c) => c.diffs));
     check('v20 Compare drawer: #1 Most Popular badge only on Cities & Knights', cards[0].key === 'cities_knights' && cards[0].badge && cards[0].badgeText === '#1 Most Popular' && cards.filter((c) => c.badge).length === 1, cards.map((c) => [c.key, c.badge]));
-    check('v20 Compare drawer: share bars + play counts (71% / 5 plays, 29% / 2 plays)', cards[0].fill === '71%' && cards[0].count === '5 plays' && cards[1].fill === '29%' && cards[1].count === '2 plays', cards.map((c) => [c.fill, c.count]));
+    check('v20 Compare drawer: share bars + play counts (71% / 10 plays, 29% / 4 plays)', cards[0].fill === '71%' && cards[0].count === '10 plays' && cards[1].fill === '29%' && cards[1].count === '4 plays', cards.map((c) => [c.fill, c.count]));
     check('v20 Compare drawer: current version (Base) marked selected', cards.find((c) => c.key === 'base').sel);
     check('v20 Compare drawer: zero overflow + zero emojis', (await overflow(A)) <= 0 && (await emojiCount(A, '#var-compare-modal')) === 0);
     await A.screenshot({ path: path.join(__dirname, 'v20-variations.png') });
@@ -2132,7 +2154,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
         btnText: document.getElementById('btn-v21-start-scoring').textContent.trim() }; });
     check('v21 tap Catan tile -> jumps straight to Guided Setup (step setup, "Catan" title, grid hidden)', su.step === 'setup' && su.game === 'catan' && su.name === 'Catan' && su.grid === 'none', su);
     check('v24.2 Setup: Game/Setup/Score pill bar removed', su.steps === 0, su);
-    check('v21 sticky Start Scoring CTA visible at 390x844 without scrolling, pinned above bottom nav', su.scrollY === 0 && su.hdrTop >= 0 && su.ctaTop > 0 && su.btnBottom <= su.vh && Math.abs(su.ctaBottom - su.navTop) <= 2 && su.btnText === 'Start Scoring', su);
+    check('v21 sticky Start Scoring CTA visible at 390x844 without scrolling, pinned above bottom nav (v28 Ready bar A: card 8px above the nav)', su.scrollY === 0 && su.hdrTop >= 0 && su.ctaTop > 0 && su.btnBottom <= su.vh && su.navTop - su.ctaBottom >= 0 && su.navTop - su.ctaBottom <= 12 && su.btnText === 'Start Scoring', su);
     check('v21 live CTA meta "4 players · Base"', su.meta === '4 players · Base', su.meta);
     await P.uncheck('#player-chips .player-chip:has-text("Cy") input[type=checkbox]'); await w(100);
     const m2 = await P.textContent('#v21-cta-meta');
@@ -2155,23 +2177,23 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await P.click('#leaderboard .cg-row >> nth=1'); await P.click('#catan-plus'); await P.click('#catan-plus'); await P.click('#catan-plus'); await w(150);
     const aScores = (await cur()).players.map((p) => p.score), aId = (await cur()).id;
     await P.click('#v262-log'); await w(250);
-    const sh = await P.evaluate(() => { const v = (id) => { const el = document.getElementById(id), r = el.getBoundingClientRect(); return !el.closest('[hidden]') && getComputedStyle(el).display !== 'none' && r.width > 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0; };
+    const sh = await P.evaluate(() => { const v = (id) => { const el = document.getElementById(id); if (!el) return false; const r = el.getBoundingClientRect(); return !el.closest('[hidden]') && getComputedStyle(el).display !== 'none' && r.width > 0 && r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0; };
       return { modal: v('v21-end-game-modal'), save: v('btn-v21-end-save'), pause: v('btn-v21-end-pause'), discard: v('btn-v21-end-discard'), cancel: v('btn-v21-end-cancel'), title: document.getElementById('v21-end-game-title').textContent,
         z: getComputedStyle(document.getElementById('v21-end-game-modal')).zIndex, emoji: /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(document.getElementById('v21-end-game-modal').innerText) }; });
-    check('v21 Catan Finish -> universal End sheet (Save & Finish, Keep Open, End Without Recording, Keep Playing) fully in viewport, zero emojis', sh.modal && sh.save && sh.pause && sh.discard && sh.cancel && sh.title === 'Finish or Leave Catan?' && sh.z === '260' && !sh.emoji, sh);
+    check('v28 Log sheet A: Catan Log -> two buttons only (Log game, Keep playing), fully in viewport, zero emojis', sh.modal && sh.save && !sh.pause && !sh.discard && sh.cancel && sh.title === 'Log Catan to History?' && sh.z === '260' && !sh.emoji, sh);
     check('v21 End sheet: zero horizontal overflow', (await overflow()) <= 0);
     await P.screenshot({ path: path.join(__dirname, 'v21-end-game-sheet.png') });
     await P.click('#btn-v21-end-cancel'); await w(150);
     check('v21 Keep Playing closes the sheet and stays in Catan', !(await vis('#v21-end-game-modal')) && (await themeCls()) === 'theme-catan' && (await cur()).id === aId);
-    await P.click('#v262-log'); await w(150); await P.click('#btn-v21-end-pause'); await w(300);
+    await P.click('#v262-leave'); await w(300); // v28: Keep Open left the Log sheet; the dock's Leave keeps the game In Progress
     let o = await open(), hids = await homeIds();
-    check('v21 Keep Open (Pause) -> Home, Catan listed In Progress, nothing focused, no History entry', await P.evaluate(() => document.getElementById('view-new').classList.contains('active')) && !(await cur()) && o.length === 1 && o[0].id === aId && hids.includes(aId) && (await vis('#v21-active-games-section')) && (await hist()) === 0, { o, hids });
+    check('v28 dock Leave (was Keep Open) -> Home, Catan listed In Progress, nothing focused, no History entry', await P.evaluate(() => document.getElementById('view-new').classList.contains('active')) && !(await cur()) && o.length === 1 && o[0].id === aId && hids.includes(aId) && (await vis('#v21-active-games-section')) && (await hist()) === 0, { o, hids });
 
     // ---- 3. Game B (7 Wonders) while A open -> both In Progress; resume each restores exact scores
     await P.click('#nav-new'); await pick('7wonders'); await P.click('#btn-v21-start-scoring'); await w(300);
     await P.evaluate(() => { window.swSetVal(0, 6); window.swSetVal(2, 3); }); await w(150);
     const bG = await cur(), bId = bG.id, bJson = JSON.stringify(bG.players);
-    await P.click('#v262-log'); await w(150); await P.click('#btn-v21-end-pause'); await w(300);
+    await P.click('#v262-leave'); await w(300); // v28: Keep Open left the Log sheet; the dock's Leave keeps the game In Progress
     o = await open(); hids = await homeIds();
     const cards = await P.$$eval('#v21-active-games-list .v21-active-card', (cs) => cs.map((c) => ({ name: c.querySelector('.v21-active-name').textContent, v: (c.querySelector('.v21-active-var') || {}).textContent, meta: c.querySelector('.v21-active-meta').textContent,
       resume: !!c.querySelector('.v21-btn-resume'), discard: !!c.querySelector('.v21-btn-discard') })));
@@ -2198,19 +2220,20 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
       if (g === 'catan') { await P.click('#nav-new'); await w(200); await P.click(`[data-session-id="${aId}"] .v21-btn-resume, #btn-resume-game[data-session-id="${aId}"]`); await w(300); }
       else { await P.click('#nav-new'); await w(150); await P.click('#nav-new'); await pick(g); await P.click('#btn-v21-start-scoring'); await w(300); }
       const id = (await cur()).id; h0 = await hist();
-      await P.click(finBtn[g]); await w(200);
-      await P.click('#btn-v21-end-discard'); await w(150);
-      const c1 = await P.evaluate(() => ({ t: document.getElementById('v21-discard-title').textContent, cls: document.getElementById('btn-v21-end-discard').classList.contains('is-confirming'), open: !document.getElementById('v21-end-game-modal').hidden }));
+      // v28 Log sheet A: End Without Recording left the sheet; the dock's Delete (with its own confirm) is the way to drop a game
+      void finBtn;
+      await P.click('#v262-delete'); await w(200);
+      const c1 = await P.evaluate(() => ({ open: !document.getElementById('v262-del-modal').hidden, t: document.getElementById('v262-del-title').textContent }));
       const still = (await open()).some((s) => s.id === id);
-      await P.click('#btn-v21-end-discard'); await w(300);
+      await P.click('#v262-del-confirm'); await w(300);
       const after = await open();
-      check(`v21 End Without Recording (${g}): 1st tap -> "Tap again to discard without saving" (game kept), 2nd tap -> removed from In Progress, ZERO History entries`,
-        c1.t === 'Tap again to discard without saving' && c1.cls && c1.open && still && !after.some((s) => s.id === id) && (await hist()) === h0 && !(await cur()) && await P.evaluate(() => document.getElementById('view-new').classList.contains('active')), { c1, still, after });
+      check(`v28 dock Delete (${g}): 1st tap opens the delete confirm (game kept), Delete removes it from In Progress, ZERO History entries`,
+        c1.open && still && !after.some((s) => s.id === id) && (await hist()) === h0 && !(await cur()) && await P.evaluate(() => document.getElementById('view-new').classList.contains('active')), { c1, still, after });
     }
-    check('v21 universal sheet never raised a native confirm dialog', dialogs.length === 0, dialogs);
+    check('v21/v28 Log sheet + dock Delete never raised a native confirm dialog', dialogs.length === 0, dialogs);
 
     // ---- 6. EVERY game: renders + scores, then backs out cleanly to the Play tab (auto-pause), resume restores exactly, Save & Finish works
-    const THEME = { catan: 'theme-catan', '7wonders': 'theme-seven-wonders', flip7: 'theme-flip7', carcassonne: 'theme-carcassonne', rummikub: 'theme-rummikub', nertz: 'theme-nertz', hearts: 'theme-hearts', ohhell: 'theme-ohhell', other: '' };
+    const THEME = { catan: 'theme-catan', '7wonders': 'theme-seven-wonders', flip7: 'theme-flip7', carcassonne: 'theme-carcassonne', rummikub: 'theme-rummikub', nertz: 'theme-nertz', hearts: 'theme-hearts', ohhell: 'theme-ohhell', other: 'theme-custom' /* v28 QA-011: Custom is its own themed screen */ };
     const BOARD = { catan: '#catan-board', '7wonders': '#sw-shell', flip7: '#flip7-board', carcassonne: '#carc-board', rummikub: '#rk-shell', nertz: '#nz-shell', hearts: '#ht-shell', ohhell: '#oh-shell', other: '#generic-board' };
     const FIN = { catan: '#v262-log', '7wonders': '#v262-log', flip7: '#v262-log', carcassonne: '#v262-log', rummikub: '#v262-log', nertz: '#v262-log', hearts: '#v262-log', ohhell: '#v262-log', other: '#v262-log' };
     const score = {
@@ -2248,7 +2271,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
       check(`v21 ${g}: Finish -> universal sheet -> Save & Finish records to History + leaves In Progress`, (await hist()) === h0 + 1 && !(await open()).some((s) => s.id === id) && (await P.evaluate(() => window.ScoreTracker.getState().history[0].type)) === g);
     }
     // reload persistence: open games survive a reload
-    await P.click('#nav-new'); await P.click('#nav-new'); await pick('hearts'); await P.click('#btn-v21-start-scoring'); await w(250); await P.click('#v262-log'); await w(150); await P.click('#btn-v21-end-pause'); await w(200);
+    await P.click('#nav-new'); await P.click('#nav-new'); await pick('hearts'); await P.click('#btn-v21-start-scoring'); await w(250); await P.click('#v262-leave'); await w(200);
     await P.click('#nav-new'); await pick('catan'); await P.click('#btn-v21-start-scoring'); await w(250); await P.click('#nav-new'); await w(200);
     const pre = (await open()).map((s) => s.id).sort();
     await P.reload({ waitUntil: 'networkidle' }); await w(500); await P.evaluate((x) => window.__fireAuth('SIGNED_IN', x), SESSION); await w(700);
@@ -2576,7 +2599,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     check('v23 Hearts: Shoot the Moon (select Mia + Shoot the Moon card) marks the row .is-moon + aria-pressed', await P.evaluate(() => document.querySelector('#ht-player-rows .ht-row[data-player-idx="3"]').classList.contains('is-moon') && document.getElementById('ht-moon-btn').getAttribute('aria-pressed') === 'true'));
     await P.click('#ht-btn-record'); await w(200);
     check('v23 Hearts: Shoot the Moon gives +26 to all others (31, 34, 39, 0), Pass Across next', JSON.stringify(await scores23()) === '[31,34,39,0]' && (await txt('#ht-pass-dir')) === 'Pass Across', await scores23());
-    await P.click('#ht-btn-undo'); await w(200);
+    await P.click('#v262-undo'); await w(200);
     check('v23 Hearts: Undo restores exact previous totals (5, 8, 13, 0), Hand 2 / Pass Right, 1 hand in history', JSON.stringify(await scores23()) === '[5,8,13,0]' && (await txt('#ht-hand-label')) === 'Hand 2' && (await txt('#ht-pass-dir')) === 'Pass Right' && (await txt('#ht-history-count')) === '1 hand', await scores23());
     // Queen via the bottom toggle for the selected player
     await P.click(`${htRow(1)} .ht-player-name`); await w(80); await P.click('#ht-shell label.ht-switch'); await w(100);
@@ -2603,7 +2626,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     check('v23 Hearts: resume restores the ledger (theme-hearts, totals 8/21/13/10, Hand 3)', (await bodyThemes()) === 'theme-hearts' && JSON.stringify(await scores23()) === '[8,21,13,10]' && (await txt('#ht-hand-label')) === 'Hand 3');
     await P.click('#v262-log'); await w(200);
     const hm = await P.evaluate(() => ({ open: !document.getElementById('v21-end-game-modal').hidden, title: document.getElementById('v21-end-game-title').textContent }));
-    check('v23 Hearts: End opens the universal End Game sheet ("Finish or Leave Hearts?")', hm.open && /Hearts/.test(hm.title), hm);
+    check('v23 Hearts: End opens the Log sheet ("Log Hearts to History?")', hm.open && /Hearts/.test(hm.title), hm);
     await P.click('#btn-v21-end-save'); await w(400);
     const hf = await P.evaluate(() => { const h = window.ScoreTracker.getState().history[0]; return { type: h.type, winner: h.winner, hands: (h.hands || []).length, draft: 'htDraft' in h, themes: (document.body.className.match(/theme-[a-z0-9-]+/g) || []).join(' '), hist: document.getElementById('view-history').classList.contains('active') }; });
     check('v23 Hearts: Save & Finish records to History (lowest wins: Rand), no draft leaks, theme cleared', hf.type === 'hearts' && hf.winner === 'Rand' && hf.hands === 2 && !hf.draft && hf.themes === '' && hf.hist, hf);
@@ -2614,7 +2637,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await P.click(`${htRow(0)} .ht-chip-qs`); await htHearts(np > 1 ? 1 : 0, 13); await w(80);
     await P.click('#ht-btn-record'); await w(250);
     check('v23 Hearts: reaching targetScore auto-prompts the End Game sheet', await P.evaluate(() => !document.getElementById('v21-end-game-modal').hidden && window.ScoreTracker.getState().currentGame.isGameOver === true));
-    await P.click('#btn-v21-end-discard'); await w(120); await P.click('#btn-v21-end-discard'); await w(300);
+    await P.click('#btn-v21-end-cancel'); await w(150); await P.click('#v262-delete'); await w(150); await P.click('#v262-del-confirm'); await w(300); // v28: Keep playing, then the dock's Delete
 
     // ---- Oh Hell custom screen
     await start23('ohhell', []);
@@ -2641,7 +2664,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     check('v23 Oh Hell: Score Round updates totals (12, 13, 0, 14), Round 2 of 19, 9 cards, dealer rotates to row 2, Round History 1 round', JSON.stringify(await scores23()) === '[12,13,0,14]' && (await txt('#oh-round-label')) === 'Round 2 of 19' && (await txt('#oh-cards-dealt')) === '9'
       && await P.evaluate(() => !!document.querySelector('#oh-player-rows .oh-row[data-player-idx="1"] .oh-dealer-pill')) && (await txt('#oh-history-count')) === '1 round' && (await P.$$('#oh-history-list .oh-history-item')).length === 1, await scores23());
     check('v23 Oh Hell: the chosen trump (Clubs) was saved on the round', (await g23()).rounds[0].trump === 'clubs');
-    await P.click('#oh-btn-undo'); await w(200);
+    await P.click('#v262-undo'); await w(200);
     check('v23 Oh Hell: Undo restores Round 1 of 19, totals 0, empty history', JSON.stringify(await scores23()) === '[0,0,0,0]' && (await txt('#oh-round-label')) === 'Round 1 of 19' && (await txt('#oh-history-count')) === '0 rounds');
     // replay round 1, then a live round 2 with the Screw the Dealer callout for the screenshot
     await ohStep(1, 'bid', 3); await ohStep(2, 'bid', 2); await ohStep(3, 'bid', 4); await ohStep(0, 'bid', 2);
@@ -2670,7 +2693,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await P.click(`[data-session-id="${ohId}"] .v21-btn-resume, #btn-resume-game[data-session-id="${ohId}"]`); await w(300);
     check('v23 Oh Hell: resume restores Round 2, totals and the in-progress bids', (await bodyThemes()) === 'theme-ohhell' && (await txt('#oh-round-label')) === 'Round 2 of 19' && JSON.stringify(await scores23()) === '[12,13,0,14]' && JSON.stringify((await g23()).ohDraft.map((e) => e.bid)) === '[2,1,3,3]');
     await P.click('#v262-log'); await w(200);
-    check('v23 Oh Hell: End opens the universal End Game sheet ("Finish or Leave Oh Hell?")', await P.evaluate(() => !document.getElementById('v21-end-game-modal').hidden && /Oh Hell/.test(document.getElementById('v21-end-game-title').textContent)));
+    check('v23 Oh Hell: End opens the Log sheet ("Log Oh Hell to History?")', await P.evaluate(() => !document.getElementById('v21-end-game-modal').hidden && /Oh Hell/.test(document.getElementById('v21-end-game-title').textContent)));
     await P.click('#btn-v21-end-save'); await w(400);
     const of = await P.evaluate(() => { const h = window.ScoreTracker.getState().history[0]; return { type: h.type, winner: h.winner, rounds: (h.rounds || []).length, draft: 'ohDraft' in h, themes: (document.body.className.match(/theme-[a-z0-9-]+/g) || []).join(' ') }; });
     check('v23 Oh Hell: Save & Finish records to History (highest wins: Mia), no draft leaks, theme cleared', of.type === 'ohhell' && of.winner === 'Mia' && of.rounds === 1 && !of.draft && of.themes === '', of);
@@ -2680,7 +2703,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     const c1 = Number(await txt('#oh-cards-dealt'));
     await ohStep(1, 'tricks', c1); await P.click('#oh-btn-score'); await w(250);
     check('v23 Oh Hell: completing the final scheduled round auto-prompts the End Game sheet', await P.evaluate(() => !document.getElementById('v21-end-game-modal').hidden && window.ScoreTracker.getState().currentGame.isGameOver === true));
-    await P.click('#btn-v21-end-discard'); await w(120); await P.click('#btn-v21-end-discard'); await w(300);
+    await P.click('#btn-v21-end-cancel'); await w(150); await P.click('#v262-delete'); await w(150); await P.click('#v262-del-confirm'); await w(300); // v28: Keep playing, then the dock's Delete
 
     // ---- History delete fix: a cloud-only social.shared game created by me (not in local history) is deletable
     const UUID = '1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d';
@@ -2768,7 +2791,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await P.click('#btn-v21-start-scoring'); await w(350);
     const q0 = await P.evaluate(() => ({ shell: getComputedStyle(document.getElementById('qw-shell')).display, gen: getComputedStyle(document.getElementById('generic-board')).display,
       cards: document.querySelectorAll('#qw-player-cards .qw-pcard').length, names: [...document.querySelectorAll('#qw-player-cards .qw-pname')].map((e) => e.textContent),
-      bag: document.getElementById('qw-bag-count').textContent, bagHidden: document.getElementById('qw-bag').hidden, undo: document.getElementById('qw-btn-undo').disabled,
+      bag: document.getElementById('qw-bag-count').textContent, bagHidden: document.getElementById('qw-bag').hidden, undo: document.getElementById('v262-undo').disabled,
       bg: getComputedStyle(document.body).backgroundColor, ui: ['selectPlayer', 'addPoints', 'addCustom', 'clearTurn', 'toggleQwirkle', 'toggleWentOut', 'addTurn', 'undoTurn', 'editBag'].every((k) => typeof window.QwirkleUI[k] === 'function'),
       tiles: [...document.querySelectorAll('#qw-player-cards .qw-ptile use')].map((u) => u.getAttribute('href')) }));
     check('v24 Qwirkle: body.theme-qwirkle only, #qw-shell shown, generic board hidden, off-white grid body', (await bodyThemes()) === 'theme-qwirkle' && q0.shell === 'block' && q0.gen === 'none' && q0.bg === 'rgb(251, 247, 238)', q0);
@@ -2787,7 +2810,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     await P.click('#qw-btn-qwirkle'); await w(60);
     await P.click('#qw-btn-add'); await w(200);
     const q1 = await P.evaluate(() => ({ hist: document.getElementById('qw-history-count').textContent, items: document.querySelectorAll('#qw-history-list .qw-history-item').length,
-      tag: (document.querySelector('#qw-history-list .qw-h-tag') || {}).textContent, undo: document.getElementById('qw-btn-undo').disabled, delta: document.querySelector('#qw-player-cards .qw-pcard[data-idx="0"] .qw-pdelta').textContent,
+      tag: (document.querySelector('#qw-history-list .qw-h-tag') || {}).textContent, undo: document.getElementById('v262-undo').disabled, delta: document.querySelector('#qw-player-cards .qw-pcard[data-idx="0"] .qw-pdelta').textContent,
       lead: document.querySelector('#qw-player-cards .qw-pcard[data-idx="0"]').classList.contains('is-leader'), rounds: window.ScoreTracker.getState().currentGame.rounds.length, turn: document.getElementById('qw-turn-points').textContent }));
     check('v24 Qwirkle: Add Turn scores Rand 18 (12 + Qwirkle 6), rotates to Alex, resets the turn', JSON.stringify(await qScores()) === '[18,0,0]' && (await qCur()) === 1 && q1.turn === '0' && (await txt('#qw-turn-label')) === 'Turn 2', q1);
     check('v24 Qwirkle: history drawer "1 turn" with a Qwirkle tag, card delta +18 + leader, Undo enabled, engine rounds mirrored', q1.hist === '1 turn' && q1.items === 1 && q1.tag === 'Qwirkle' && !q1.undo && q1.delta === '+18' && q1.lead && q1.rounds === 1, q1);
@@ -2820,7 +2843,7 @@ const neutral = (t) => !t.catan && !t.flip7 && !t.carc && (t.tinted || (t.bodyBg
     const go = await P.evaluate(() => ({ modal: !document.getElementById('v21-end-game-modal').hidden, over: window.ScoreTracker.getState().currentGame.qw.isGameOver, add: document.getElementById('qw-btn-add').disabled }));
     check('v24 Qwirkle: Went Out ends the game (Sam 13), CTA disabled, End Game sheet auto-opens', go.modal && go.over && go.add && JSON.stringify(await qScores()) === '[18,0,13]' && /Game over/.test(await txt('#qw-turn-label')), go);
     await P.click('#btn-v21-end-cancel'); await w(200);
-    await P.click('#qw-btn-undo'); await w(150);
+    await P.click('#v262-undo'); await w(150);
     const un = await P.evaluate(() => { const g = window.ScoreTracker.getState().currentGame; return { over: g.qw.isGameOver, draft: g.qwDraft, bag: document.getElementById('qw-bag-count').textContent }; });
     check('v24 Qwirkle: Undo reopens the game, restores Sam to 0 and puts 7 + Went Out back in the turn', !un.over && JSON.stringify(await qScores()) === '[18,0,0]' && un.draft.points === 7 && un.draft.wentOut === true && un.draft.idx === 2 && (await txt('#qw-turn-points')) === '13', un);
     await P.click('#qw-btn-wentout'); await w(60); await P.click('#qw-btn-add'); await w(150);

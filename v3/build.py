@@ -40,7 +40,7 @@ check_scope(sw_css, 'body.theme-seven-wonders')
 sw_markup = re.sub(r'<!--.*?-->\s*', '', (V/'seven_wonders_markup.html').read_text(), flags=re.S).strip()
 assert sw_markup.startswith('<div id="sw-shell"') and sw_markup.count('id="sw-shell"') == 1
 for _id in ['sw-leaderboard', 'sw-cat-tabs', 'sw-cat-card', 'sw-cat-icon', 'sw-cat-title', 'sw-cat-hint', 'sw-cat-step', 'sw-player-rows', 'sw-btn-prev', 'sw-btn-next',
-            'sw-btn-next-label', 'sw-btn-undo', 'sw-btn-finish', 'sw-exp-toggle', 'sw-exp-bar', 'sw-exp-badge', 'sw-exp-leaders', 'sw-exp-cities', 'sw-exp-armada', 'sw-ico-laurel']:
+            'sw-btn-next-label', 'sw-btn-finish', 'sw-exp-toggle', 'sw-exp-bar', 'sw-exp-badge', 'sw-exp-leaders', 'sw-exp-cities', 'sw-exp-armada', 'sw-ico-laurel']:
     assert sw_markup.count('id="%s"' % _id) == 1, 'missing in #sw-shell: ' + _id
 sw_logic = (V/'seven_wonders_logic.js').read_text()
 assert 'global.SevenWondersLogic' in sw_logic
@@ -219,7 +219,7 @@ def v21_block(name):
 v21 = {n: v21_block(n) for n in ['FLOW_CHOOSE_HEADER', 'FLOW_SETUP_HEADER', 'FLOW_STICKY_CTA', 'ACTIVE_GAMES', 'END_GAME_MODAL']}
 for _id in ['v21-choose-header', 'v21-setup-header', 'v21-setup-game-name', 'btn-v21-change-game', 'v21-setup-spacer', 'v21-sticky-cta', 'v21-cta-meta', 'btn-v21-start-scoring',
             'v21-active-games-section', 'v21-active-games-count', 'v21-active-games-list', 'v21-end-game-modal', 'v21-end-game-title', 'v21-end-game-sub',
-            'btn-v21-end-save', 'btn-v21-end-pause', 'btn-v21-end-discard', 'btn-v21-end-cancel', 'v21-discard-title', 'v21-discard-desc']:
+            'btn-v21-end-save', 'btn-v21-end-cancel']:  # v28 (UI-009 A): Log sheet is two buttons, Log game and Keep playing
     assert sum(b.count('id="%s"' % _id) for b in v21.values()) == 1, 'v21 markup missing: ' + _id
 _resume = re.sub(r'^<!--.*?-->\s*', '', (V/'v21_resume_card.html').read_text(), flags=re.S).strip()
 assert _resume.startswith('<button id="btn-resume-game"') and 'id="home-resume-meta"' in _resume
@@ -311,10 +311,10 @@ ht_markup = re.sub(r'<!--.*?-->\s*', '', (V/'hearts_markup.html').read_text(), f
 oh_markup = re.sub(r'<!--.*?-->\s*', '', (V/'ohhell_markup.html').read_text(), flags=re.S).strip()
 assert ht_markup.startswith('<div id="ht-shell"') and ht_markup.count('id="ht-shell"') == 1
 assert oh_markup.startswith('<div id="oh-shell"') and oh_markup.count('id="oh-shell"') == 1
-for _id in ['ht-btn-home', 'ht-btn-undo', 'ht-btn-end', 'ht-hand-label', 'ht-target-score', 'ht-pass-dir', 'ht-hand-status', 'ht-hearts-tally', 'ht-qs-status', 'ht-points-tally',
+for _id in ['ht-btn-home', 'ht-btn-end', 'ht-hand-label', 'ht-target-score', 'ht-pass-dir', 'ht-hand-status', 'ht-hearts-tally', 'ht-qs-status', 'ht-points-tally',
             'ht-player-rows', 'ht-qs-holder', 'ht-qs-toggle', 'ht-moon-btn', 'ht-moon-sub', 'ht-jd-banner', 'ht-jd-status', 'ht-error-msg', 'ht-btn-record', 'ht-history-drawer', 'ht-history-count', 'ht-history-list']:
     assert ht_markup.count('id="%s"' % _id) == 1, 'missing in #ht-shell: ' + _id
-for _id in ['oh-btn-home', 'oh-btn-undo', 'oh-btn-end', 'oh-round-label', 'oh-cards-dealt', 'oh-trump-btn', 'oh-trump-icon', 'oh-trump-name', 'oh-round-status', 'oh-bids-tally', 'oh-tricks-tally',
+for _id in ['oh-btn-home', 'oh-btn-end', 'oh-round-label', 'oh-cards-dealt', 'oh-trump-btn', 'oh-trump-icon', 'oh-trump-name', 'oh-round-status', 'oh-bids-tally', 'oh-tricks-tally',
             'oh-player-rows', 'oh-screw-card', 'oh-screw-sub', 'oh-screw-toggle', 'oh-bonus-card', 'oh-bonus-sub', 'oh-error-msg', 'oh-btn-score', 'oh-history-drawer', 'oh-history-count', 'oh-history-list']:
     assert oh_markup.count('id="%s"' % _id) == 1, 'missing in #oh-shell: ' + _id
 assert not _emoji.search(ht_markup) and not _emoji.search(oh_markup), 'emoji in v23 ledger markup'
@@ -330,7 +330,7 @@ check_scope(qw_css, 'body.theme-qwirkle')
 assert '@media' not in qw_css and not _emoji.search(qw_css), 'qwirkle.css must have zero @media and zero emojis'
 qw_markup = re.sub(r'<!--.*?-->\s*', '', (V/'qwirkle_markup.html').read_text(), flags=re.S).strip()
 assert qw_markup.startswith('<div id="qw-shell"') and qw_markup.count('id="qw-shell"') == 1
-for _id in ['qw-btn-home', 'qw-btn-undo', 'qw-btn-end', 'qw-turn-label', 'qw-bag', 'qw-bag-count', 'qw-player-cards', 'qw-turn-total', 'qw-turn-player', 'qw-turn-points',
+for _id in ['qw-btn-home', 'qw-btn-end', 'qw-turn-label', 'qw-bag', 'qw-bag-count', 'qw-player-cards', 'qw-turn-total', 'qw-turn-player', 'qw-turn-points',
             'qw-btn-clear', 'qw-chip-grid', 'qw-custom-input', 'qw-custom-add', 'qw-btn-qwirkle', 'qw-btn-wentout', 'qw-btn-add', 'qw-history-drawer', 'qw-history-count', 'qw-history-list',
             'qw-sh-circle', 'qw-sh-square', 'qw-sh-diamond', 'qw-sh-clover', 'qw-sh-star', 'qw-sh-burst']:
     assert qw_markup.count('id="%s"' % _id) == 1, 'missing in #qw-shell: ' + _id
@@ -364,7 +364,7 @@ check_scope(sp_css, 'body.theme-spoons')
 assert '@media' not in sp_css and not _emoji.search(sp_css), 'spoons.css must have zero @media and zero emojis'
 sp_markup = re.sub(r'<!--.*?-->\s*', '', (V/'spoons_markup.html').read_text(), flags=re.S).strip()
 assert sp_markup.startswith('<div id="sp-shell"') and sp_markup.count('id="sp-shell"') == 1
-for _id in ['sp-btn-home', 'sp-btn-undo', 'sp-btn-undo-top', 'sp-btn-end', 'sp-btn-history', 'sp-btn-finish', 'sp-round', 'sp-prompt', 'sp-winner', 'sp-win-name', 'sp-list', 'sp-history', 'sp-history-list']:
+for _id in ['sp-btn-home', 'sp-btn-end', 'sp-btn-history', 'sp-btn-finish', 'sp-round', 'sp-prompt', 'sp-winner', 'sp-win-name', 'sp-list', 'sp-history', 'sp-history-list']:
     assert sp_markup.count('id="%s"' % _id) == 1, 'missing in #sp-shell: ' + _id
 sp_logic = (V/'spoons_scoring.js').read_text(); assert 'global.TallyItSpoons' in sp_logic
 sp_js = (V/'spoons.js').read_text(); assert 'global.SpoonsUI' in sp_js
@@ -620,3 +620,28 @@ if 'id="v27-catan-board-css"' not in html:
     html = html.replace('</body>', _v27cb_mk + '\n<script id="' + _v27cb_logic_id + '">\n' + _v27cb_logic + '\n</script>\n<script id="v27-catan-board">\n' + _v27cb_js + '\n</script>\n</body>', 1)
 (D/'game_tracker.html').write_text(html)
 print('v27 catan board ok', len(html))
+
+# ---- v28 sweep fixes (UI): Rand's picks 2026-11-30 (dock Undo slot, sheets hide dock + nav, shared nav structure, 560 column,
+# 44px targets, themed in-app dialogs, Log sheet A, Friends B). CSS goes last in <head> so it settles the cascade; the hooks module
+# (v28_hooks.js) is the only place that calls Scoring's TallyDockUndo / TallyLogSheet. Per-game rules in v28_sweep.css start with
+# body.theme-<game> or #setup-screen.setup-theme-<game>. ----
+_v28_css = (V/'v28_sweep.css').read_text()
+_v28_hooks = (V/'v28_hooks.js').read_text(); assert 'global.TallyItV28Hooks' in _v28_hooks
+_v28_js = (V/'v28_sweep.js').read_text(); assert 'global.TallyItV28' in _v28_js
+for _n, _t in [('css', _v28_css), ('hooks', _v28_hooks), ('js', _v28_js)]:
+    assert not _emoji.search(_t), 'emoji in v28 ' + _n
+if re.search(r'backdrop-filter\s*:\s*(?!none)', re.sub(r'/\*.*?\*/', '', _v28_css, flags=re.S)): raise SystemExit('v28_sweep.css: no backdrop-filter')
+html = (D/'game_tracker.html').read_text()
+assert html.count('</head>') == 1 and html.rstrip().endswith('</html>')  # the v27 Catan markup comment mentions </body>, so the last one is the real tag
+if 'id="v28-sweep-css"' not in html:
+    _v28_css_out = re.sub(r'env\(safe-area-inset-top(?:,\s*0px)?\)', 'var(--tt-sat)', _v28_css)
+    _v28_css_out = re.sub(r'env\(safe-area-inset-bottom(?:,\s*0px)?\)', 'var(--tt-sab)', _v28_css_out)
+    html = html.replace('</head>', '<style id="v28-sweep-css">\n' + _v28_css_out + '\n</style>\n</head>', 1)
+    _bi = html.rindex('</body>')
+    html = html[:_bi] + '<script id="v28-hooks">\n' + _v28_hooks + '\n</script>\n<script id="v28-sweep">\n' + _v28_js + '\n</script>\n' + html[_bi:]
+assert html.count('id="v262-undo"') == 1 and html.count('id="v24-link-done"') == 1
+# v28 (UI-007 B): the dock is the only Undo; the old per-game Undo buttons are gone
+for _id in ['gen-undo', 'f7-undo', 'cc-undo', 'btn-undo', 'nz-undo', 'rk-undo', 'sw-btn-undo', 'ht-btn-undo', 'oh-btn-undo', 'qw-btn-undo', 'sp-btn-undo', 'sp-btn-undo-top']:
+    assert 'id="%s"' % _id not in html, 'old undo button still in markup: ' + _id
+(D/'game_tracker.html').write_text(html)
+print('v28 sweep ok', len(html))

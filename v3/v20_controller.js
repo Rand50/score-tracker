@@ -73,6 +73,8 @@
   }
   function currentVariationKey() { const ck = setupGame && V22() && V22().selectedKey ? V22().selectedKey(setupGame) : null; return ck || (setupGame ? variationKeyFor(setupGame, setupVersion) : null); }
   const augmented = (gameKey) => { const vc = VC(); const m = vc ? vc.mergePopularity(gameKey, [], localHistoryCounts(gameKey)) : []; return V22() && V22().augmentVariations ? V22().augmentVariations(gameKey, m, []) : m; };
+  // v28 (UI-020): popularity is only claimed once there are enough plays to mean something
+  const POP_FLOOR = 10;
   function renderVariationBar(merged) {
     const bar = $('v20-variation-bar'), pill = $('var-pop-pill'), txt = $('var-pop-text');
     if (!bar) return;
@@ -80,9 +82,9 @@
     show(bar, list.length > 0);
     if (!list.length || !txt) return;
     const top = list[0], total = list.reduce((a, v) => a + v.playCount, 0), curKey = currentVariationKey();
-    const isTop = total > 0 && top.isMostPopular && top.key === curKey;
+    const isTop = total >= POP_FLOOR && top.isMostPopular && top.key === curKey;
     if (pill) pill.classList.toggle('is-top', isTop);
-    if (!total) txt.textContent = list.length > 1 ? list.length + ' variations' : 'Standard rules';
+    if (total < POP_FLOOR) txt.textContent = list.length > 1 ? list.length + ' variations' : 'Standard rules';
     else if (isTop) txt.textContent = '#1 Most Popular · ' + top.sharePct + '%';
     else txt.textContent = 'Most popular: ' + top.name + ' · ' + top.sharePct + '%';
     const cmp = $('btn-compare-variations'); if (cmp) cmp.hidden = false;
@@ -98,20 +100,20 @@
   }
   function renderVariationCards(merged) {
     const list = $('var-compare-list'); if (!list) return;
-    const curKey = currentVariationKey(), total = merged.reduce((a, v) => a + v.playCount, 0);
+    const curKey = currentVariationKey(), total = merged.reduce((a, v) => a + v.playCount, 0), ranked = total >= POP_FLOOR;
     const title = $('var-compare-title'); if (title) title.textContent = gameName(setupGame) + ' Variations';
     const sub = $('var-compare-sub'); if (sub) sub.textContent = total ? fmt(total) + ' tracked ' + (total === 1 ? 'play' : 'plays') + ' · tap a variation to select it' : 'No plays tracked yet · tap a variation to select it';
     list.innerHTML = merged.map((v) => {
       const sel = v.key === curKey;
-      return `<button type="button" class="v20-var-card${sel ? ' is-selected' : ''}${v.isMostPopular ? ' is-top' : ''}" role="radio" aria-checked="${sel}" data-key="${esc(v.key)}" data-label="${esc(v.versionLabel)}">
+      return `<button type="button" class="v20-var-card${sel ? ' is-selected' : ''}${ranked && v.isMostPopular ? ' is-top' : ''}" role="radio" aria-checked="${sel}" data-key="${esc(v.key)}" data-label="${esc(v.versionLabel)}">
         <div class="v20-var-card-head">
           <span class="v20-var-name">${esc(v.name)}</span>
-          ${v.isMostPopular && v.playCount > 0 ? '<span class="v20-pop-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 15 8.8 21.8 9.6 16.8 14.3 18.1 21 12 17.7 5.9 21 7.2 14.3 2.2 9.6 9 8.8 12 2.5"/></svg>#1 Most Popular</span>' : ''}
+          ${ranked && v.isMostPopular && v.playCount > 0 ? '<span class="v20-pop-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2.5 15 8.8 21.8 9.6 16.8 14.3 18.1 21 12 17.7 5.9 21 7.2 14.3 2.2 9.6 9 8.8 12 2.5"/></svg>#1 Most Popular</span>' : ''}
           ${v.source === 'community' || v.source === 'local' ? `<span class="v22-var-src">${v.source === 'community' ? 'Community' : 'House Rules'}</span>` : ''}
           ${sel ? '<span class="v20-selected-badge">Selected</span>' : ''}
         </div>
         ${v.tagline ? `<p class="v20-var-tagline">${esc(v.tagline)}</p>` : ''}
-        <div class="v20-share-row"><span class="v20-share-count">${fmt(v.playCount)} ${v.playCount === 1 ? 'play' : 'plays'}</span><span class="v20-share-pct">${total ? v.sharePct : 0}% of plays</span></div><div class="v20-share-track"><div class="v20-share-fill" style="width:${total ? v.sharePct : 0}%"></div></div>
+        ${ranked ? `<div class="v20-share-row"><span class="v20-share-count">${fmt(v.playCount)} ${v.playCount === 1 ? 'play' : 'plays'}</span><span class="v20-share-pct">${v.sharePct}% of plays</span></div><div class="v20-share-track"><div class="v20-share-fill" style="width:${v.sharePct}%"></div></div>` : ''}
         ${v.differences && v.differences.length ? `<div class="v20-diff-title">What's different</div><ul class="v20-diff-list">${v.differences.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
       </button>`;
     }).join('') || '<div class="v20-empty-note">No variations listed for this game yet.</div>';
