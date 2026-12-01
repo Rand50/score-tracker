@@ -77,6 +77,8 @@
     return { ...r, ok: false, error: e, unavailable: !!r.unavailable || e === 'unavailable', forbidden: e === 'forbidden', conflict: e === 'conflict', tooMany: e === 'too_many' };
   };
   const ADAPTER = {
+    // v28: after this long without a cloud detail, History shows the device copy (owner keeps Edit) and swaps in the cloud copy when it arrives
+    detailTimeoutMs: 8000,
     async getDetail(sharedId) {
       const b = BE(); if (!b || typeof b.getGameDetail !== 'function') return { ok: false, error: 'unavailable', unavailable: true };
       try { return norm(await b.getGameDetail(sharedId)); } catch (e) { return { ok: false, error: 'error', message: String(e && e.message || e) }; }
@@ -132,7 +134,22 @@
   }
 
   // ---------------- public seam: getGame / isOwner / updateGame ----------------
-  async function getGame(id) {
+  // v28 (QA-001 / UI-015): when a shared game's cloud detail fails, is missing or is slow, ownership comes from the record on this
+  // device (createdBy / created_by) vs the signed-in user instead of defaulting to read-only. A server "forbidden" answer, a record
+  // with no recorder id, or a different recorder stays read-only. A cloud detail that does load stays authoritative.
+  function ownsFallback(rec, user, r) {
+    if (!rec || !user || (r && r.forbidden)) return false;
+    try { const c = TOOLS.ready() ? TOOLS.canEdit(rec, user) : null; return !!(c && c.canEdit && c.reason === 'creator'); } catch (_) { return false; }
+  }
+  function cloudResult(r, fallback, local, user, sharedId) {
+    if (!r || !r.ok || !r.game) return null;
+    const rec = fromDetail(r.game, fallback);
+    const be = !!(r.game.can_edit || r.game.is_owner);
+    let rt = true; try { rt = TOOLS.ready() ? !!TOOLS.canEdit(rec, user).canEdit : be; } catch (_) { rt = be; }
+    return { ok: true, record: rec, original: clone(rec), game: r.game, source: 'cloud', sharedId, localId: local ? local.id : null, canEdit: be && rt, notice: '' };
+  }
+  async function getGame(id, opts) {
+    const o = opts || {};
     const sid = String(id || '');
     const entry = ADAPTER.entries().find((g) => g && (String(g.id || '') === sid || String(g.sharedGameId || '') === sid)) || null;
     const local = ADAPTER.local(entry ? entry.id : sid);
@@ -140,17 +157,26 @@
     const sharedId = entry && entry.sharedGameId ? String(entry.sharedGameId) : (!entry && !local ? sid : '');
     const fallback = local || entry;
     if (sharedId && user) {
-      const r = await ADAPTER.getDetail(sharedId);
-      if (r.ok && r.game) {
-        const rec = fromDetail(r.game, fallback);
-        const be = !!(r.game.can_edit || r.game.is_owner);
-        let rt = true; try { rt = TOOLS.ready() ? !!TOOLS.canEdit(rec, user).canEdit : be; } catch (_) { rt = be; }
-        return { ok: true, record: rec, original: clone(rec), game: r.game, source: 'cloud', sharedId, localId: local ? local.id : null, canEdit: be && rt, notice: '' };
-      }
+      const req = Promise.resolve(ADAPTER.getDetail(sharedId)).catch((e) => ({ ok: false, error: 'error', message: String(e && e.message || e) }));
+      const ms = Number(ADAPTER.detailTimeoutMs);
+      let r = null, timer = null;
+      if (fallback && ms > 0) {
+        const SLOW = {};
+        r = await Promise.race([req, new Promise((res) => { timer = setTimeout(() => res(SLOW), ms); })]);
+        clearTimeout(timer);
+        if (r === SLOW) {
+          // slow cloud: show the device copy now (owner keeps Edit); the cloud answer, if it comes, replaces it via onLate
+          req.then((late) => { const c = cloudResult(late, fallback, local, user, sharedId); if (c && typeof o.onLate === 'function') { try { o.onLate(c); } catch (_) {} } });
+          return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null,
+            canEdit: ownsFallback(fallback, user, null), pending: true, notice: 'Showing the copy saved on this device while the latest version loads.' };
+        }
+      } else r = await req;
+      const c = cloudResult(r, fallback, local, user, sharedId);
+      if (c) return c;
       if (!fallback) return { ok: false, forbidden: !!r.forbidden, error: r.error || 'error' };
       const notice = r.forbidden ? 'You can view this game but only its creator can change it.'
         : r.unavailable ? '' : 'Showing the copy saved on this device.';
-      return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null, canEdit: false, notice };
+      return { ok: true, record: clone(fallback), original: clone(fallback), game: null, source: 'local', sharedId, localId: local ? local.id : null, canEdit: ownsFallback(fallback, user, r), notice };
     }
     if (!fallback) return { ok: false, error: 'not_found' };
     // local-only game (never synced): the creator is this device
@@ -211,7 +237,11 @@
     root._v26EnterTimer = setTimeout(function () { root.classList.remove('v26-hist-enter'); }, 320);
     doc.documentElement.style.setProperty('overflow', 'hidden');
     render();
-    const data = await getGame(id);
+    const data = await getGame(id, { onLate: (late) => {
+      // v28: a slow cloud detail arrived after the device copy was shown; it is authoritative (e.g. created_by null = read-only)
+      if (!S || S.id !== String(id) || !S.data || S.data.source !== 'local') return;
+      if (S.mode === 'view' && !S.busy) { S.data = late; render(); } else S.late = late;
+    } });
     if (!S || S.id !== String(id)) return false;
     S.data = data; S.busy = false;
     if (data.ok) setTheme(gameKey(data.record));
@@ -236,6 +266,7 @@
   function render() {
     if (!root || !S) return;
     if (S.busy) { root.innerHTML = frame('Game details', '', `<div class="v26-hist-quiet" role="status">Loading game...</div>`); return; }
+    if (S.late && S.mode === 'view') { S.data = S.late; S.late = null; }
     const d = S.data;
     if (!d || !d.ok) {
       const msg = d && d.forbidden ? 'This game is private to its players.' : 'This game could not be found.';
@@ -600,7 +631,7 @@
     const d = S.data, rec = S.result.record;
     S.busy = true; S.msg = ''; render();
     let ok = false;
-    if (d.source === 'cloud' && d.sharedId) {
+    if (d.sharedId && (d.source === 'cloud' || !d.localId)) { // v28: no device copy to write -> cloud update (server enforces ownership)
       const edit = TOOLS.sharedEdit(d.original, rec);
       const r = await ADAPTER.update(d.sharedId, edit, { expectedEditedAt: d.game ? (d.game.edited_at || null) : null });
       if (!S) return;
