@@ -52,6 +52,17 @@ grep -E "FAIL: " /tmp/v30_sql_out.txt || true
 echo "v30: $(count /tmp/v30_sql_out.txt)"
 [ "$(grep -cE 'FAIL: ' /tmp/v30_sql_out.txt)" = 0 ] || TF=1
 
+# Extra v30 scenario files (e.g. tests/v30_friend_games_scenarios.sql), each in a fresh database.
+for xf in tests/v30_*_scenarios.sql; do
+  [ -f "$xf" ] && [ "$xf" != tests/v30_sql_scenarios.sql ] || continue
+  xn=$(basename "$xf" _scenarios.sql)
+  mkdb x_$xn v30
+  psql -h /tmp -p $PORT -U postgres -d x_$xn -v ON_ERROR_STOP=1 -f "$xf" > /tmp/${xn}_out.txt 2>&1 || { tail -20 /tmp/${xn}_out.txt; echo "$xn aborted"; TF=1; }
+  grep -E "FAIL: " /tmp/${xn}_out.txt || true
+  echo "$xn: $(count /tmp/${xn}_out.txt)"
+  [ "$(grep -cE 'FAIL: ' /tmp/${xn}_out.txt)" = 0 ] || TF=1
+done
+
 for s in v24 v25 v26 v27 v28 v29; do
   [ -f tests/${s}_sql_scenarios.sql ] || continue
   for mode in v29 v30; do

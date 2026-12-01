@@ -105,8 +105,8 @@ select pg_temp.chk('S3 exactly 3 game_photos_* storage policies (select/insert/d
     where schemaname = 'storage' and tablename = 'objects' and policyname like 'game_photos_%'));
 select pg_temp.chk('S4 anon cannot execute note RPCs; authenticated can',
   not has_function_privilege('anon','public.get_game_note(uuid)','execute')
-  and not has_function_privilege('anon','public.update_game_note(uuid,text,text,timestamptz)','execute')
-  and has_function_privilege('authenticated','public.update_game_note(uuid,text,text,timestamptz)','execute'));
+  and not has_function_privilege('anon','public.update_game_note(uuid,text,text,timestamptz,text)','execute')
+  and has_function_privilege('authenticated','public.update_game_note(uuid,text,text,timestamptz,text)','execute'));
 select pg_temp.chk('S5 _v30_clear_user_notes not callable by clients',
   not has_function_privilege('authenticated','public._v30_clear_user_notes(uuid)','execute')
   and not has_function_privilege('anon','public._v30_clear_user_notes(uuid)','execute'));
@@ -212,6 +212,60 @@ select pg_temp.expect_err('V17 anon: get_game_note denied', $q$select public.get
 select pg_temp.chk('V18 anon: no photo objects visible', (select count(*) from storage.objects) = 0);
 reset role;
 
+-- ------------------------------------------------------------------ thumbs, recorder fields, History flags
+\set TH1 'aaaaaaaa-0000-0000-0000-000000000001/a1a1a1a1-1111-4111-8111-111111111111.webp'
+\set TH2 'aaaaaaaa-0000-0000-0000-000000000001/a2a2a2a2-2222-4222-8222-222222222222.webp'
+\set TH3 'aaaaaaaa-0000-0000-0000-000000000001/a3a3a3a3-3333-4333-8333-333333333333.webp'
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.chk('T1 thumb in another game''s folder rejected',
+  (public.update_game_note(:'G1', 'Great comeback by Pat!', :'P1', null, 'aaaaaaaa-0000-0000-0000-000000000002/a1a1a1a1-1111-4111-8111-111111111111.webp'))->>'reason' = 'thumb_path');
+select pg_temp.chk('T2 thumb without a photo rejected', (public.update_game_note(:'G1', 'x', null, null, :'TH1'))->>'reason' = 'thumb_path');
+select pg_temp.chk('T3 thumb must be webp', (public.update_game_note(:'G1', 'x', :'P1', null, replace(:'TH1', '.webp', '.jpg')))->>'reason' = 'thumb_path');
+select pg_temp.chk('T4 thumb cannot equal the photo', (public.update_game_note(:'G1', 'x', :'P1', null, :'P1'))->>'reason' = 'thumb_path');
+select pg_temp.chk('T5 thumb must be uploaded first',
+  (select r->>'error' = 'photo_not_uploaded' and r->>'reason' = 'thumb_path' from (select public.update_game_note(:'G1', 'x', :'P1', null, :'TH1') r) s));
+select pg_temp.chk('T6 table check: thumb in folder, needs photo',
+  pg_temp.expect_err('x', $q$update public.game_notes set thumb_path = 'aaaaaaaa-0000-0000-0000-000000000002/a1a1a1a1-1111-4111-8111-111111111111.webp' where game_id = 'aaaaaaaa-0000-0000-0000-000000000001'$q$, '23514') like 'PASS%');
+set role authenticated;
+select pg_temp.chk('T7 recorder uploads the thumb (folder policy covers it)',
+  pg_temp.nrows(format('insert into storage.objects (bucket_id, name, owner_id) values (%L, %L, auth.uid()::text)', 'game-photos', :'TH1')) = 1);
+reset role;
+create temp table t_res as select public.update_game_note(:'G1', 'Great comeback by Pat!', :'P1', null, :'TH1') r;
+select pg_temp.chk('T8 recorder attaches thumb', (select r->>'thumb_path' = :'TH1' and r->>'photo_path' = :'P1' from t_res));
+select pg_temp.chk('T9 get_game_note returns thumb_path, recorder_id, recorder_name',
+  (select r->>'thumb_path' = :'TH1' and r->>'recorder_id' = '00000000-0000-0000-0000-0000000000a1' and r->>'recorder_name' = 'Rita'
+     from (select public.get_game_note(:'G1') r) s));
+select pg_temp.chk('T10 History flags for the recorder: has_note and has_photo',
+  (select public.has_note(g) and public.has_photo(g) from public.games g where g.id = :'G1'));
+select pg_temp.chk('T11 History flags false on a game without a note',
+  (select not public.has_note(g) and not public.has_photo(g) from public.games g where g.id = 'aaaaaaaa-0000-0000-0000-000000000003'));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
+set role authenticated;
+select pg_temp.chk('T12 friend can read the thumb object (inherits folder policy)', (select count(*) = 1 from storage.objects where name = :'TH1'));
+select pg_temp.chk('T13 friend cannot delete the thumb', pg_temp.nrows(format('delete from storage.objects where name = %L', :'TH1')) = 0);
+reset role;
+select pg_temp.chk('T14 get_game_note for a friend: recorder_name, can_edit false',
+  (select r->>'recorder_name' = 'Rita' and not (r->>'can_edit')::boolean from (select public.get_game_note(:'G1') r) s));
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000d1');
+set role authenticated;
+select pg_temp.chk('T15 non-friend cannot read the thumb object', (select count(*) = 0 from storage.objects where name = :'TH1'));
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f1');
+set role authenticated;
+select pg_temp.chk('T16 group member (not a player) sees the game row but flags are false (no leak)',
+  (select count(*) = 1 and bool_and(not has_note and not has_photo)
+     from (select public.has_note(g) as has_note, public.has_photo(g) as has_photo from public.games g where g.id = :'G1') s));
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
+set role authenticated;
+select pg_temp.chk('T17 linked player: flags true via PostgREST-style computed fields',
+  (select public.has_note(g) and public.has_photo(g) from public.games g where g.id = :'G1'));
+reset role;
+select pg_temp.as_user(null);
+set role anon;
+select pg_temp.expect_err('T18 anon cannot call has_note', $q$select public.has_note(g) from public.games g$q$, '42501');
+reset role;
+
 -- ------------------------------------------------------------------ export_my_data (v30 notes)
 \set G5 'aaaaaaaa-0000-0000-0000-000000000005'
 insert into public.games (id, client_game_id, created_by, game_type, winner, payload) values
@@ -225,6 +279,8 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 create temp table x_r as select public.export_my_data() as ex;
 select pg_temp.chk('X1 recorder export has her note text + photo_path',
   (select g->'note'->>'note' = 'Great comeback by Pat!' and g->'note'->>'photo_path' = :'P1' and (g->'note'->>'is_author')::boolean
+     from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1'));
+select pg_temp.chk('X1b export includes thumb_path', (select g->'note'->>'thumb_path' = :'TH1'
      from x_r, jsonb_array_elements(ex->'games') g where g->>'id' = :'G1'));
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000b1');
 truncate x_r; insert into x_r select public.export_my_data();
@@ -260,8 +316,9 @@ set role authenticated;
 insert into storage.objects (bucket_id, name, owner_id) values ('game-photos', :'P1B', auth.uid()::text);
 reset role;
 create temp table e_res as select public.update_game_note(:'G1', 'Great comeback by Pat!', :'P1B') r;
-select pg_temp.chk('E1 replace photo returns old path and queues it',
-  (select r->>'old_photo_path' = :'P1' from e_res)
+select pg_temp.chk('E1 replace photo returns old path and queues it (and the old thumb)',
+  (select r->>'old_photo_path' = :'P1' and r->>'old_thumb_path' = :'TH1' from e_res)
+  and exists (select 1 from public.game_photo_trash where path = :'TH1' and reason = 'replaced')
   and exists (select 1 from public.game_photo_trash where path = :'P1' and reason = 'replaced'));
 set role authenticated;
 select pg_temp.chk('E2 recorder deletes the old object',
@@ -273,18 +330,24 @@ select pg_temp.chk('E3 remove photo, keep note',
 truncate e_res; insert into e_res select public.update_game_note(:'G1', 'Great comeback by Pat!', :'P1B');
 select pg_temp.chk('E4 re-attach a queued photo removes it from the trash',
   (select r->>'ok' = 'true' from e_res) and not exists (select 1 from public.game_photo_trash where path = :'P1B'));
+set role authenticated;
+select pg_temp.chk('E4a recorder uploads two more thumbs', pg_temp.nrows(format('insert into storage.objects (bucket_id, name, owner_id) values (%L, %L, auth.uid()::text), (%L, %L, auth.uid()::text)', 'game-photos', :'TH2', 'game-photos', :'TH3')) = 2);
+reset role;
+select pg_temp.chk('E4b attach thumb TH2', (public.update_game_note(:'G1', 'Great comeback by Pat!', :'P1B', null, :'TH2'))->>'thumb_path' = :'TH2');
 truncate e_res; insert into e_res select public.update_game_note(:'G1', '  ', null);
 select pg_temp.chk('E5 clearing note and photo deletes the row and queues the photo',
   (select r->>'ok' = 'true' from e_res)
   and not exists (select 1 from public.game_notes where game_id = :'G1')
-  and exists (select 1 from public.game_photo_trash where path = :'P1B' and reason = 'note_deleted'));
+  and exists (select 1 from public.game_photo_trash where path = :'P1B' and reason = 'note_deleted')
+  and exists (select 1 from public.game_photo_trash where path = :'TH2' and reason = 'note_deleted'));
 select pg_temp.chk('E6 not_found for unknown game', (public.update_game_note('aaaaaaaa-0000-0000-0000-0000000000ff', 'x', null))->>'error' = 'not_found');
 -- game deletion cascades the note and queues its photo
-select pg_temp.chk('E7 set note again', (public.update_game_note(:'G1', 'again', :'P1B'))->>'ok' = 'true');
+select pg_temp.chk('E7 set note again (with thumb TH3)', (public.update_game_note(:'G1', 'again', :'P1B', null, :'TH3'))->>'ok' = 'true');
 delete from public.games where id = :'G1';
 select pg_temp.chk('E8 deleting the game removes its note and queues the photo',
   not exists (select 1 from public.game_notes where game_id = :'G1')
-  and exists (select 1 from public.game_photo_trash where path = :'P1B'));
+  and exists (select 1 from public.game_photo_trash where path = :'P1B')
+  and exists (select 1 from public.game_photo_trash where path = :'TH3'));
 
 -- ------------------------------------------------------------------ v29 account deletion (Ada)
 \set P3 'aaaaaaaa-0000-0000-0000-000000000003/55555555-5555-4555-8555-555555555555.webp'

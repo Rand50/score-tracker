@@ -28,13 +28,17 @@
 --   RPCs (authenticated only):
 --     get_game_note(p_game_id uuid) -> {ok, game_id, note, photo_path, updated_at, can_edit}
 --       | {ok:false, error:'not_signed_in'|'not_found'}   (not_found also for "not allowed")
+--     get_game_note also returns thumb_path, recorder_id, recorder_name.
 --     update_game_note(p_game_id uuid, p_note text, p_photo_path text,
---                      p_expected_updated_at timestamptz default null)
---       recorder only; sets BOTH fields (null/blank = cleared; both cleared = note row removed).
---       -> {ok:true, game_id, note, photo_path, updated_at, can_edit:true, old_photo_path}
+--                      p_expected_updated_at timestamptz default null, p_thumb_path text default null)
+--       recorder only; sets ALL fields (null/blank = cleared; note + photo cleared = row removed).
+--       thumb_path: ~176px webp in the same game folder, needs a photo, must be uploaded first.
+--       -> {ok:true, game_id, note, photo_path, thumb_path, updated_at, can_edit:true, old_photo_path, old_thumb_path}
 --       | {ok:false, error:'not_signed_in'|'not_found'|'forbidden'|'conflict'|'photo_not_uploaded'
 --                  |'invalid_input', reason:'note_too_long'|'photo_path', message}
 --       The photo must already be uploaded (upload first, then write the reference).
+--   has_note(games), has_photo(games): PostgREST computed fields for History rows (select=...,has_note,has_photo);
+--     true only when the caller may view the note.
 --   v29 hooks (redefined, same signatures): delete_my_account_prepare now clears the user's notes
 --     and photos first and returns photo_paths[] (all queued trash paths for that user, so a retry
 --     returns them again until the Edge Function removes them); _v29_profiles_before_delete
@@ -49,7 +53,7 @@
 --      select policyname from pg_policies where schemaname='storage' and tablename='objects';
 --   2. BEGIN; \i supabase_v30_game_notes.sql; check: game_notes + game_photo_trash exist with
 --      relrowsecurity = true; bucket 'game-photos' public = false; 3 game_photos_* policies;
---      has_function_privilege('anon','public.update_game_note(uuid,text,text,timestamptz)','execute') = false;
+--      has_function_privilege('anon','public.update_game_note(uuid,text,text,timestamptz,text)','execute') = false;
 --      has_function_privilege('authenticated','public._v30_clear_user_notes(uuid)','execute') = false;
 --      step-1 counts unchanged except storage.buckets +1; ROLLBACK; confirm back to step 1.
 --   3. Apply in a transaction; COMMIT only if step 2 passes inside it. Apply once more (idempotent).
@@ -61,7 +65,8 @@
 -- ROLLBACK NOTES:
 --   - Safe before any photo exists: drop policy game_photos_select_viewers / game_photos_insert_recorder /
 --     game_photos_delete_recorder on storage.objects; drop function public.get_game_note(uuid),
---     public.update_game_note(uuid,text,text,timestamptz), public._v30_*; drop table public.game_notes,
+--     public.update_game_note(uuid,text,text,timestamptz,text), public.has_note(public.games),
+--     public.has_photo(public.games), public._v30_*; drop table public.game_notes,
 --     public.game_photo_trash; delete the empty bucket via the Storage API or dashboard.
 --   - Re-apply supabase_v29_account_deletion.sql afterward to restore the v29 bodies of
 --     delete_my_account_prepare, _v29_profiles_before_delete and export_my_data.
@@ -79,6 +84,7 @@ create table if not exists public.game_notes (
   author_id  uuid references public.profiles(id) on delete cascade,
   note       text,
   photo_path text,
+  thumb_path text,                -- ~176px webp beside the full photo, same game folder
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint game_notes_note_len check (note is null or char_length(note) between 1 and 1000),
@@ -88,6 +94,18 @@ create table if not exists public.game_notes (
   constraint game_notes_not_empty check (note is not null or photo_path is not null)
 );
 create index if not exists idx_game_notes_author on public.game_notes (author_id);
+
+-- thumb_path (added after the 47bc911 draft; guarded so older local drafts upgrade cleanly)
+alter table public.game_notes add column if not exists thumb_path text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.game_notes'::regclass and conname = 'game_notes_thumb_in_folder') then
+    alter table public.game_notes add constraint game_notes_thumb_in_folder check (
+      thumb_path is null
+      or (photo_path is not null and thumb_path <> photo_path
+          and thumb_path ~ ('^' || game_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$')));
+  end if;
+end $$;
 
 create table if not exists public.game_photo_trash (
   path      text primary key,
@@ -193,6 +211,12 @@ begin
     values (old.photo_path, old.author_id, case when tg_op = 'DELETE' then 'note_deleted' else 'replaced' end)
     on conflict (path) do nothing;
   end if;
+  if old.thumb_path is not null
+     and (tg_op = 'DELETE' or new.thumb_path is distinct from old.thumb_path) then
+    insert into public.game_photo_trash (path, owner_id, reason)
+    values (old.thumb_path, old.author_id, case when tg_op = 'DELETE' then 'note_deleted' else 'replaced' end)
+    on conflict (path) do nothing;
+  end if;
   return null;
 end;
 $$;
@@ -250,6 +274,8 @@ as $$
 declare
   v_uid uuid := auth.uid();
   n public.game_notes%rowtype;
+  v_rec uuid;
+  v_rec_name text;
 begin
   if v_uid is null then
     return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
@@ -258,19 +284,25 @@ begin
     return jsonb_build_object('ok', false, 'error', 'not_found', 'message', 'Game not found.');
   end if;
   select * into n from public.game_notes where game_id = p_game_id;
+  select g.created_by, pr.display_name into v_rec, v_rec_name
+    from public.games g left join public.profiles pr on pr.id = g.created_by where g.id = p_game_id;
   return jsonb_build_object('ok', true, 'game_id', p_game_id,
-    'note', n.note, 'photo_path', n.photo_path, 'updated_at', n.updated_at,
+    'note', n.note, 'photo_path', n.photo_path, 'thumb_path', n.thumb_path, 'updated_at', n.updated_at,
+    'recorder_id', v_rec, 'recorder_name', v_rec_name,
     'can_edit', public._v30_is_game_recorder(p_game_id, v_uid));
 end;
 $$;
 revoke all on function public.get_game_note(uuid) from public, anon;
 grant execute on function public.get_game_note(uuid) to authenticated;
 
+-- 47bc911 had a 4-argument version; replace it so 3/4-argument calls stay unambiguous.
+drop function if exists public.update_game_note(uuid, text, text, timestamptz);
 create or replace function public.update_game_note(
   p_game_id uuid,
   p_note text,
   p_photo_path text,
-  p_expected_updated_at timestamptz default null
+  p_expected_updated_at timestamptz default null,
+  p_thumb_path text default null
 )
 returns jsonb
 language plpgsql
@@ -284,7 +316,9 @@ declare
   v_found boolean;
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
   v_path text := nullif(btrim(coalesce(p_photo_path, '')), '');
+  v_thumb text := nullif(btrim(coalesce(p_thumb_path, '')), '');
   v_old text;
+  v_old_thumb text;
 begin
   if v_uid is null then
     return jsonb_build_object('ok', false, 'error', 'not_signed_in', 'message', 'Sign in first.');
@@ -305,6 +339,10 @@ begin
   if v_path is not null and (not public._v30_photo_name_ok(v_path) or public._v30_path_game(v_path) is distinct from p_game_id) then
     return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'photo_path', 'message', 'That photo does not belong to this game.');
   end if;
+  if v_thumb is not null and (v_path is null or v_thumb = v_path or v_thumb !~ '\.webp$'
+       or not public._v30_photo_name_ok(v_thumb) or public._v30_path_game(v_thumb) is distinct from p_game_id) then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'thumb_path', 'message', 'That thumbnail does not belong to this photo.');
+  end if;
 
   select * into n from public.game_notes where game_id = p_game_id for update;
   v_found := found;
@@ -314,34 +352,66 @@ begin
       'updated_at', n.updated_at);
   end if;
   v_old := case when v_found then n.photo_path end;
+  v_old_thumb := case when v_found then n.thumb_path end;
 
   if v_path is not null and v_path is distinct from v_old
      and not exists (select 1 from storage.objects o where o.bucket_id = 'game-photos' and o.name = v_path) then
     return jsonb_build_object('ok', false, 'error', 'photo_not_uploaded', 'message', 'Upload the photo first.');
   end if;
+  if v_thumb is not null and v_thumb is distinct from v_old_thumb
+     and not exists (select 1 from storage.objects o where o.bucket_id = 'game-photos' and o.name = v_thumb) then
+    return jsonb_build_object('ok', false, 'error', 'photo_not_uploaded', 'reason', 'thumb_path', 'message', 'Upload the thumbnail first.');
+  end if;
 
   if v_note is null and v_path is null then
-    delete from public.game_notes where game_id = p_game_id;          -- trigger queues the old photo
-    return jsonb_build_object('ok', true, 'game_id', p_game_id, 'note', null, 'photo_path', null,
-      'updated_at', null, 'can_edit', true, 'old_photo_path', v_old);
+    delete from public.game_notes where game_id = p_game_id;          -- trigger queues the old photo + thumb
+    return jsonb_build_object('ok', true, 'game_id', p_game_id, 'note', null, 'photo_path', null, 'thumb_path', null,
+      'updated_at', null, 'can_edit', true, 'old_photo_path', v_old, 'old_thumb_path', v_old_thumb);
   end if;
 
-  insert into public.game_notes as t (game_id, author_id, note, photo_path, updated_at)
-  values (p_game_id, v_uid, v_note, v_path, clock_timestamp())
+  insert into public.game_notes as t (game_id, author_id, note, photo_path, thumb_path, updated_at)
+  values (p_game_id, v_uid, v_note, v_path, v_thumb, clock_timestamp())
   on conflict (game_id) do update
      set author_id = excluded.author_id, note = excluded.note, photo_path = excluded.photo_path,
-         updated_at = excluded.updated_at
+         thumb_path = excluded.thumb_path, updated_at = excluded.updated_at
   returning * into n;
-  if v_path is not null then
-    delete from public.game_photo_trash where path = v_path;          -- referenced again: keep it
-  end if;
+  delete from public.game_photo_trash where path in (v_path, v_thumb);   -- referenced again: keep them
   return jsonb_build_object('ok', true, 'game_id', p_game_id, 'note', n.note, 'photo_path', n.photo_path,
-    'updated_at', n.updated_at, 'can_edit', true,
-    'old_photo_path', case when v_old is distinct from v_path then v_old end);
+    'thumb_path', n.thumb_path, 'updated_at', n.updated_at, 'can_edit', true,
+    'old_photo_path', case when v_old is distinct from v_path then v_old end,
+    'old_thumb_path', case when v_old_thumb is distinct from v_thumb then v_old_thumb end);
 end;
 $$;
-revoke all on function public.update_game_note(uuid, text, text, timestamptz) from public, anon;
-grant execute on function public.update_game_note(uuid, text, text, timestamptz) to authenticated;
+revoke all on function public.update_game_note(uuid, text, text, timestamptz, text) from public, anon;
+grant execute on function public.update_game_note(uuid, text, text, timestamptz, text) to authenticated;
+
+-- History list flags as PostgREST computed fields on games: loadMyGames can add
+-- "has_note, has_photo" to its select. True only when the caller may view the note
+-- (so a group member who is not a player sees false; no existence leak).
+create or replace function public.has_note(g public.games)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.game_notes n where n.game_id = g.id and n.note is not null)
+     and public._v30_can_view_game_note(g.id, auth.uid())
+$$;
+create or replace function public.has_photo(g public.games)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.game_notes n where n.game_id = g.id and n.photo_path is not null)
+     and public._v30_can_view_game_note(g.id, auth.uid())
+$$;
+revoke all on function public.has_note(public.games) from public, anon;
+revoke all on function public.has_photo(public.games) from public, anon;
+grant execute on function public.has_note(public.games) to authenticated;
+grant execute on function public.has_photo(public.games) to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- 7. v29 account deletion hooks
@@ -367,7 +437,7 @@ begin
    where o.bucket_id = 'game-photos'
      and (o.owner_id = p_uid::text
           or public._v30_path_game(o.name) in (select g.id from public.games g where g.created_by = p_uid))
-     and not exists (select 1 from public.game_notes n where n.photo_path = o.name)
+     and not exists (select 1 from public.game_notes n where o.name in (n.photo_path, n.thumb_path))
   on conflict (path) do update set owner_id = excluded.owner_id;
   select coalesce(array_agg(path order by path), '{}') into v_paths
     from public.game_photo_trash where owner_id = p_uid;
@@ -483,7 +553,7 @@ begin
                'created_at', g.created_at, 'edited_at', g.edited_at,
                'is_creator', g.created_by = v_uid, 'payload', g.payload,
                -- v30: the game's note (text + storage path only; no signed URLs in an export)
-               'note', (select jsonb_build_object('note', n.note, 'photo_path', n.photo_path,
+               'note', (select jsonb_build_object('note', n.note, 'photo_path', n.photo_path, 'thumb_path', n.thumb_path,
                                                   'updated_at', n.updated_at, 'is_author', n.author_id = v_uid)
                           from public.game_notes n where n.game_id = g.id),
                'participants', (select coalesce(jsonb_agg(jsonb_build_object(
