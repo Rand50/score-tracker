@@ -21954,7 +21954,7 @@ window.SocialUI = (function () {
     list.appendChild(e);
     $('sp-round').textContent = 'Round 1';
     $('sp-winner').hidden = true; $('sp-prompt').hidden = false;
-    ['sp-btn-undo', 'sp-btn-undo-top', 'sp-btn-finish'].forEach(function (id) { var b = $(id); if (b) b.disabled = true; });
+    var fin0 = $('sp-btn-finish'); if (fin0) fin0.disabled = true;
     $('sp-history-list').textContent = ''; $('sp-history-count').textContent = '0 rounds';
   }
 
@@ -21998,9 +21998,7 @@ window.SocialUI = (function () {
     });
     lastOutId = null;
 
-    var undo = $('sp-btn-undo'), undoTop = $('sp-btn-undo-top'), fin = $('sp-btn-finish');
-    if (undo) undo.disabled = !st.canUndo;
-    if (undoTop) undoTop.disabled = !st.canUndo;
+    var fin = $('sp-btn-finish');
     if (fin) fin.disabled = !st.isGameOver;
 
     var hl = $('sp-history-list'); hl.textContent = '';
@@ -36342,23 +36340,7 @@ if ('serviceWorker' in navigator) {
   // Qwirkle: engine.js writes 'Pass / Swap Tiles' or 'Add Turn' into #qw-btn-add and nothing else, so the theme reads the label to style the two
   // states differently (outline = pass, filled = add). Style only; the click handler and the label are the engine's.
   function qwCtaMode() { var b = byId('qw-btn-add'); if (!b) return; var m = /^\s*Pass/i.test(b.textContent) ? 'pass' : 'add'; if (b.getAttribute('data-mode') !== m) b.setAttribute('data-mode', m); }
-  // Carcassonne: the Undo pill follows the engine's own API (window.carcCanUndo / window.carcUndo). If the engine does not expose both, the pill and its row stay hidden.
-  // carcCanUndo() is re-read after every click, typed digit, change/blur, redraw of the tally and game open, so the enabled state tracks every score change and every undo.
-  var ccT = 0;
-  function ccUndoSync() {
-    var b = byId('cc-undo'), row = byId('cc-top'); if (!b) return;
-    var has = typeof global.carcCanUndo === 'function' && typeof global.carcUndo === 'function', can = false;
-    if (has) { try { can = global.carcCanUndo() === true; } catch (e) { can = false; } }
-    if (row) row.hidden = !has; b.hidden = !has; b.disabled = !can;
-  }
-  function ccSched() { if (ccT) return; ccT = setTimeout(function () { ccT = 0; ccUndoSync(); }, 0); }
   function init() {
-    if (byId('cc-undo')) {
-      ['click', 'input', 'change', 'focusout', 'keyup'].forEach(function (t) { doc.addEventListener(t, ccSched, true); });
-      var cl = byId('cc-list'); if (cl) new MutationObserver(ccSched).observe(cl, { childList: true, subtree: true, characterData: true });
-      new MutationObserver(ccSched).observe(doc.body, { attributes: true, attributeFilter: ['class'] });
-      global.addEventListener('pageshow', ccSched); ccUndoSync();
-    }
     var qwa = byId('qw-btn-add'); if (qwa) { new MutationObserver(qwCtaMode).observe(qwa, { childList: true, characterData: true, subtree: true }); qwCtaMode(); }
     var shell = byId('app-shell'); if (!shell || !byId('v262-ctl')) return;
     var f7s = byId('f7-sheet'); if (f7s) { new MutationObserver(stripF7Discard).observe(f7s, { childList: true, subtree: true }); stripF7Discard(); }
@@ -36374,7 +36356,7 @@ if ('serviceWorker' in navigator) {
     global.addEventListener('resize', safeAreaFallback); global.addEventListener('orientationchange', safeAreaFallback);
     sync();
   }
-  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, measure: measure, stripF7Discard: stripF7Discard, qwCtaMode: qwCtaMode, ccUndoSync: ccUndoSync, safeAreaFallback: safeAreaFallback };
+  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, measure: measure, stripF7Discard: stripF7Discard, qwCtaMode: qwCtaMode, safeAreaFallback: safeAreaFallback };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
 })(window);
 

@@ -59,7 +59,7 @@
     list.appendChild(e);
     $('sp-round').textContent = 'Round 1';
     $('sp-winner').hidden = true; $('sp-prompt').hidden = false;
-    ['sp-btn-undo', 'sp-btn-undo-top', 'sp-btn-finish'].forEach(function (id) { var b = $(id); if (b) b.disabled = true; });
+    var fin0 = $('sp-btn-finish'); if (fin0) fin0.disabled = true;
     $('sp-history-list').textContent = ''; $('sp-history-count').textContent = '0 rounds';
   }
 
@@ -103,9 +103,7 @@
     });
     lastOutId = null;
 
-    var undo = $('sp-btn-undo'), undoTop = $('sp-btn-undo-top'), fin = $('sp-btn-finish');
-    if (undo) undo.disabled = !st.canUndo;
-    if (undoTop) undoTop.disabled = !st.canUndo;
+    var fin = $('sp-btn-finish');
     if (fin) fin.disabled = !st.isGameOver;
 
     var hl = $('sp-history-list'); hl.textContent = '';
