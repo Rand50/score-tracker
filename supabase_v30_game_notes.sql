@@ -953,9 +953,11 @@ grant execute on function public.get_game_detail(uuid) to anon, authenticated;
 -- list_feed_games(p_before_posted_at, p_before_id, p_limit default 20, clamped 1..50)
 --   -> {ok:true, games:[...], next_cursor:{posted_at, id} | null}   (no total)
 --    | {ok:false, error:'not_signed_in'|'invalid_input', message}
--- Membership (equals _v30_can_view_game_note AND is_posted AND created_by is distinct from caller):
---   posted, not recorded by the caller, and either the caller has a live seat in it, or the caller
---   is an ACCEPTED friend of a player (recorder, or a seat with user_id and deleted_at null).
+-- Membership (Manager 2026-12-01): posted AND not recorded by the caller AND (the recorder is an
+--   ACCEPTED friend of the caller OR some seat with user_id set and deleted_at null belongs to an
+--   accepted friend). The caller's own seat never qualifies a game by itself (a game the caller sat
+--   in with no friend involved is hidden; it is in History). Always a subset of
+--   _v30_can_view_game_note (every feed game opens in detail); i_played is true when the caller sat in it.
 --   Group membership never counts. Set-based: one friend list, an index range per friend for
 --   "recorded by a friend" (idx_games_feed_recorder), the live-seat index for "a friend sat in it",
 --   union = one row per game. Order posted_at desc, id desc; keyset strictly before the cursor.
@@ -1102,10 +1104,10 @@ begin
          order by g.posted_at desc, g.id desc
          limit v_limit + 1) x
     union
-    -- a friend (or the caller) has a live seat, not recorded by the caller: one index range per
-    -- person on idx_game_participants_feed, distinct games, top (limit+1) each
+    -- a friend has a live seat, not recorded by the caller: one index range per friend on
+    -- idx_game_participants_feed, distinct games, top (limit+1) each
     select y.id, y.posted_at
-      from (select fid from fr union select v_uid) u
+      from (select distinct fid from fr where fid <> v_uid) u
       cross join lateral (
         select distinct gp.game_id as id, gp.game_posted_at as posted_at
           from public.game_participants gp
