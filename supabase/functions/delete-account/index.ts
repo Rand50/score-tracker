@@ -10,6 +10,7 @@
 //
 // Flow: verify the caller's JWT -> body {confirm:'DELETE'} -> refuse admin -> recent sign-in
 //       -> rpc delete_my_account_prepare AS THE USER (supabase_v29_account_deletion.sql)
+//       -> v30: best-effort remove the user's game-photos objects (prepare returns photo_paths)
 //       -> best-effort auth.admin.signOut(user.id, 'global') to revoke refresh sessions
 //       -> service role auth.admin.deleteUser(user.id) -> {ok:true}.
 // prepare is idempotent, so if deleteUser fails the client can retry the whole function with
@@ -47,6 +48,17 @@ const handle = createHandler({
   prepare: async (token: string, confirm: string) => {
     const { data, error } = await asUser(token).rpc('delete_my_account_prepare', { p_confirm: confirm });
     return { data, error };
+  },
+  // v30: photo_paths from prepare. Remove the objects (service role), then their trash rows.
+  removePhotos: async (paths: string[]) => {
+    for (let i = 0; i < paths.length; i += 100) {
+      const batch = paths.slice(i, i + 100);
+      const { error } = await admin!.storage.from('game-photos').remove(batch);
+      if (error) return { error };
+      const { error: tErr } = await admin!.from('game_photo_trash').delete().in('path', batch);
+      if (tErr) return { error: tErr };
+    }
+    return { error: null };
   },
   revokeSessions: async (userId: string) => {
     const { error } = await admin!.auth.admin.signOut(userId, 'global');
