@@ -394,11 +394,21 @@
   async function afterSave(game, r, it) {
     const localId = String((game && (game.client_game_id || game.id)) || it.game || '');
     const sid = r && r.ok && !r.isFallback && r.game && r.game.id ? String(r.game.id) : '';
-    const job = { localId, sid, posted: !!it.posted, postedDone: !!(r && r.game && r.game.is_posted === true), note: it.note, hasPhoto: !!(it.photo && it.photo.blob), noteDone: !(it.note || (it.photo && it.photo.blob)), at: Date.now(), tries: 0 };
+    // r.posted_pending (the adapter saved without is_posted because v30 is not on the server) never counts as posted: the job stays queued
+    const job = { localId, sid, posted: !!it.posted, postedDone: !!(r && r.game && r.game.is_posted === true && !r.posted_pending), note: it.note, hasPhoto: !!(it.photo && it.photo.blob), noteDone: !(it.note || (it.photo && it.photo.blob)), at: Date.now(), tries: 0 };
     if (it.photo && it.photo.blob) PHOTOS.set(localId, it.photo);
     await runJob(job);
   }
-  async function runJob(job) {
+  // one run per game at a time: the History-load sweep, the online event and the v28 retry loop can all ask for a retry together
+  const RUNNING = new Map();
+  function runJob(job) {
+    const key = String(job.localId || job.sid || '');
+    if (key && RUNNING.has(key)) return RUNNING.get(key);
+    const p = runJobOnce(job);
+    if (key) { RUNNING.set(key, p); const done = () => { if (RUNNING.get(key) === p) RUNNING.delete(key); }; p.then(done, done); }
+    return p;
+  }
+  async function runJobOnce(job) {
     if (!job.sid) { const e = (ENG() && ENG().entries ? ENG().entries() : []).find((g) => g && String(g.id || '') === job.localId && g.sharedGameId); if (e) job.sid = String(e.sharedGameId); }
     if (job.sid) {
       if (job.posted && !job.postedDone) {
@@ -740,7 +750,7 @@
     // shared with v30_feed.js (the Friends Feed): gate changes, rpc, signed-URL cache, card html without marks
     onChange: (f) => { if (typeof f === 'function') LISTENERS.push(f); }, _rpc: rpc, _user: user, _client: client,
     _cardNoMarks: (fn) => { NO_MARKS = true; try { return fn(); } finally { NO_MARKS = false; } },
-    _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
+    _afterSave: afterSave, _running: RUNNING, _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
   };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })(typeof window !== 'undefined' ? window : globalThis);

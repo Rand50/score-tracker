@@ -252,6 +252,8 @@
   let lastSweep = 0;
   function syncPendingAll(force) {
     if (!ADAPTER.user()) return Promise.resolve([]);
+    // v30: the same loop retries a "Log and post" whose post did not go through (posted_pending); a no-op until v30 is live
+    try { const V30 = global.TallyItV30; if (V30 && typeof V30.retryPending === 'function') V30.retryPending(!!force); } catch (_) {}
     const now = Date.now();
     if (!force && now - lastSweep < 15000) return Promise.resolve([]);
     lastSweep = now;

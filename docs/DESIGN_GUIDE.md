@@ -113,6 +113,13 @@ Every game uses these components as they are. A theme may reskin them (section 4
 - **Controls** inherit the screen's typeface: `:where(button, input, select, textarea) { font-family: inherit; }`.
 - **Motion:** the page transition is a 280ms fade that paints the destination colour first. Micro-interactions run 150–300ms. Under `prefers-reduced-motion` everything drops to 1ms, and nothing loops.
 
+### 1.10 Build stamp in the header menu
+
+- The last row of the three-dot header menu reads `Build <BUILD>`, for example `Build v32-notes-2026-12-02`. It is `#tt-build-stamp.v20-hmenu-stamp` in `v3/shell.html`; the build script fills `__BUILD__` from `BUILD` in `v3/build.py`, which must equal `CACHE_NAME` in `sw.js`.
+- It is plain text, not a control: `role="note"`, `aria-label="App build"`, not a tap target, selectable so it can be copied into a bug report. 12px, muted text colour, a 1px top divider, `overflow-wrap: anywhere` so a long build name wraps instead of widening the menu (no sideways scroll at 402).
+- While a newer build is waiting, `v3/auto_update.js` sets the text to `Build <BUILD>. Update ready: applies when you are idle.` and `data-update="ready"`. It never adds a banner, toast or badge (§5 rule 19).
+- It is the only place the build is shown in the UI. Release & QA checks it at every sweep size after a deploy: it must equal the live `CACHE_NAME`.
+
 ---
 
 ## 2. Safe area and the 112px line
