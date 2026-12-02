@@ -1018,7 +1018,8 @@
         name: p.display_name,
         score: Number(p.score) || 0,
         user_id: p.user_id || null,
-        is_winner: !!p.is_winner
+        is_winner: !!p.is_winner,
+        deleted_at: p.deleted_at != null ? p.deleted_at : null
       };
       if (src.scores && typeof src.scores === 'object') row.scores = src.scores;
       if (src.science && typeof src.science === 'object') row.science = src.science;
@@ -1269,7 +1270,7 @@
       // RLS automatically returns games where user is creator, participant, or group member
       const { data: rows, error } = await client
         .from('games')
-        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order)')
+        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order, deleted_at)')
         .order('ended_at', { ascending: false })
         .limit(limit);
 
@@ -1306,7 +1307,7 @@
     try {
       const { data: rows, error } = await client
         .from('games')
-        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order)')
+        .select('id, client_game_id, created_by, group_id, game_type, version, target, winner, started_at, ended_at, payload, created_at, game_participants(id, user_id, display_name, score, is_winner, seat_order, deleted_at)')
         .eq('group_id', groupId)
         .order('ended_at', { ascending: false })
         .limit(limit);

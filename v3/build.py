@@ -2,7 +2,7 @@ import re, pathlib
 D = pathlib.Path(__file__).resolve().parent.parent
 V = D/'v3'
 auth = (D/'auth.html').read_text()
-BUILD = 'v29-7w-tiebreak-2026-12-01'
+BUILD = 'v30-account-deletion-2026-12-02'
 catan_css = re.sub(r'/\*.*?\*/', '', (V/'catan.css').read_text(), flags=re.S)
 # every rule must be scoped to body.theme-catan (keyframes excepted)
 flip7_css = re.sub(r'/\*.*?\*/', '', (V/'flip7.css').read_text(), flags=re.S)
@@ -645,3 +645,23 @@ for _id in ['gen-undo', 'f7-undo', 'cc-undo', 'btn-undo', 'nz-undo', 'rk-undo', 
     assert 'id="%s"' % _id not in html, 'old undo button still in markup: ' + _id
 (D/'game_tracker.html').write_text(html)
 print('v28 sweep ok', len(html))
+# ---- v29 account deletion: Backend's adapter (window.TallyItAccount) + UI (option A sheet, goodbye view) ----
+# Markup lives in shell.html (#ad-modal, #ad-bye, #ad-entry-menu) and friends_qr_markup.html (#ad-entry-profile).
+_ad_css = (V/'account_deletion.css').read_text()
+_ad_api = (V/'account_deletion.js').read_text(); assert 'global.TallyItAccount' in _ad_api
+_ad_ui = (V/'account_deletion_ui.js').read_text(); assert 'global.TallyItAccountUI' in _ad_ui
+for _n, _t in [('css', _ad_css), ('ui', _ad_ui)]:
+    assert not _emoji.search(_t), 'emoji in account deletion ' + _n
+_ad_css_nc = re.sub(r'/\*.*?\*/', '', _ad_css, flags=re.S)
+if re.search(r'theme-|backdrop-filter|blur\(', _ad_css_nc): raise SystemExit('account_deletion.css must stay neutral: no theme-*, no blur')
+html = (D/'game_tracker.html').read_text()
+assert html.count('</head>') == 1 and html.rstrip().endswith('</html>')  # the v27 Catan markup comment mentions </body>, so the last one is the real tag
+assert 'id="ad-modal"' in html and 'id="ad-entry-profile"' in html and 'id="ad-entry-menu"' in html and 'id="ad-bye"' in html
+if 'id="account-deletion-css"' not in html:
+    _ad_css_out = re.sub(r'env\(safe-area-inset-top(?:,\s*0px)?\)', 'var(--tt-sat)', _ad_css)
+    _ad_css_out = re.sub(r'env\(safe-area-inset-bottom(?:,\s*0px)?\)', 'var(--tt-sab)', _ad_css_out)
+    html = html.replace('</head>', '<style id="account-deletion-css">\n' + _ad_css_out + '\n</style>\n</head>', 1)
+    _ad_bi = html.rindex('</body>')
+    html = html[:_ad_bi] + '<script id="account-deletion">\n' + _ad_api + '\n</script>\n<script id="account-deletion-ui">\n' + _ad_ui + '\n</script>\n' + html[_ad_bi:]
+(D/'game_tracker.html').write_text(html)
+print('v29 account deletion ok', len(html))

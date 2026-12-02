@@ -387,6 +387,10 @@ __V20_ADMIN_TRIGGER__
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5"/><line x1="15" y1="12" x2="3.5" y2="12"/><path d="M14.5 4.5h4a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-4"/></svg>
             <span>Sign out</span>
           </button>
+          <button type="button" id="ad-entry-menu" class="v20-hmenu-item ad-hmenu-del" role="menuitem" data-ad="open" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7"/></svg>
+            <span>Delete account</span><span class="ad-entry-note" hidden>Not available yet</span>
+          </button>
         </div>
       </div>
     </div>
@@ -742,6 +746,44 @@ __V24_CLAIM_SHEET__
 __DICE_TRIGGER__
 </div>
 __DICE_MODAL__
+
+<!-- v29 account deletion: confirm sheet (option A, same material as "Delete this game?") + goodbye view. Driven by account_deletion_ui.js -->
+<div id="ad-modal" role="dialog" aria-modal="true" aria-labelledby="ad-title" aria-describedby="ad-body" hidden>
+  <div class="ad-scrim" data-ad="cancel"></div>
+  <div class="ad-card">
+    <h2 id="ad-title" class="ad-title" tabindex="-1">Delete your account?</h2>
+    <p id="ad-body" class="ad-body">This removes your profile, friends, groups you're alone in, favorites and the games only you played. Games you played with other people stay in their History with your scores, shown as 'Deleted player'. Groups you started move to the member who has been in them longest. This can't be undone.</p>
+    <p id="ad-resume-note" class="ad-note" role="status" hidden>Signed in again. Type DELETE to finish.</p>
+    <div id="ad-confirm-step">
+      <button type="button" id="ad-download" class="ad-dl" data-ad="download">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>
+        <span>Download my data</span>
+      </button>
+      <p id="ad-dl-msg" class="ad-msg" role="status" aria-live="polite"></p>
+      <label class="ad-label" for="ad-input">Type DELETE to confirm</label>
+      <input id="ad-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="12">
+      <p id="ad-err" class="ad-err" role="alert" hidden></p>
+    </div>
+    <div id="ad-reauth-step" class="ad-reauth" hidden>
+      <p class="ad-note">For your security, sign in again to delete your account.</p>
+      <button type="button" id="ad-google" class="ad-google" data-ad="google"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.96 10.71A5.41 5.41 0 0 1 3.68 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.82.96 4.04l3-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"/></svg><span>Continue with Google</span></button>
+      <button type="button" id="ad-email" class="ad-btn" data-ad="email">Email me a sign-in link</button>
+      <p id="ad-reauth-msg" class="ad-msg" role="status" aria-live="polite"></p>
+    </div>
+    <div class="ad-actions">
+      <button type="button" id="ad-cancel" class="ad-btn" data-ad="cancel">Cancel</button>
+      <button type="button" id="ad-confirm" class="ad-btn ad-danger" data-ad="confirm" disabled>Delete account</button>
+    </div>
+  </div>
+</div>
+<section id="ad-bye" aria-labelledby="ad-bye-h" hidden>
+  <div class="ad-bye-card">
+    <div class="ad-crest" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><line x1="11" y1="5" x2="11" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/><line x1="4" y1="17" x2="20" y2="7"/></svg></div>
+    <h1 id="ad-bye-h" class="ad-bye-h" tabindex="-1">Your account has been deleted.</h1>
+    <p class="ad-bye-sub">Thanks for playing.</p>
+    <button type="button" id="ad-bye-btn" class="ad-bye-btn" data-ad="bye">Back to start</button>
+  </div>
+</section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 

@@ -106,6 +106,8 @@
   }
   async function rpc(fn, args){
     window.__rpcCalls.push(fn);
+    // v20 public.is_admin() exists on live independently of the social migration
+    if (fn === 'is_admin') { const s0 = sess(); return { data: String((s0 && s0.user && s0.user.email) || '').toLowerCase() === 'randw50@gmail.com', error: null }; }
     if (!migrated()) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.' + fn + ' in the schema cache' } };
     const d = loadDb(), me = uid(), s = sess();
     const prof = (id) => d.profiles.find(p => p.id === id);
