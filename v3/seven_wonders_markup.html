@@ -116,12 +116,12 @@
     <header class="sw-head">
       <div class="sw-head-top">
         <button type="button" id="sw-btn-back" class="sw-back-btn" onclick="window.goHome ? goHome() : (window.showView && showView('new'))">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
           <span>Games</span>
         </button>
 
         <button type="button" id="sw-exp-toggle" class="sw-exp-toggle" aria-expanded="false" aria-controls="sw-exp-bar" onclick="window.swToggleExpansionsDrawer && swToggleExpansionsDrawer()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
           <span>Expansions</span>
           <span id="sw-exp-badge" class="sw-exp-badge" hidden></span>
         </button>
@@ -226,25 +226,21 @@
     <footer class="sw-footer">
       <div class="sw-nav-row">
         <button type="button" id="sw-btn-prev" class="sw-nav-btn" onclick="window.swStepCategory && swStepCategory(-1)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
           <span>Prev</span>
         </button>
 
-        <button type="button" id="sw-btn-undo" class="sw-nav-btn is-undo" onclick="window.swUndo && swUndo()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-          <span>Undo</span>
-        </button>
 
         <button type="button" id="sw-btn-next" class="sw-nav-btn is-next" onclick="window.swStepCategory && swStepCategory(1)">
           <span id="sw-btn-next-label">Next Category</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         </button>
       </div>
 
       <button type="button" id="sw-btn-finish" class="sw-finish-btn" onclick="window.openEndGameModal && openEndGameModal()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M16 20c-4.5-2.5-7-6.8-6.5-12.5.2-1.8.8-3.4 1.8-4.5M9.5 14l3.5-.8M9.5 10.2l3.4.3M10.5 6.8l2.8 1.2"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M16 20c-4.5-2.5-7-6.8-6.5-12.5.2-1.8.8-3.4 1.8-4.5M9.5 14l3.5-.8M9.5 10.2l3.4.3M10.5 6.8l2.8 1.2"/></svg>
         <span>Finish Game</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 20c4.5-2.5 7-6.8 6.5-12.5-.2-1.8-.8-3.4-1.8-4.5M14.5 14l-3.5-.8M14.5 10.2l-3.4.3M13.5 6.8l-2.8 1.2"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M8 20c4.5-2.5 7-6.8 6.5-12.5-.2-1.8-.8-3.4-1.8-4.5M14.5 14l-3.5-.8M14.5 10.2l-3.4.3M13.5 6.8l-2.8 1.2"/></svg>
       </button>
     </footer>
   </div>

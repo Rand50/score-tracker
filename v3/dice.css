@@ -11,6 +11,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.42rem;
+  box-sizing: border-box;
+  min-height: 44px;
   padding: 0.48rem 0.8rem;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -64,6 +66,8 @@ body.theme-catan .dice-open-btn {
   letter-spacing: 0.8px;
   text-transform: uppercase;
   padding: 0.5rem 0.85rem;
+  min-height: 44px;
+  box-sizing: border-box;
   border-radius: 8px;
 }
 

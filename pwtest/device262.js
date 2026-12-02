@@ -103,7 +103,7 @@ let server;
     };
     // ---------- every game ----------
     const sig = {}; let flip7Shot = false;
-    const undoSig = {}; const UNDO = { flip7: '#f7-undo', hearts: '#ht-btn-undo', ohhell: '#oh-btn-undo', qwirkle: '#qw-btn-undo', spoons: '#sp-btn-undo-top' }; const UNDO_D = 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8|M3 3v5h5';
+    const undoSig = {}; const UNDO = {}; /* v28 UI-007 B: the dock slot #v262-undo is the only Undo on every game */ const OLD_UNDO = ['gen-undo', 'f7-undo', 'cc-undo', 'btn-undo', 'nz-undo', 'rk-undo', 'sw-btn-undo', 'ht-btn-undo', 'oh-btn-undo', 'qw-btn-undo', 'sp-btn-undo', 'sp-btn-undo-top']; const UNDO_D = 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8|M3 3v5h5';
     for (const g of GAMES) {
       await P.evaluate((g) => { window.showView('new'); window.quickStart(g); }, g); await L.sleep(450);
       await probeTop('setup-' + g);
@@ -123,22 +123,21 @@ let server;
       check(T(`${g}: all three buttons are tappable (nothing covers them)`), info.hit.every(Boolean), info);
       check(T(`${g}: old per-game leave/finish/end buttons are gone from view`), info.legacyVisible.length === 0, info.legacyVisible);
       await ovScan(g);
-      // Custom (other): #gen-undo is hidden until round 1 exists (engine.js). After round 1 it must be visible, say 'Undo', be a 44px target and not overlap anything; Undo hides it again.
+      UNDO[g] = '#v262-undo';
+      const oldU = await P.evaluate((ids) => ids.filter((id) => document.getElementById(id)), OLD_UNDO);
+      check(T(`${g}: none of the 12 old per-game Undo buttons is in the DOM`), oldU.length === 0, oldU);
+      // Custom (other): the dock Undo is disabled until there is something to undo; after round 1 it is enabled and reverts it (TallyDockUndo 'other').
       if (g === 'other') {
+        const hook = await P.evaluate(() => !!(window.TallyDockUndo && window.TallyDockUndo.canUndo));
         await P.locator('.player-row').first().click(); await L.sleep(250); await P.fill('#simple-pts', '5'); await P.click('#commit-simple'); await L.sleep(350);
-        const gu = await P.evaluate(() => { const e = document.getElementById('gen-undo'); const b = e.getBoundingClientRect(); return { vis: e.checkVisibility(), txt: e.textContent.trim(), h: b.height, w: b.width }; });
-        check(T('other: Undo is visible and labeled "Undo" after round 1 (44px tall)'), gu.vis && gu.txt === 'Undo' && gu.h >= 43.9, gu);
-        await ovScan('other after round 1 (Undo shown)');
-        await P.click('#gen-undo'); await L.sleep(300);
-        const gh = await P.evaluate(() => !document.getElementById('gen-undo').checkVisibility());
-        check(T('other: Undo reverts round 1 and hides again (no rounds left)'), gh, gh);
-      }
-      // v26.2 undo pill: labeled 'Undo' + counter-clockwise rotate icon (not a back arrow), same size/type in every game that has a top Undo
-      if (g === 'carcassonne') {
-        // Carcassonne Undo pill (v26.2.1): appears only when the engine exposes carcUndo + carcCanUndo (scoring/carcassonne-undo); otherwise it must stay hidden (no dead button)
-        const api = await P.evaluate(() => typeof window.carcUndo === 'function' && typeof window.carcCanUndo === 'function');
-        if (api) UNDO.carcassonne = '#cc-undo';
-        else { const hid = await P.evaluate(() => { const e = document.getElementById('cc-undo'); return !!e && !e.checkVisibility(); }); check(T('carcassonne: no carcUndo/carcCanUndo API => Undo pill stays hidden'), hid, hid); }
+        const gu = await P.evaluate(() => { const e = document.getElementById('v262-undo'); return { dis: e.disabled, score: window.ScoreTracker.getState().currentGame.players.map((p) => p.score) }; });
+        if (hook) {
+          check(T('other: dock Undo is enabled after round 1'), !gu.dis, gu);
+          await ovScan('other after round 1');
+          await P.click('#v262-undo'); await L.sleep(300);
+          const gh = await P.evaluate(() => ({ dis: document.getElementById('v262-undo').disabled, score: window.ScoreTracker.getState().currentGame.players.map((p) => p.score) }));
+          check(T('other: dock Undo reverts round 1 and is disabled again'), gh.dis && gh.score.every((x) => x === 0), gh);
+        } else check(T('other: without TallyDockUndo the dock Undo stays disabled (no dead button)'), gu.dis, gu);
       }
       if (UNDO[g]) {
         const u = await P.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const cs = getComputedStyle(e), b = e.getBoundingClientRect(); const sv = e.querySelector('svg'); const sb = sv && sv.getBoundingClientRect();
@@ -181,14 +180,14 @@ let server;
         const cr = btns.map((e, i) => { const fg = getComputedStyle(e.querySelector('.v262-lbl')).color; const bg = solid(bc[i].backgroundColor) ? bc[i].backgroundColor : cs.backgroundColor; const a = lum(fg), c = lum(bg); return Math.round(((Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05)) * 100) / 100; });
         const stroke = [...inn.querySelectorAll('.v262-ico, .v262-ico *')].map((e) => getComputedStyle(e).strokeWidth);
         const dockH = getComputedStyle(document.documentElement).getPropertyValue('--v262-dock-h').trim();
-        return { W, H, l: b.left, w: b.width, h: b.height, bottom: b.bottom, expBottom: H - (82 + sab + 6), expW: Math.min(W - 28, 340), bw: cs.borderTopWidth, rad: cs.borderTopLeftRadius,
+        return { W, H, l: b.left, w: b.width, h: b.height, bottom: b.bottom, expBottom: H - (64 + sab + 6), expW: Math.min(W - 24, 400), /* v28 Nav B: 64px shared nav; UI-007 B: 4-slot tray */ labels: btns.map((e) => (e.querySelector('.v262-lbl') || e).textContent.trim()), bw: cs.borderTopWidth, rad: cs.borderTopLeftRadius,
           brad: bc.map((c) => c.borderTopLeftRadius), fs: bc.map((c) => c.fontSize + '/' + c.fontWeight), ff: bc.map((c) => c.fontFamily.slice(0, 14)), bw3: bs.map((r) => Math.round(r.width * 10) / 10), bh: bs.map((r) => r.height),
-          cr, stroke: [...new Set(stroke)], dockH, pad: parseFloat(getComputedStyle(document.body).paddingBottom), expPad: 78 + 82 + sab - 8, filt: [inn, ...btns].every((e) => { const c = getComputedStyle(e); return (c.backdropFilter || 'none') === 'none' && c.filter === 'none'; }), surfSolid: solid(cs.backgroundColor) };
+          cr, stroke: [...new Set(stroke)], dockH, pad: parseFloat(getComputedStyle(document.body).paddingBottom), expPad: 78 + 64 + sab - 8, filt: [inn, ...btns].every((e) => { const c = getComputedStyle(e); return (c.backdropFilter || 'none') === 'none' && c.filter === 'none'; }), surfSolid: solid(cs.backgroundColor) };
       }, vp.bottom);
-      check(T(`${g}: dock tray ${Math.round(tray.w)}x${Math.round(tray.h)} = min(viewport - 28, 340) x 56, centered, bottom edge ${Math.round(tray.bottom)} = 6px above the tallest-nav line`), Math.abs(tray.w - tray.expW) < 0.6 && Math.abs(tray.h - 56) < 0.6 && Math.abs(tray.l - (tray.W - tray.w) / 2) < 0.6 && Math.abs(tray.bottom - tray.expBottom) < 0.6, tray);
+      check(T(`${g}: dock tray ${Math.round(tray.w)}x${Math.round(tray.h)} = min(viewport - 24, 400) x 56, centered, bottom edge ${Math.round(tray.bottom)} = 6px above the shared 64px nav`), Math.abs(tray.w - tray.expW) < 0.6 && Math.abs(tray.h - 56) < 0.6 && Math.abs(tray.l - (tray.W - tray.w) / 2) < 0.6 && Math.abs(tray.bottom - tray.expBottom) < 0.6, tray);
       check(T(`${g}: tray uses the one radius set and frame (16px tray, 12px segments, 2px frame)`), tray.rad === '16px' && tray.bw === '2px' && tray.brad.every((r) => r === '12px'), tray);
       check(T(`${g}: dock labels are the shared 15px/600 system type (no per-game face or size)`), tray.fs.every((f) => f === '15px/600') && new Set(tray.ff).size === 1 && /apple-system/.test(tray.ff[0]), tray);
-      check(T(`${g}: three equal segments, each >= 44px (${tray.bw3.join('/')} x ${tray.bh.join('/')})`), Math.max(...tray.bw3) - Math.min(...tray.bw3) < 0.6 && tray.bw3.every((x) => x >= 44) && tray.bh.every((x) => x >= 44), tray);
+      check(T(`${g}: four segments Undo | Leave | Log | Delete, each >= 44px, Log the widest (${tray.bw3.join('/')} x ${tray.bh.join('/')})`), JSON.stringify(tray.labels) === JSON.stringify(['Undo', 'Leave', 'Log', 'Delete']) && tray.bw3[2] >= Math.max(tray.bw3[0], tray.bw3[1], tray.bw3[3]) - 0.6 && tray.bw3.every((x) => x >= 44) && tray.bh.every((x) => x >= 44), tray);
       check(T(`${g}: dock icons are 1.75px stroke`), tray.stroke.length > 0 && tray.stroke.every((x) => x === '1.75px'), tray.stroke);
       check(T(`${g}: dock labels meet AA contrast (${tray.cr.join('/')})`), tray.cr.every((x) => x >= 4.5), tray);
       check(T(`${g}: no blur/filter on the dock, tray surface opaque`), tray.filt && tray.surfSolid, tray);
@@ -215,7 +214,7 @@ let server;
       if (g === 'flip7') await P.screenshot({ path: `${OUT}/${vp.n}_FLIP7_controls.png` });
       if (g === 'flip7') {
         const f7 = await P.evaluate(() => ({ gear: !!document.getElementById('f7-options'), top: [...document.querySelectorAll('#flip7-board .f7-top button')].map((e) => e.id) }));
-        check(T('flip7: gear button (#f7-options) is gone; top bar = Undo | 200 PTS | +'), !f7.gear && f7.top.join() === 'f7-undo,f7-target,f7-add-player', f7);
+        check(T('flip7: gear button (#f7-options) is gone; top bar = 200 PTS | + (Undo lives in the dock)'), !f7.gear && f7.top.join() === 'f7-target,f7-add-player', f7);
         await P.click('#f7-target'); await L.sleep(250);
         const sh = await P.evaluate(() => { const s = document.getElementById('f7-sheet'); return { open: !s.hidden, tgt: s.querySelectorAll('.f7-tgt').length, fin: !!document.getElementById('f7-opt-finish'), btns: [...s.querySelectorAll('.f7-sbtn')].map((b) => b.textContent.trim()) }; });
         check(T('flip7: the 200 PTS pill opens the target picker; no duplicate Finish & Save in that sheet'), sh.open && sh.tgt === 3 && !sh.fin && !sh.btns.some((t) => /Finish/i.test(t)), sh);
@@ -316,7 +315,7 @@ let server;
     const same = GAMES.every((g) => JSON.stringify(sig[g].rects) === JSON.stringify(ref.rects) && JSON.stringify(sig[g].sty) === JSON.stringify(ref.sty) && JSON.stringify(sig[g].barRect.slice(0, 3)) === JSON.stringify(ref.barRect.slice(0, 3)));
     check(T('dock identical in all 11 games: same top edge, width, button rects, size/type/radius'), same, GAMES.map((g) => [g, sig[g].rects.join(';'), sig[g].barRect.join(',')]));
     const uk = Object.keys(undoSig); const u0 = undoSig[uk[0]];
-    check(T(`Undo pill identical across ${uk.join('/')}: same height, font size/weight/family, radius, icon size`), uk.length === (UNDO.carcassonne ? 6 : 5) && uk.every((g) => ['h', 'fs', 'fw', 'ff', 'rad', 'tt', 'icon'].every((k) => undoSig[g][k] === u0[k])), uk.map((g) => [g, undoSig[g].h, undoSig[g].w, undoSig[g].fs, undoSig[g].fw, undoSig[g].ff, undoSig[g].rad, undoSig[g].icon]));
+    check(T(`dock Undo identical across ${uk.join('/')}: same height, font size/weight/family, radius, icon size`), uk.length === GAMES.length && uk.every((g) => ['h', 'fs', 'fw', 'ff', 'rad', 'tt', 'icon'].every((k) => undoSig[g][k] === u0[k])), uk.map((g) => [g, undoSig[g].h, undoSig[g].w, undoSig[g].fs, undoSig[g].fw, undoSig[g].ff, undoSig[g].rad, undoSig[g].icon]));
     const colors = new Set(GAMES.map((g) => sig[g].barBg));
     check(T(`dock tray keeps each game's own surface colour (${colors.size} distinct tray backgrounds)`), colors.size >= 9, [...colors]);
     // Play with a game started then left: still safe

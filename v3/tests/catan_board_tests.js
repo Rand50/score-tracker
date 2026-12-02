@@ -240,6 +240,23 @@ test('base harbor slots have the 3-fold 3,4,3 rhythm (gaps 3,4,3,3,4,3,3,4,3)', 
   const e = B.LAYOUTS['34'].harborEdges, gaps = e.map((v, i) => ((e[(i + 1) % e.length] - v) + 30) % 30);
   eq(gaps, [3, 4, 3, 3, 4, 3, 3, 4, 3]);
 });
+// Exact lists are the real guard against misplaced harbors. A no-shared-corner
+// check only catches harbors on adjacent edges (gap of 1). A shifted frame whose
+// gaps are still 3 or 4 would pass that check and still be the wrong board.
+const HARBOR_SLOTS = {
+  '34': [0, 3, 7, 10, 13, 17, 20, 23, 27],
+  '56': [0, 3, 7, 10, 14, 17, 21, 24, 28, 31, 34]
+};
+test('harbor slots are exactly the official frame lists on every generated board', () => {
+  eq(B.LAYOUTS['34'].harborEdges, HARBOR_SLOTS['34']);
+  eq(B.LAYOUTS['56'].harborEdges, HARBOR_SLOTS['56']);
+  ['34', '56'].forEach((size) => ['random', 'balanced'].forEach((mode) => {
+    for (let seed = 0; seed < N; seed++) {
+      const edges = B.generateBoard({ size, mode, seed }).harbors.map((h) => h.edge);
+      eq(edges, HARBOR_SLOTS[size], size + ' ' + mode + ' seed ' + seed);
+    }
+  }));
+});
 test('harbor types are shuffled over the fixed slots (every type seen on many slots)', () => {
   ['34', '56'].forEach((size) => {
     const seenAt = {};

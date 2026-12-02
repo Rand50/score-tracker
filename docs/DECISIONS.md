@@ -16,6 +16,7 @@ Source: Score Tracker Manager memory, handed over 2026-11-28. Newest decisions g
 - 2026-11-28: History list is hybrid: B mini scorecards in each game's palette, A date grouping, C search + multi-select game strip, Filter sheet (date presets/custom, player, group); Delete moves into detail view as owner-only with confirm; Linked comes off the rows.
 - 2026-11-28: Every game has identical leave / log-save / delete controls. Every screen clears the iPhone 18 Pro safe area in the Home Screen web app. No blur behind text or controls.
 - 2026-11-28: Anti-slop principle: every UI element needs a reason to exist and a reason for where it sits. Personality (official art, game palettes) counts as a reason.
+- 2026-11-28: Score Tracker Manager: On read, recompute a 7 Wonders winner only when every player in the top score tie has a numeric coin count; otherwise keep the stored is_winner flags and winner string. Official rule still applies on save and on edit when coin data is complete. Duplicate-name payload match is by seat_order / payload index first.
 
 ## Standing release rules
 - Check every change on every game and screen at phone, tablet and desktop; iPhone 3x sharpness; no sideways scroll.
@@ -35,3 +36,13 @@ Terraforming Mars, Aeon's End, a 3D dice roller + roll distribution, possibly pe
   Never re-apply `supabase_v24_1_linked_games_sync.sql` on its own after v29 has been applied and any account has been deleted: its one-time self-heal UPDATE could refill `user_id` on a `deleted_at` seat. Normal linear apply of v24.1 before v29 is fine.
 - 2026-11-28 (Score Tracker Manager): Lock a deleted-account seat only when game_participants.deleted_at is set. Never lock on the display name 'Deleted player'. Never lock a guest (user_id null, deleted_at null). The client refuses edits to that seat's score, is_winner, and seat_order, plus rename, reassign, relink, and omitting the seat. The stored score and is_winner are kept. Other seats stay editable. The server also enforces the lock, including claims.
 - Rand 2026-11-28, build option A, same sheet as Delete game, goodbye matches grey/brass login.
+## 2026-11-30 - Full sweep design picks (decided by Rand, in chat 9:35 PM ET)
+Context: combined sweep report (QA FINDINGS + UI FINDINGS in /workspace/review-full-sweep/), live main e5a30a4.
+- UI-001/QA-002 Catan sheet: A - hide dock and bottom nav while any sheet is open, at every size (as on iPhone).
+- UI-004/QA-004 Friends: B - all controls 44px, Save shown only after an edit, Copy as an icon, Refresh removed.
+- UI-007/QA-008/QA-020 Undo: B - Undo becomes a 4th dock slot on every game (slot order as in UI's Undo option B mockup). Supersedes the 3-slot dock decision. Spoons keeps one Undo only; Custom has Undo from the start.
+- UI-008/QA-007 Bottom nav: B - one shared nav structure skinned per game; buttons >=44px on every game. Carcassonne nav may change to the shared structure; Carcassonne top stays as is.
+- UI-009/QA-022 Log sheet: A - two buttons only, Log game and Keep playing.
+- UI-012 Score column: A - one 560px column on every score screen including Setup.
+- UI-018 Setup Ready to play bar: A - card width, rounded corners.
+- UI-019 Desktop Play grid: A - 6 columns.

@@ -472,7 +472,11 @@
     rankBy(rows, (a, b) => {
       const d = low ? a.score - b.score : b.score - a.score;
       if (d) return d;
-      if (gk === '7wonders') return num(coins[b.index]) - num(coins[a.index]);
+      if (gk === '7wonders') {
+        const group = rows.filter((r) => r.score === a.score);
+        if (group.some((r) => coins[r.index] == null)) return 0;
+        return coins[b.index] - coins[a.index];
+      }
       return 0;
     });
     rows.forEach((r) => { r.isWinner = rows.length > 0 && r.place === 1; });
@@ -484,11 +488,40 @@
   function hasCatanBreakdown(rec) {
     return (rec.players || []).some((p) => p.breakdown && CATAN_CATS.some((c) => num(p.breakdown[c.key])));
   }
+  function swCoinOf(p) {
+    const L = SW();
+    if (L && typeof L.swCoinValue === 'function') return L.swCoinValue(p);
+    const n = Number(p && (p.coins != null ? p.coins : p.tiebreakCoins));
+    return Number.isFinite(n) ? n : null;
+  }
+  function swTieCoinsComplete(players, scores, coins) {
+    const L = SW();
+    if (!L || typeof L.swTopTieCoinsComplete !== 'function') return false;
+    const shaped = (players || []).map((p, i) => {
+      const o = { score: scores[i] };
+      const c = coins ? coins[i] : null;
+      if (c != null && c !== '') o.coins = c;
+      return o;
+    });
+    return L.swTopTieCoinsComplete(shaped);
+  }
+  function storedSwFlag(p) {
+    if (!p || typeof p !== 'object') return false;
+    if (typeof p.is_winner === 'boolean') return p.is_winner;
+    if (typeof p.isWinner === 'boolean') return p.isWinner;
+    return false;
+  }
+  function storedWinnerText(rec) {
+    if (rec && typeof rec.winner === 'string' && rec.winner.trim()) return rec.winner;
+    if (rec && Array.isArray(rec.winnerNames) && rec.winnerNames.length) return rec.winnerNames.join(', ');
+    if (rec && Array.isArray(rec.winner_names) && rec.winner_names.length) return rec.winner_names.join(', ');
+    return '';
+  }
   function swTotals(rec) {
     const L = SW();
     return (rec.players || []).map((p) => {
       if (L && p.scores) { const c = L.swComputePlayerTotal(p, rec.expansions || (rec.meta && rec.meta.expansions)); return { score: c.total, coins: c.coins, treasuryVp: c.treasuryVp, scienceVp: c.scienceVp }; }
-      return { score: num(p.score), coins: num(p.coins != null ? p.coins : p.tiebreakCoins) };
+      return { score: num(p.score), coins: swCoinOf(p) };
     });
   }
 
@@ -594,7 +627,18 @@
     const placeMap = {};
     outRows.forEach((r) => { (placeMap[r.place] = placeMap[r.place] || []).push(r.name); });
     const placements = Object.keys(placeMap).map(Number).sort((a, b) => a - b).map((pl) => ({ place: pl, names: placeMap[pl], tied: placeMap[pl].length > 1 }));
-    const winnerNames = outRows.filter((r) => r.isWinner).map((r) => r.name);
+    let winnerNames = outRows.filter((r) => r.isWinner).map((r) => r.name);
+    let winnerText = '';
+    // Read path: a 7 Wonders top-score tie with a missing coin count keeps the
+    // stored flags and winner string. A unique leader, or a tie with a coin
+    // count on every tied player, uses the official rule.
+    if (gk === '7wonders' && !swTieCoinsComplete(players, scores, extra.coins || [])) {
+      outRows.forEach((o, i) => { o.isWinner = storedSwFlag(players[i]); });
+      winnerText = storedWinnerText(rec);
+      winnerNames = winnerText
+        ? winnerText.split(',').map((s) => s.trim()).filter(Boolean)
+        : outRows.filter((r) => r.isWinner).map((r) => r.name);
+    }
 
     return {
       gameKey: gk,
@@ -614,7 +658,7 @@
       categories,
       totals: outRows.map((r) => r.score),
       winnerNames,
-      winner: winnerNames.join(', '),
+      winner: winnerText || winnerNames.join(', '),
       edited: rec.meta && rec.meta.edited ? clone(rec.meta.edited) : null,
       notes
     };
@@ -794,7 +838,12 @@
         rec.players.forEach((p) => { const c = L.swComputePlayerTotal(p, rec.expansions || (rec.meta && rec.meta.expansions)); p.score = c.total; p.coins = c.coins; p.tiebreakCoins = c.coins; p.treasuryVp = c.treasuryVp; p.scienceVp = c.scienceVp; });
       }
       scores = rec.players.map((p) => num(p.score));
-      extra.coins = rec.players.map((p) => num(p.coins != null ? p.coins : p.tiebreakCoins));
+      extra.coins = rec.players.map((p) => {
+        const fromLedger = p.scores && p.coins != null && p.coins !== '' && Number.isFinite(Number(p.coins));
+        const c = fromLedger ? Number(p.coins) : swCoinOf(p);
+        if (c !== null) { p.coins = c; p.tiebreakCoins = c; }
+        return c;
+      });
     } else if (usableRounds(rec, gk)) {
       rec.rounds = rebuildRounds(rec.rounds, n);
       scores = sumRounds(rec.rounds, n);
@@ -810,6 +859,7 @@
 
     if (storedDeleted.length && gk !== 'spoons') storedDeleted.forEach((s) => { scores[s.pi] = s.score; });
     const ranked = computePlacements(rec, gk, scores, extra);
+    const keepStoredSw = gk === '7wonders' && !swTieCoinsComplete(rec.players, scores, extra.coins || []);
     // A deleted seat's stored score is not rewritten, including when another
     // seat's edit would move points onto it (a shared hand or a team total).
     if (storedDeleted.length && storedDeleted.some((s) => num(gk === 'spoons' ? ranked[s.pi].score : scores[s.pi]) !== num(s.score))) {
@@ -818,13 +868,14 @@
     // Placement uses the frozen score. A locked non-winner who would now finish
     // first is refused (that would publish no honest winner). A locked winner
     // who is tied or outranked stays a winner, and the other seat can too.
-    if (storedDeleted.some((s) => !s.is_winner && !!ranked[s.pi].isWinner)) {
+    // (7 Wonders with an incomplete coin tiebreak keeps the stored winner flags, so judge those flags there.)
+    if (storedDeleted.some((s) => !s.is_winner && !!(keepStoredSw ? storedSwFlag((record.players || [])[s.pi]) : ranked[s.pi].isWinner))) {
       return refuse(clone(record), 'seat_deleted', 'This edit would change the deleted player\'s recorded result.');
     }
     rec.players.forEach((p, i) => {
       p.score = gk === 'spoons' ? ranked[i].score : scores[i];
       p.place = ranked[i].place;
-      p.isWinner = ranked[i].isWinner;
+      p.isWinner = keepStoredSw ? storedSwFlag((record.players || [])[i]) : ranked[i].isWinner;
       if (gk === 'spoons') p.eliminatedRound = ranked[i].eliminatedRound;
     });
     // Winner recompute may change other seats. The deleted seat's is_winner
@@ -841,9 +892,17 @@
         p.is_winner = s.is_winner;
       });
     }
-    const winners = rec.players.filter((p) => p.isWinner);
-    const winnerNames = winners.map((p) => (gk === 'nertz' && Array.isArray(p.members) && p.members.length ? (p.name || p.members.map((m) => m.name).join(' & ')) : playerName(rec, p)));
-    rec.winner = winnerNames.join(', ');
+    let winnerNames;
+    if (keepStoredSw) {
+      const stored = storedWinnerText(record);
+      const fromFlags = rec.players.filter((p) => p.isWinner).map((p) => playerName(rec, p));
+      rec.winner = stored || fromFlags.join(', ');
+      winnerNames = stored ? stored.split(',').map((s) => s.trim()).filter(Boolean) : fromFlags;
+    } else {
+      const winners = rec.players.filter((p) => p.isWinner);
+      winnerNames = winners.map((p) => (gk === 'nertz' && Array.isArray(p.members) && p.members.length ? (p.name || p.members.map((m) => m.name).join(' & ')) : playerName(rec, p)));
+      rec.winner = winnerNames.join(', ');
+    }
     rec.winnerNames = winnerNames;
     if (rec.winner_names) rec.winner_names = winnerNames.slice();
     if (rec.summary && rec.summary.winner_names) rec.summary.winner_names = winnerNames.slice();
@@ -869,7 +928,7 @@
       rec.participants.forEach((pp, k) => {
         const p = rec.players[k];
         if (!p || (Array.isArray(p.members) && p.members.length)) return;
-        pp.score = p.score; pp.is_winner = p.isWinner;
+        pp.score = p.score; pp.is_winner = !!p.isWinner;
         if (p.deleted_at != null && (pp.deleted_at == null || pp.deleted_at === '')) pp.deleted_at = p.deleted_at;
         if (!pp.user_id && !isDeletedSeat(p) && !isDeletedSeat(pp)) pp.display_name = playerName(rec, p);
       });
