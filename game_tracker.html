@@ -40901,6 +40901,8 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
     // r.posted_pending (the adapter saved without is_posted because v30 is not on the server) never counts as posted: the job stays queued
     const job = { localId, sid, posted: !!it.posted, postedDone: !!(r && r.game && r.game.is_posted === true && !r.posted_pending), note: it.note, hasPhoto: !!(it.photo && it.photo.blob), noteDone: !(it.note || (it.photo && it.photo.blob)), at: Date.now(), tries: 0 };
     if (it.photo && it.photo.blob) PHOTOS.set(localId, it.photo);
+    // the adapter already posted it (is_posted sent with the save): the History card must show the posted mark without waiting for a flags fetch
+    if (sid && job.postedDone && job.posted) { const f = FLAGS.get(sid) || {}; f.is_posted = true; FLAGS.set(sid, f); }
     await runJob(job);
   }
   // one run per game at a time: the History-load sweep, the online event and the v28 retry loop can all ask for a retry together

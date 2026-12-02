@@ -84,6 +84,18 @@ t('normal Log and post (no posted_pending, is_posted true): no extra RPC, nothin
   await e.V._afterSave({ id: 'L4' }, { ok: true, game: { id: SID, is_posted: true } }, { posted: true });
   assert.strictEqual(posts(e.calls).length, 0); assert.strictEqual(pending(e.V).L4, undefined);
 });
+t('posted by the save (adapter sent is_posted): the History flags show posted at once; posted_pending does not', async () => {
+  const e = notesEnv({ live: true, postResult: { ok: true } });
+  await e.V._afterSave({ id: 'L5' }, { ok: true, game: { id: SID, is_posted: true } }, { posted: true });
+  assert.strictEqual(e.V._flags.get(SID) && e.V._flags.get(SID).is_posted, true, 'posted flag set without a flags fetch');
+  const SID2 = '0a0a0a0a-0000-4000-8000-000000000002';
+  const e2 = notesEnv({ live: false, postResult: { ok: false, unavailable: true } });
+  await e2.V._afterSave({ id: 'L6' }, { ok: true, game: { id: SID2, is_posted: true }, posted_pending: true }, { posted: true });
+  assert.ok(!(e2.V._flags.get(SID2) && e2.V._flags.get(SID2).is_posted), 'a pending post never shows as posted');
+  const e3 = notesEnv({ live: true, postResult: { ok: true } });
+  await e3.V._afterSave({ id: 'L7' }, { ok: true, game: { id: SID } }, { posted: false });
+  assert.ok(!(e3.V._flags.get(SID) && e3.V._flags.get(SID).is_posted), 'Log game (private) never sets posted');
+});
 t('v28 loop: syncPendingAll calls TallyItV30.retryPending with the force flag', async () => {
   const g = sandbox({ TallyItV26HistoryEngine: { entries: () => [], user: () => ({ id: UID }), games: () => [], local: () => null, refresh() {}, refreshSocial() {} }, TallyItV26Backend: {} });
   const seen = []; g.TallyItV30 = { retryPending: (f) => seen.push(f) };

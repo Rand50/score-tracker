@@ -19,7 +19,7 @@
   window.__seedSocial = (patch) => { const d = loadDb(); Object.keys(patch).forEach(t => { d[t] = d[t].concat(patch[t]); }); saveDb(d); };
   window.__rpcCalls = [];
   let seq = 0;
-  const uuid = () => 'id-' + Date.now().toString(36) + '-' + (++seq) + '-' + Math.random().toString(36).slice(2, 7);
+  const uuid = () => (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)); // real UUIDs: the v30 adapter validates photo paths by UUID shape
   const now = () => new Date().toISOString();
   const uid = () => (sess() && sess().user ? sess().user.id : null);
   const nameFromEmail = (e) => String(e || '').split('@')[0].replace(/[._-]+/g, ' ').split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Player';
@@ -77,6 +77,8 @@
       let out = [];
       if (st.op === 'insert' || st.op === 'upsert') {
         const list = Array.isArray(st.payload) ? st.payload : [st.payload];
+        // v30 not applied on the server: a games save that carries is_posted fails like PostgREST (the adapter then saves without it and reports posted_pending); switch = __v30_post_fail
+        if (table === 'games' && sessionStorage.getItem('__v30_post_fail') && list.some((r) => r && r.is_posted === true)) return { data: null, error: { code: 'PGRST204', message: "Could not find the 'is_posted' column of 'games' in the schema cache" } };
         list.forEach((r) => {
           const keys = st.onConflict ? st.onConflict.split(',') : null;
           const ex = st.op === 'upsert' ? rows.find(x => keys.every(k => x[k] === r[k])) : null;

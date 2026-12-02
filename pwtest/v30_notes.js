@@ -127,7 +127,7 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       const db = await P.evaluate(() => { const d = JSON.parse(sessionStorage.getItem('__sdb')); const g = d.games.find((x) => x.client_game_id && !/^cg-/.test(x.client_game_id)); return g ? { id: g.id, is_posted: g.is_posted, has_photo: g.has_photo, has_note: g.has_note } : null; });
       const obj = await P.evaluate(() => window.__v30db().objects);
       const upMeta = ups.map((u) => obj[u[1].path]);
-      check('Log and post: the game is saved, posted (set_game_posted true), and its note + photo + thumb attach', db && db.is_posted === true && sp.length === 1 && sp[0][1].p_posted === true && un.length === 1 && un[0][1].p_note === 'Robber sat on the 8 all night.'
+      check('Log and post: the game is saved, posted by the save itself (is_posted rides the upsert, no set_game_posted call), and its note + photo + thumb attach', db && db.is_posted === true && sp.length === 0 && un.length === 1 && un[0][1].p_note === 'Robber sat on the 8 all night.'
         && /\.webp$/.test(un[0][1].p_photo_path) && /\.webp$/.test(un[0][1].p_thumb_path) && un[0][1].p_photo_path.startsWith(db.id + '/') && ups.length === 2, { db, sp, un, ups });
       check('Log and post: uploads are webp, under 1 MB, no EXIF', upMeta.every((m) => m && m.type === 'image/webp' && m.size < 1000000 && !m.exifMarker), upMeta);
       const shut = await P.evaluate(() => ({ hidden: document.getElementById('v21-end-game-modal').hidden, game: !!window.ScoreTracker.getState().currentGame }));
@@ -140,7 +140,7 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       await P.click('#btn-v21-end-save'); await L.sleep(2000);
       const sp2 = await calls(P, 'set_game_posted'), un2 = await calls(P, 'update_game_note');
       const db2 = await P.evaluate(() => { const d = JSON.parse(sessionStorage.getItem('__sdb')); const g = d.games.filter((x) => x.game_type === 'qwirkle' && !/^cg-/.test(x.client_game_id)).pop(); return g ? { is_posted: !!g.is_posted, id: g.id } : null; });
-      check('Log game (default): private, no set_game_posted, note attached without a photo', db2 && db2.is_posted === false && sp2.length === 1 && un2.length === 2 && un2[1][1].p_note === 'Private qwirkle night.' && un2[1][1].p_photo_path === null, { db2, sp2, un2 });
+      check('Log game (default): private, no set_game_posted, note attached without a photo', db2 && db2.is_posted === false && sp2.length === 0 && un2.length === 2 && un2[1][1].p_note === 'Private qwirkle night.' && un2[1][1].p_photo_path === null, { db2, sp2, un2 });
       // ---------- History list marks ----------
       await P.click('#nav-history'); await L.sleep(1500);
       const h = await hist(P);
