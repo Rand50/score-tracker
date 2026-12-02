@@ -35,6 +35,7 @@ One owner per module and per shared file in a given task. Shared files (`v3/engi
 | `tests/` | Backend JS tests, SQL scenarios, local Postgres harness scripts |
 | `supabase_social_migration.sql` then `supabase_v20_*.sql`, `supabase_v22_*.sql`, `supabase_v24_*.sql`, `supabase_v24_1_*.sql`, `supabase_v25_*.sql`, `supabase_v26_*.sql`, `supabase_v27_*.sql`, `supabase_v28_*.sql`, `supabase_v29_*.sql` | Numbered, idempotent migrations (apply in this order) |
 | `sw.js` | Service worker; `CACHE_NAME` must change every ship |
+| `v3/auto_update.js` | v31 auto-update: registers `sw.js`, checks for a new build on open, resume, online and every 15 minutes, reloads once when idle (never in a game, sheet, text box or with unsaved text; loop guard in sessionStorage `tt_au_guard`), writes the `Build ...` line in the header menu. Injected into `shell.html` at `__AUTO_UPDATE_JS__`. Unit tests: `v3/tests/auto_update_tests.js`, `v3/tests/sw_update_tests.js` |
 | `docs/research/ai_slop_ui.md` | Full anti-slop research and the 20-rule checklist |
 | `docs/TEAM.md` | This file |
 | `docs/DECISIONS.md` | Dated Rand and team decisions |
@@ -159,6 +160,13 @@ v29 also adds `game_participants.deleted_at` (set in `_v29_anonymize_user`) so a
 
 - Frontend: revert the release commit, or restore the previous `game_tracker.html` and `sw.js` (previous `CACHE_NAME`) and push; repeat the live check.
 - SQL: only the rollback notes in that migration file, with approval if destructive.
+
+## Auto-update (v31)
+
+- Every deploy still needs `CACHE_NAME` == `BUILD` (CI checks). The new worker refuses to install unless the fetched `game_tracker.html` contains its own `CACHE_NAME`, so a half-finished Pages deploy cannot swap in a mismatched page.
+- GitHub Pages sends `max-age=600`. The worker revalidates the HTML shell (`cache: 'no-cache'`) and precaches with `cache: 'reload'`; the page registers with `updateViaCache: 'none'`.
+- A phone still on a build before v31 has no update check. It needs one force-quit and reopen, ideally 10+ minutes after the deploy; after that updates apply by themselves.
+- To make a game block the reload even while parked on Home, set `BLOCK_ON_PARKED_GAMES = true` in `v3/auto_update.js`.
 
 ## Adding a game — file checklist
 

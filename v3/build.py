@@ -2,7 +2,7 @@ import re, pathlib
 D = pathlib.Path(__file__).resolve().parent.parent
 V = D/'v3'
 auth = (D/'auth.html').read_text()
-BUILD = 'v30-account-deletion-2026-12-02'
+BUILD = 'v31-auto-update-2026-12-02'
 catan_css = re.sub(r'/\*.*?\*/', '', (V/'catan.css').read_text(), flags=re.S)
 # every rule must be scoped to body.theme-catan (keyframes excepted)
 flip7_css = re.sub(r'/\*.*?\*/', '', (V/'flip7.css').read_text(), flags=re.S)
@@ -375,7 +375,10 @@ for _n, _t in [('markup', sp_markup), ('js', sp_js), ('logic', sp_logic), ('art'
 (D/'assets/games/spoons.svg').write_bytes((V/'assets/games/spoons.svg').read_bytes())
 dock_undo = (V/'dock_undo.js').read_text()
 assert 'TallyDockUndo' in dock_undo and "const EVENT_NAME = 'tally:undo-change'" in dock_undo
+# v31 auto-update: the registration + update-check module is injected into shell.html where __AUTO_UPDATE_JS__ sits (no tail block, so it cannot collide with other release blocks)
+auto_update_js = (V/'auto_update.js').read_text(); assert 'TallyItAutoUpdate' in auto_update_js and not _emoji.search(auto_update_js)
 html = (V/'shell.html').read_text()
+html = html.replace('__AUTO_UPDATE_JS__', auto_update_js)
 html = html.replace('__SP_CSS__', sp_css).replace('__SP_MARKUP__', sp_markup).replace('__SP_LOGIC__', sp_logic).replace('__SP_JS__', sp_js)
 html = html.replace('__BUILD__', BUILD).replace('__CATAN_CSS__', catan_css).replace('__FLIP7_CSS__', flip7_css).replace('__CARC_CSS__', carc_css) \
            .replace('__NERTZ_CSS__', nertz_css).replace('__NERTZ_MARKUP__', nertz_markup).replace('__NERTZ_LOGIC__', nertz_logic) \

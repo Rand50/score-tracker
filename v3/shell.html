@@ -17,6 +17,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Cinzel:wght@600;700;800&family=Marcellus&family=EB+Garamond:wght@500;600;700;800&family=Crimson+Text:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 
 <!-- ===================== NEUTRAL (GAME-AGNOSTIC) THEME ===================== -->
+<style id="auto-update-css">
+.v20-hmenu-stamp { margin: 4px 0 0; padding: 9px 10px 4px; border-top: 1px solid var(--v20-border); font-size: 12px; line-height: 1.35; color: var(--v20-muted); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+</style>
 <style id="neutral-theme">
 :root {
   --bg: #0b1220; --surface: #151c2c; --surface2: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
@@ -391,6 +394,7 @@ __V20_ADMIN_TRIGGER__
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7"/></svg>
             <span>Delete account</span><span class="ad-entry-note" hidden>Not available yet</span>
           </button>
+          <div id="tt-build-stamp" class="v20-hmenu-stamp" role="note" aria-label="App build">Build __BUILD__</div>
         </div>
       </div>
     </div>
@@ -909,10 +913,9 @@ __V22_GLUE__
 <!-- Auth -->
 __AUTH_SCRIPT__
 
-<script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
-}
+<!-- v31: auto-update (service worker registration, update check on open and on resume, safe idle reload, build stamp text). Source: v3/auto_update.js -->
+<script id="auto-update">
+__AUTO_UPDATE_JS__
 </script>
 </body>
 </html>
