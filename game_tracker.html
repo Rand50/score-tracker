@@ -12951,7 +12951,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
    user is signed in: TallyItV30 adds .v30-ls to the Log sheet and builds the other pieces itself, so with v30 absent the app is unchanged.
    ONE Log sheet structure, written once below with no theme selector. A theme sets only the --ls-* colour / type / texture tokens
    (DESIGN_GUIDE.md section 4), in the token block at the end. 44px taps, 12px control radius, 16px surface radius, 1.75px icons,
-   no blur, no emoji. */
+   text 12 / 14 / 16 / 18px only (DESIGN_GUIDE 1.9), no blur, no emoji. */
 
 /* ---------- defaults = neutral (Custom / no theme) ---------- */
 :root {
@@ -12972,7 +12972,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 .v30-ls .v21-modal-handle { background: var(--ls-line); }
 .v30-ls .v21-modal-head { margin-bottom: 14px; }
 .v30-ls .v21-modal-title { font: 700 18px/1.2 var(--ls-head-font); color: var(--ls-ink); }
-.v30-ls .v21-modal-sub { font: 400 12.5px/1.35 var(--ls-body-font); color: var(--ls-muted); }
+.v30-ls .v21-modal-sub { font: 400 12px/1.35 var(--ls-body-font); color: var(--ls-muted); }
 .v30-ls .v21-modal-close { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--ls-line); background: transparent; color: var(--ls-ink); }
 .v30-ls .v21-modal-close svg { width: 18px; height: 18px; }
 
@@ -12983,7 +12983,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 .v30-ph[hidden] { display: none; }
 .v30-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .v30-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 1.5px solid var(--ls-muted);
-  background: var(--ls-field); color: var(--ls-ink); font: 600 13px/1.1 var(--ls-body-font); cursor: pointer; text-align: center; }
+  background: var(--ls-field); color: var(--ls-ink); font: 600 14px/1.1 var(--ls-body-font); cursor: pointer; text-align: center; }
 .v30-add .v30-ic { color: var(--ls-acc); width: 22px; height: 22px; }
 .v30-add[aria-busy="true"] { color: var(--ls-muted); }
 .v30-prev { border: 1px solid var(--ls-line); background: var(--ls-field); }
@@ -12996,11 +12996,11 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 .v30-tbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent;
   color: var(--ls-ink); font: 600 14px/1 var(--ls-body-font); cursor: pointer; }
 .v30-tbtn .v30-ic { width: 16px; height: 16px; color: var(--ls-acc); }
-.v30-err { margin: 0; font: 400 12.5px/1.35 var(--ls-body-font); color: var(--ls-ink); }
+.v30-err { margin: 0; font: 400 14px/1.35 var(--ls-body-font); color: var(--ls-ink); }
 .v30-err[hidden] { display: none; }
-.v30-count { margin: -4px 0 0; text-align: right; font: 500 12.5px/1.35 var(--ls-body-font); color: var(--ls-ink); font-variant-numeric: tabular-nums; }
+.v30-count { margin: -4px 0 0; text-align: right; font: 400 12px/1.35 var(--ls-body-font); color: var(--ls-ink); font-variant-numeric: tabular-nums; }
 .v30-count[hidden] { display: none; }
-.v30-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.v30-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; border-radius: 0; }
 
 .v30-ls .v21-sheet-btn.is-primary { background: var(--ls-acc); color: var(--ls-acc-ink); border: 0; border-radius: 12px; box-shadow: none; min-height: 52px; }
 .v30-ls .v21-sheet-btn.is-primary .v21-sheet-btn-desc { color: var(--ls-acc-ink); opacity: 1; }
@@ -13023,23 +13023,23 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 .v30-post svg { color: var(--ls-acc); }
 .v30-post[aria-busy="true"] { color: var(--ls-muted); }
 .v30-ls #btn-v21-end-save:disabled { opacity: .55; cursor: default; }
-.v30-hint { margin: 0; font: 400 12.5px/1.35 var(--ls-body-font); color: var(--ls-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v30-hint { margin: 0; font: 400 12px/1.35 var(--ls-body-font); color: var(--ls-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- History detail: Note + Friends sections (use the --v26-* tokens the detail already has) ---------- */
 .v30-sec { margin-top: 12px; }
 .v30-sec .v26-hist-sec-h { align-items: center; min-height: 44px; margin-bottom: 4px; }
-.v30-by { font-size: 0.8rem; color: var(--v26-muted); }
+.v30-by { font-size: 12px; color: var(--v26-muted); }
 .v30-dbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; margin: 0 -8px 0 0; border-radius: 12px;
   border: 0; background: transparent; color: inherit; font-weight: 700; font-size: 14px; line-height: 1; font-family: inherit; cursor: pointer; }
 .v30-dbtn .v30-ic { width: 16px; height: 16px; }
 .v30-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 16px; background: var(--v26-surface); border: 1px solid var(--v26-border); color: var(--v26-text); }
 .v30-dph { flex: 0 0 88px; width: 88px; height: 88px; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--v26-border); background: var(--v26-surface2); cursor: zoom-in; }
 .v30-dph img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.v30-text { margin: 0; font-size: 0.95rem; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; flex: 1 1 auto; min-width: 0; }
+.v30-text { margin: 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-line; flex: 1 1 auto; min-width: 0; }
 .v30-vcard { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: var(--v26-surface); border: 1px solid var(--v26-border); color: var(--v26-text); }
 .v30-vtxt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.v30-vtxt b { font-size: 0.95rem; font-weight: 700; }
-.v30-vtxt span { font-size: 0.8rem; color: var(--v26-muted); line-height: 1.35; }
+.v30-vtxt b { font-size: 16px; font-weight: 700; }
+.v30-vtxt span { font-size: 14px; color: var(--v26-muted); line-height: 1.35; }
 .v30-vbtn { flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
   background: transparent; color: var(--v26-text); border: 1.5px solid var(--v26-muted); font-weight: 600; font-size: 14px; line-height: 1; font-family: inherit; }
 .v30-vbtn svg { width: 16px; height: 16px; color: var(--v26-accent, currentColor); }
@@ -13048,7 +13048,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 /* ---------- full-screen photo: solid black, no blur ---------- */
 .v30-viewer { position: fixed; inset: 0; z-index: 900; background: #000; color: #f4f1ea; display: grid; grid-template-rows: auto 1fr auto;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-.v30-viewer-top { padding: calc(var(--tt-sat) + 14px) 18px 10px; font-size: 13px; color: #c9cdd3; max-width: 1100px; width: 100%; box-sizing: border-box; margin: 0 auto; }
+.v30-viewer-top { padding: calc(var(--tt-sat) + 14px) 18px 10px; font-size: 14px; color: #c9cdd3; max-width: 1100px; width: 100%; box-sizing: border-box; margin: 0 auto; }
 .v30-viewer-top b { color: #f4f1ea; font-weight: 700; }
 .v30-viewer-img { min-height: 0; display: flex; align-items: center; justify-content: center; }
 .v30-viewer-img img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
@@ -13060,8 +13060,8 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 
 /* ---------- History list: one mark per fact, after the date, muted ---------- */
 .v30-mk { display: inline-block; margin-left: 6px; vertical-align: -3px; color: var(--v27-cm); }
-.v30-mk svg { width: 15px; height: 15px; display: block; }
-.v30-status { margin: 0 0 12px; font-size: 13px; line-height: 1.4; color: var(--v27-cm, #94a3b8); }
+.v30-mk svg { width: 16px; height: 16px; display: block; }
+.v30-status { margin: 0 0 12px; font-size: 14px; line-height: 1.4; color: var(--v27-cm, #94a3b8); }
 .v30-status[hidden] { display: none; }
 
 /* ---------- Friends: the friend row opens that friend's posted games (F1) ---------- */
@@ -13077,18 +13077,18 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 .v30-fs-back { all: unset; box-sizing: border-box; width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); display: grid; place-items: center; cursor: pointer; color: #f1f5f9; }
 .v30-fs-back:focus-visible { outline: 2px solid #f1f5f9; outline-offset: 2px; }
 .v30-fs-title { font-weight: 700; font-size: 18px; line-height: 1.2; font-family: inherit; margin: 0; }
-.v30-fs-sub { font-weight: 400; font-size: 12.5px; line-height: 1.35; font-family: inherit; color: #94a3b8; margin: 2px 0 0; }
-.v30-fs-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 12.5px; line-height: 1.2; font-family: inherit; letter-spacing: .06em; text-transform: uppercase; color: #94a3b8; margin: 8px 0 10px; }
+.v30-fs-sub { font-weight: 400; font-size: 12px; line-height: 1.35; font-family: inherit; color: #94a3b8; margin: 2px 0 0; }
+.v30-fs-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 12px; line-height: 1.2; font-family: inherit; letter-spacing: .06em; text-transform: uppercase; color: #94a3b8; margin: 8px 0 10px; }
 .v30-fs-list { display: flex; flex-direction: column; gap: 12px; }
 .v30-fs-list .v27-hl-card { margin: 0; }
-.v30-you { font-weight: 500; font-size: 12.5px; line-height: 1.35; font-family: inherit; color: var(--v27-cm, #6b7280); padding: 8px 14px 0; }
+.v30-you { font-weight: 400; font-size: 14px; line-height: 1.35; font-family: inherit; color: var(--v27-cm, #6b7280); padding: 8px 14px 0; }
 .v30-fs-more { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); font-weight: 600; font-size: 14px; line-height: 1; font-family: inherit; color: #f1f5f9; cursor: pointer; }
 .v30-fs-more:focus-visible { outline: 2px solid #f1f5f9; outline-offset: 2px; }
 .v30-fs-more[hidden] { display: none; }
-.v30-fs-end { text-align: center; color: #94a3b8; font-weight: 400; font-size: 12.5px; line-height: 1.35; font-family: inherit; margin-top: 12px; }
+.v30-fs-end { text-align: center; color: #94a3b8; font-weight: 400; font-size: 12px; line-height: 1.35; font-family: inherit; margin-top: 12px; }
 .v30-fs-empty { padding: 20px 16px; border-radius: 16px; border: 1px solid rgba(255,255,255,.14); color: #f1f5f9; }
-.v30-fs-empty b { display: block; font-weight: 600; font-size: 15px; line-height: 1.3; font-family: inherit; }
-.v30-fs-empty span { display: block; margin-top: 4px; font-weight: 400; font-size: 12.5px; line-height: 1.4; font-family: inherit; color: #94a3b8; }
+.v30-fs-empty b { display: block; font-weight: 600; font-size: 16px; line-height: 1.3; font-family: inherit; }
+.v30-fs-empty span { display: block; margin-top: 4px; font-weight: 400; font-size: 14px; line-height: 1.4; font-family: inherit; color: #94a3b8; }
 .v30-fs-empty .v30-fs-more { margin-top: 12px; }
 .v30-fs-quiet { color: #94a3b8; font-weight: 400; font-size: 14px; line-height: 1.4; font-family: inherit; padding: 12px 2px; }
 .v30-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -13118,37 +13118,37 @@ body.theme-spoons { --ls-surf: #fff9ee; --ls-ink: #4a2c14; --ls-muted: #7a5a3e; 
 .v30-fd[hidden] { display: none !important; }
 .v30-fd-ic { width: 16px; height: 16px; flex: none; }
 .v30-fd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
-.v30-fd-status { margin: 0; font-size: 0.8rem; line-height: 1.35; color: var(--muted, #94a3b8); min-width: 0; }
+.v30-fd-status { margin: 0; font-size: 14px; line-height: 1.35; color: var(--muted, #94a3b8); min-width: 0; }
 .v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; }
 .v30-fd .v30-fd-refresh[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .v30-fd-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .v30-fd-cards .v27-hl-card { margin: 0; }
-.v30-fd-by { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; margin: 0 0 10px; font-size: 0.8rem; line-height: 1.35; color: var(--v27-cm); }
-.v30-fd-by b { font-size: 0.96rem; font-weight: 700; color: var(--v27-ct); }
-.v30-fd-you { margin-left: 6px; font-size: 0.8rem; font-weight: 500; color: var(--v27-cm); }
+.v30-fd-by { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; margin: 0 0 10px; font-size: 14px; line-height: 1.35; color: var(--v27-cm); }
+.v30-fd-by b { font-size: 16px; font-weight: 700; color: var(--v27-ct); }
+.v30-fd-you { margin-left: 6px; font-size: 14px; font-weight: 400; color: var(--v27-cm); }
 .v30-fd-note { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--v27-cb); }
-.v30-fd-txt { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 0.96rem; line-height: 1.4; color: var(--v27-ct); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.v30-fd-txt { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 16px; line-height: 1.4; color: var(--v27-ct); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .v30-fd-th { margin-left: auto; flex: 0 0 64px; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; display: block; background: var(--v27-cs2); border: 1px solid var(--v27-cb); box-sizing: border-box; }
 .v30-fd-th.ph { display: grid; place-items: center; color: var(--v27-cm); }
 .v30-fd-th.ph .v30-fd-ic { width: 20px; height: 20px; }
-.v30-fd-more, .v30-fd-act { -webkit-appearance: none; appearance: none; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; font-family: inherit; font-size: 0.88rem; font-weight: 600; line-height: 1; color: var(--text, #f1f5f9); cursor: pointer; }
+.v30-fd-more, .v30-fd-act { -webkit-appearance: none; appearance: none; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: transparent; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; color: var(--text, #f1f5f9); cursor: pointer; }
 .v30-fd-more { width: 100%; max-width: 320px; margin: 16px auto 0; }
 .v30-fd-more[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 .v30-fd-act { display: inline-flex; margin-top: 12px; background: var(--accent, #d4a853); border-color: transparent; color: #0c0d10; }
 .v30-fd-act.quiet { background: transparent; border-color: rgba(255, 255, 255, 0.18); color: var(--text, #f1f5f9); }
-.v30-fd-end { margin: 16px 0 0; text-align: center; font-size: 0.8rem; line-height: 1.4; color: var(--muted, #94a3b8); }
+.v30-fd-end { margin: 16px 0 0; text-align: center; font-size: 12px; line-height: 1.4; color: var(--muted, #94a3b8); }
 .v30-fd-empty { text-align: center; padding: 28px 8px 8px; }
-.v30-fd-empty h3 { margin: 0; font-size: 1.08rem; font-weight: 700; color: var(--text, #f1f5f9); }
-.v30-fd-empty p { margin: 6px auto 0; max-width: 300px; font-size: 0.88rem; line-height: 1.45; color: var(--muted, #94a3b8); }
+.v30-fd-empty h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--text, #f1f5f9); }
+.v30-fd-empty p { margin: 6px auto 0; max-width: 300px; font-size: 14px; line-height: 1.45; color: var(--muted, #94a3b8); }
 .v30-fd .soc-state-banner { margin-bottom: 12px; }
 .v30-fd .soc-state-banner.is-offline { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14); color: #d5d9e2; }
 .v30-fd .soc-state-banner .v30-fd-ic { margin-right: 8px; vertical-align: -3px; }
 .v30-fd .v30-fd-more-err { margin: 16px 0 0; }
 .v30-fd-sk { pointer-events: none; }
-.v30-fd-sk i { display: block; border-radius: 6px; background: var(--v27-cs2); }
+.v30-fd-sk i { display: block; border-radius: 12px; background: var(--v27-cs2); }
 .v30-fd-sk .r1 { display: flex; gap: 12px; align-items: center; }
 .v30-fd-sk .nm { flex: 1; }
-.v30-fd-sk .art { width: 44px; height: 44px; border-radius: 11px; flex: none; }
+.v30-fd-sk .art { width: 44px; height: 44px; border-radius: 12px; flex: none; }
 .v30-fd-sk .a { height: 14px; width: 55%; }
 .v30-fd-sk .b { height: 10px; width: 35%; margin-top: 6px; }
 .v30-fd-sk .d { height: 10px; width: 56px; }
@@ -35532,6 +35532,8 @@ if ('serviceWorker' in navigator) {
   let lastSweep = 0;
   function syncPendingAll(force) {
     if (!ADAPTER.user()) return Promise.resolve([]);
+    // v30: the same loop retries a "Log and post" whose post did not go through (posted_pending); a no-op until v30 is live
+    try { const V30 = global.TallyItV30; if (V30 && typeof V30.retryPending === 'function') V30.retryPending(!!force); } catch (_) {}
     const now = Date.now();
     if (!force && now - lastSweep < 15000) return Promise.resolve([]);
     lastSweep = now;
@@ -38570,6 +38572,24 @@ if ('serviceWorker' in navigator) {
     if (j.noteFail) return (j.posted ? 'Logged and posted' : 'Logged') + ', but ' + what + '. Notes can be up to ' + NOTE_MAX + ' characters; edit it from History.';
     return 'Logged, but not posted. Post it from History when you\u2019re back online.';
   }
+  // ---- image encoding contract: ONE place (Backend v30 G1, backend/v30-game-notes eb77681) ----
+  // iOS Safari's canvas.toBlob('image/webp') answers null or a PNG. encodeBlob tries WebP, then JPEG, and reports the blob's ACTUAL type;
+  // the storage extension and contentType come from that type (extFor), never from what was asked for.
+  // Paths: photo {game_id}/{uuid}.webp|.jpg, thumb {game_id}/{NEW uuid}.webp|.jpg (lowercase, never .jpeg or a _thumb suffix, never the photo's
+  // path). Content type matches the extension; photo and thumb types are independent. <= 1048576 bytes per object (we stay under 1000000).
+  // Order: upload photo, upload thumb (upsert:false), update_game_note. A failed thumb upload sends p_thumb_path:null. On reason 'thumb_path'
+  // retry once with null (a client shipped before the SQL is live).
+  const PATH_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$/;
+  const ENC_TYPES = ['image/webp', 'image/jpeg'];
+  function extFor(type) { return type === 'image/jpeg' ? 'jpg' : 'webp'; }
+  async function encodeBlob(toBlobFn, cv, q, types) {
+    const order = types || ENC_TYPES;
+    for (let i = 0; i < order.length; i++) {
+      let b = null; try { b = await toBlobFn(cv, order[i], q); } catch (_) { b = null; }
+      if (b && b.type === order[i]) return { blob: b, type: order[i], ext: extFor(order[i]) };
+    }
+    return null;
+  }
   function photoPath(gameId, id, ext) { return String(gameId) + '/' + String(id) + '.' + (ext || 'webp'); }
   // which marks a History card shows; posted first, then photo (camera) or note
   function marksFor(f, opts) {
@@ -38596,7 +38616,7 @@ if ('serviceWorker' in navigator) {
       _v30: { is_posted: !!x.is_posted, has_note: !!x.has_note, has_photo: !!x.has_photo, i_played: !!x.i_played }
     };
   }
-  const PURE = { fitSize, cropSquare, classifyProbe, urlFresh, noteLen, clampNote, noteOut, countLeft, tooLong, statusText, NOTE_COUNT_FROM, photoPath, marksFor, marksAria, recordFromSummary, NOTE_MAX, PHOTO_EDGE, PHOTO_MAX_BYTES, THUMB_EDGE, URL_TTL };
+  const PURE = { fitSize, cropSquare, classifyProbe, urlFresh, noteLen, clampNote, noteOut, extFor, encodeBlob, PATH_RE, countLeft, tooLong, statusText, NOTE_COUNT_FROM, photoPath, marksFor, marksAria, recordFromSummary, NOTE_MAX, PHOTO_EDGE, PHOTO_MAX_BYTES, THUMB_EDGE, URL_TTL };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   const doc = global.document;
   if (!doc || !doc.createElement) return;
@@ -38721,13 +38741,14 @@ if ('serviceWorker' in navigator) {
   }
   async function uploadPhoto(sid, ph) {
     const c = client(); if (!c || !c.storage) return { ok: false, error: 'offline', retry: true };
-    const ext = ph.type === 'image/jpeg' ? 'jpg' : 'webp';
-    const path = photoPath(sid, uuid(), ext), thumb = ph.thumb ? photoPath(sid, uuid(), 'webp') : null;
+    const ext = extFor(ph.type), tType = ph.thumb ? (ph.thumbType || 'image/webp') : null;
+    const path = photoPath(sid, uuid(), ext); let thumb = ph.thumb ? photoPath(sid, uuid(), extFor(tType)) : null;
+    if (thumb === path) thumb = photoPath(sid, uuid(), extFor(tType)); // never the photo's own path
     try {
       const a = await c.storage.from('game-photos').upload(path, ph.blob, { contentType: ph.type, upsert: false, cacheControl: '3600' });
       if (a && a.error) return { ok: false, error: a.error.message || 'upload', retry: true };
       if (thumb) {
-        const b = await c.storage.from('game-photos').upload(thumb, ph.thumb, { contentType: 'image/webp', upsert: false, cacheControl: '3600' });
+        const b = await c.storage.from('game-photos').upload(thumb, ph.thumb, { contentType: tType, upsert: false, cacheControl: '3600' });
         if (b && b.error) return { ok: true, path, thumb: null };
       }
       return { ok: true, path, thumb };
@@ -38739,12 +38760,19 @@ if ('serviceWorker' in navigator) {
     if (note && noteLen(note) > NOTE_MAX) return { ok: false, error: 'invalid_input', reason: 'note_too_long', message: 'Notes can be up to ' + NOTE_MAX + ' characters.' }; // before any upload
     if (photo && photo.blob) { const u = await uploadPhoto(sid, photo); if (!u.ok) return u; pathA = u.path; thumbA = u.thumb; }
     else if (photo && photo.keep) { pathA = photo.keep.photo_path || null; thumbA = photo.keep.thumb_path || null; } // always resend the current photo so it is not cleared
-    const r = await rpc('update_game_note', { p_game_id: sid, p_note: note, p_photo_path: pathA, p_expected_updated_at: expectedAt || null, p_thumb_path: thumbA });
+    const send = (th) => rpc('update_game_note', { p_game_id: sid, p_note: note, p_photo_path: pathA, p_expected_updated_at: expectedAt || null, p_thumb_path: th });
+    let r = await send(thumbA);
+    // reason 'thumb_path' (Backend contract; also a client shipped before the SQL is live): the photo and the note must still save, so retry
+    // once without the thumbnail (the UI falls back to the photo) and drop the orphan object.
+    if (thumbA && r && r.ok === false && r.error === 'invalid_input' && r.reason === 'thumb_path') {
+      try { const c = client(); if (c && c.storage) c.storage.from('game-photos').remove([thumbA]).catch(() => {}); } catch (_) {}
+      thumbA = null; r = await send(null);
+    }
     if (r && r.ok) { NOTES.delete(sid); const f = FLAGS.get(sid) || {}; f.has_note = !!r.note; f.has_photo = !!r.photo_path; FLAGS.set(sid, f); }
     return r;
   }
 
-  // ---------------- image: re-encode (drops EXIF), <= 1600px, < 1 MB, webp (jpeg where webp encode is missing) ----------------
+  // ---------------- image: re-encode (drops EXIF), <= 1600px, < 1 MB, webp (jpeg where webp encode is missing: photo and thumbnail) ----------------
   function toBlob(cv, type, q) { return new Promise((res) => { try { cv.toBlob((b) => res(b), type, q); } catch (_) { res(null); } }); }
   async function decode(file) {
     if (global.createImageBitmap) { try { return await global.createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (_) {} }
@@ -38759,18 +38787,17 @@ if ('serviceWorker' in navigator) {
       const cv = doc.createElement('canvas'); cv.width = size.w; cv.height = size.h;
       cv.getContext('2d').drawImage(src, 0, 0, size.w, size.h);
       for (const q of [0.85, 0.75, 0.65, 0.5]) {
-        let b = await toBlob(cv, 'image/webp', q);
-        if (!b || b.type !== 'image/webp') { b = await toBlob(cv, 'image/jpeg', q); type = 'image/jpeg'; } else type = 'image/webp';
-        if (b && b.size < PHOTO_MAX_BYTES) { blob = b; break; }
+        const e = await encodeBlob(toBlob, cv, q); // WebP, else JPEG (iOS Safari answers null / PNG for WebP)
+        if (e && e.blob.size < PHOTO_MAX_BYTES) { blob = e.blob; type = e.type; break; }
       }
       if (!blob) size = { w: Math.max(1, Math.round(size.w * 0.8)), h: Math.max(1, Math.round(size.h * 0.8)) };
     }
     if (!blob) throw new Error('too_big');
     const c = cropSquare(W, H), tv = doc.createElement('canvas'); tv.width = THUMB_EDGE; tv.height = THUMB_EDGE;
     tv.getContext('2d').drawImage(src, c.sx, c.sy, c.s, c.s, 0, 0, THUMB_EDGE, THUMB_EDGE);
-    let thumb = await toBlob(tv, 'image/webp', 0.8); if (thumb && thumb.type !== 'image/webp') thumb = null; // the server only takes .webp thumbs
+    const te = await encodeBlob(toBlob, tv, 0.8); // thumbnail: WebP, else JPEG (extension follows the actual type, see the contract note above)
     try { if (src.close) src.close(); } catch (_) {}
-    return { blob, type, thumb, w: size.w, h: size.h };
+    return { blob, type, thumb: te ? te.blob : null, thumbType: te ? te.type : null, w: size.w, h: size.h };
   }
 
   // ---------------- shared fields component (Log sheet + Edit note sheet) ----------------
@@ -38914,11 +38941,23 @@ if ('serviceWorker' in navigator) {
   async function afterSave(game, r, it) {
     const localId = String((game && (game.client_game_id || game.id)) || it.game || '');
     const sid = r && r.ok && !r.isFallback && r.game && r.game.id ? String(r.game.id) : '';
-    const job = { localId, sid, posted: !!it.posted, postedDone: !!(r && r.game && r.game.is_posted === true), note: it.note, hasPhoto: !!(it.photo && it.photo.blob), noteDone: !(it.note || (it.photo && it.photo.blob)), at: Date.now(), tries: 0 };
+    // r.posted_pending (the adapter saved without is_posted because v30 is not on the server) never counts as posted: the job stays queued
+    const job = { localId, sid, posted: !!it.posted, postedDone: !!(r && r.game && r.game.is_posted === true && !r.posted_pending), note: it.note, hasPhoto: !!(it.photo && it.photo.blob), noteDone: !(it.note || (it.photo && it.photo.blob)), at: Date.now(), tries: 0 };
     if (it.photo && it.photo.blob) PHOTOS.set(localId, it.photo);
+    // the adapter already posted it (is_posted sent with the save): the History card must show the posted mark without waiting for a flags fetch
+    if (sid && job.postedDone && job.posted) { const f = FLAGS.get(sid) || {}; f.is_posted = true; FLAGS.set(sid, f); }
     await runJob(job);
   }
-  async function runJob(job) {
+  // one run per game at a time: the History-load sweep, the online event and the v28 retry loop can all ask for a retry together
+  const RUNNING = new Map();
+  function runJob(job) {
+    const key = String(job.localId || job.sid || '');
+    if (key && RUNNING.has(key)) return RUNNING.get(key);
+    const p = runJobOnce(job);
+    if (key) { RUNNING.set(key, p); const done = () => { if (RUNNING.get(key) === p) RUNNING.delete(key); }; p.then(done, done); }
+    return p;
+  }
+  async function runJobOnce(job) {
     if (!job.sid) { const e = (ENG() && ENG().entries ? ENG().entries() : []).find((g) => g && String(g.id || '') === job.localId && g.sharedGameId); if (e) job.sid = String(e.sharedGameId); }
     if (job.sid) {
       if (job.posted && !job.postedDone) {
@@ -39260,7 +39299,7 @@ if ('serviceWorker' in navigator) {
     // shared with v30_feed.js (the Friends Feed): gate changes, rpc, signed-URL cache, card html without marks
     onChange: (f) => { if (typeof f === 'function') LISTENERS.push(f); }, _rpc: rpc, _user: user, _client: client,
     _cardNoMarks: (fn) => { NO_MARKS = true; try { return fn(); } finally { NO_MARKS = false; } },
-    _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
+    _afterSave: afterSave, _saveNote: saveNote, _running: RUNNING, _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
   };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })(typeof window !== 'undefined' ? window : globalThis);
