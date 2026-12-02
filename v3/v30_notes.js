@@ -50,6 +50,24 @@
     if (j.noteFail) return (j.posted ? 'Logged and posted' : 'Logged') + ', but ' + what + '. Notes can be up to ' + NOTE_MAX + ' characters; edit it from History.';
     return 'Logged, but not posted. Post it from History when you\u2019re back online.';
   }
+  // ---- image encoding contract: ONE place (Backend v30 G1, backend/v30-game-notes eb77681) ----
+  // iOS Safari's canvas.toBlob('image/webp') answers null or a PNG. encodeBlob tries WebP, then JPEG, and reports the blob's ACTUAL type;
+  // the storage extension and contentType come from that type (extFor), never from what was asked for.
+  // Paths: photo {game_id}/{uuid}.webp|.jpg, thumb {game_id}/{NEW uuid}.webp|.jpg (lowercase, never .jpeg or a _thumb suffix, never the photo's
+  // path). Content type matches the extension; photo and thumb types are independent. <= 1048576 bytes per object (we stay under 1000000).
+  // Order: upload photo, upload thumb (upsert:false), update_game_note. A failed thumb upload sends p_thumb_path:null. On reason 'thumb_path'
+  // retry once with null (a client shipped before the SQL is live).
+  const PATH_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$/;
+  const ENC_TYPES = ['image/webp', 'image/jpeg'];
+  function extFor(type) { return type === 'image/jpeg' ? 'jpg' : 'webp'; }
+  async function encodeBlob(toBlobFn, cv, q, types) {
+    const order = types || ENC_TYPES;
+    for (let i = 0; i < order.length; i++) {
+      let b = null; try { b = await toBlobFn(cv, order[i], q); } catch (_) { b = null; }
+      if (b && b.type === order[i]) return { blob: b, type: order[i], ext: extFor(order[i]) };
+    }
+    return null;
+  }
   function photoPath(gameId, id, ext) { return String(gameId) + '/' + String(id) + '.' + (ext || 'webp'); }
   // which marks a History card shows; posted first, then photo (camera) or note
   function marksFor(f, opts) {
@@ -76,7 +94,7 @@
       _v30: { is_posted: !!x.is_posted, has_note: !!x.has_note, has_photo: !!x.has_photo, i_played: !!x.i_played }
     };
   }
-  const PURE = { fitSize, cropSquare, classifyProbe, urlFresh, noteLen, clampNote, noteOut, countLeft, tooLong, statusText, NOTE_COUNT_FROM, photoPath, marksFor, marksAria, recordFromSummary, NOTE_MAX, PHOTO_EDGE, PHOTO_MAX_BYTES, THUMB_EDGE, URL_TTL };
+  const PURE = { fitSize, cropSquare, classifyProbe, urlFresh, noteLen, clampNote, noteOut, extFor, encodeBlob, PATH_RE, countLeft, tooLong, statusText, NOTE_COUNT_FROM, photoPath, marksFor, marksAria, recordFromSummary, NOTE_MAX, PHOTO_EDGE, PHOTO_MAX_BYTES, THUMB_EDGE, URL_TTL };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   const doc = global.document;
   if (!doc || !doc.createElement) return;
@@ -201,13 +219,14 @@
   }
   async function uploadPhoto(sid, ph) {
     const c = client(); if (!c || !c.storage) return { ok: false, error: 'offline', retry: true };
-    const ext = ph.type === 'image/jpeg' ? 'jpg' : 'webp';
-    const path = photoPath(sid, uuid(), ext), thumb = ph.thumb ? photoPath(sid, uuid(), 'webp') : null;
+    const ext = extFor(ph.type), tType = ph.thumb ? (ph.thumbType || 'image/webp') : null;
+    const path = photoPath(sid, uuid(), ext); let thumb = ph.thumb ? photoPath(sid, uuid(), extFor(tType)) : null;
+    if (thumb === path) thumb = photoPath(sid, uuid(), extFor(tType)); // never the photo's own path
     try {
       const a = await c.storage.from('game-photos').upload(path, ph.blob, { contentType: ph.type, upsert: false, cacheControl: '3600' });
       if (a && a.error) return { ok: false, error: a.error.message || 'upload', retry: true };
       if (thumb) {
-        const b = await c.storage.from('game-photos').upload(thumb, ph.thumb, { contentType: 'image/webp', upsert: false, cacheControl: '3600' });
+        const b = await c.storage.from('game-photos').upload(thumb, ph.thumb, { contentType: tType, upsert: false, cacheControl: '3600' });
         if (b && b.error) return { ok: true, path, thumb: null };
       }
       return { ok: true, path, thumb };
@@ -219,12 +238,19 @@
     if (note && noteLen(note) > NOTE_MAX) return { ok: false, error: 'invalid_input', reason: 'note_too_long', message: 'Notes can be up to ' + NOTE_MAX + ' characters.' }; // before any upload
     if (photo && photo.blob) { const u = await uploadPhoto(sid, photo); if (!u.ok) return u; pathA = u.path; thumbA = u.thumb; }
     else if (photo && photo.keep) { pathA = photo.keep.photo_path || null; thumbA = photo.keep.thumb_path || null; } // always resend the current photo so it is not cleared
-    const r = await rpc('update_game_note', { p_game_id: sid, p_note: note, p_photo_path: pathA, p_expected_updated_at: expectedAt || null, p_thumb_path: thumbA });
+    const send = (th) => rpc('update_game_note', { p_game_id: sid, p_note: note, p_photo_path: pathA, p_expected_updated_at: expectedAt || null, p_thumb_path: th });
+    let r = await send(thumbA);
+    // reason 'thumb_path' (Backend contract; also a client shipped before the SQL is live): the photo and the note must still save, so retry
+    // once without the thumbnail (the UI falls back to the photo) and drop the orphan object.
+    if (thumbA && r && r.ok === false && r.error === 'invalid_input' && r.reason === 'thumb_path') {
+      try { const c = client(); if (c && c.storage) c.storage.from('game-photos').remove([thumbA]).catch(() => {}); } catch (_) {}
+      thumbA = null; r = await send(null);
+    }
     if (r && r.ok) { NOTES.delete(sid); const f = FLAGS.get(sid) || {}; f.has_note = !!r.note; f.has_photo = !!r.photo_path; FLAGS.set(sid, f); }
     return r;
   }
 
-  // ---------------- image: re-encode (drops EXIF), <= 1600px, < 1 MB, webp (jpeg where webp encode is missing) ----------------
+  // ---------------- image: re-encode (drops EXIF), <= 1600px, < 1 MB, webp (jpeg where webp encode is missing: photo and thumbnail) ----------------
   function toBlob(cv, type, q) { return new Promise((res) => { try { cv.toBlob((b) => res(b), type, q); } catch (_) { res(null); } }); }
   async function decode(file) {
     if (global.createImageBitmap) { try { return await global.createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (_) {} }
@@ -239,18 +265,17 @@
       const cv = doc.createElement('canvas'); cv.width = size.w; cv.height = size.h;
       cv.getContext('2d').drawImage(src, 0, 0, size.w, size.h);
       for (const q of [0.85, 0.75, 0.65, 0.5]) {
-        let b = await toBlob(cv, 'image/webp', q);
-        if (!b || b.type !== 'image/webp') { b = await toBlob(cv, 'image/jpeg', q); type = 'image/jpeg'; } else type = 'image/webp';
-        if (b && b.size < PHOTO_MAX_BYTES) { blob = b; break; }
+        const e = await encodeBlob(toBlob, cv, q); // WebP, else JPEG (iOS Safari answers null / PNG for WebP)
+        if (e && e.blob.size < PHOTO_MAX_BYTES) { blob = e.blob; type = e.type; break; }
       }
       if (!blob) size = { w: Math.max(1, Math.round(size.w * 0.8)), h: Math.max(1, Math.round(size.h * 0.8)) };
     }
     if (!blob) throw new Error('too_big');
     const c = cropSquare(W, H), tv = doc.createElement('canvas'); tv.width = THUMB_EDGE; tv.height = THUMB_EDGE;
     tv.getContext('2d').drawImage(src, c.sx, c.sy, c.s, c.s, 0, 0, THUMB_EDGE, THUMB_EDGE);
-    let thumb = await toBlob(tv, 'image/webp', 0.8); if (thumb && thumb.type !== 'image/webp') thumb = null; // the server only takes .webp thumbs
+    const te = await encodeBlob(toBlob, tv, 0.8); // thumbnail: WebP, else JPEG (extension follows the actual type, see the contract note above)
     try { if (src.close) src.close(); } catch (_) {}
-    return { blob, type, thumb, w: size.w, h: size.h };
+    return { blob, type, thumb: te ? te.blob : null, thumbType: te ? te.type : null, w: size.w, h: size.h };
   }
 
   // ---------------- shared fields component (Log sheet + Edit note sheet) ----------------
@@ -752,7 +777,7 @@
     // shared with v30_feed.js (the Friends Feed): gate changes, rpc, signed-URL cache, card html without marks
     onChange: (f) => { if (typeof f === 'function') LISTENERS.push(f); }, _rpc: rpc, _user: user, _client: client,
     _cardNoMarks: (fn) => { NO_MARKS = true; try { return fn(); } finally { NO_MARKS = false; } },
-    _afterSave: afterSave, _running: RUNNING, _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
+    _afterSave: afterSave, _saveNote: saveNote, _running: RUNNING, _pending: pend, _flags: FLAGS, _notes: NOTES, _urls: URLS, _processImage: processImage, pure: PURE
   };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })(typeof window !== 'undefined' ? window : globalThis);
