@@ -88,7 +88,10 @@
         const capN = Number(sessionStorage.getItem('__v30_note_cap')) || 500;
         if (note && Array.from(note).length > capN) return { data: { ok: false, error: 'invalid_input', reason: 'note_too_long', message: 'Notes can be up to ' + capN + ' characters.' }, error: null };
         if (path && !v.objects[path]) return { data: { ok: false, error: 'photo_not_uploaded', message: 'Upload the photo first.' }, error: null };
-        if (thumb && !/\.webp$/.test(thumb)) return { data: { ok: false, error: 'invalid_input', reason: 'thumb_path' }, error: null };
+        // v30 G1 contract (backend eb77681): thumb is .webp or .jpg, its own path (never the photo's), and its Storage mimetype matches the extension
+        // (sessionStorage.__v30_thumb_webp_only = a server whose SQL is not live yet: .jpg thumbs rejected)
+        if (thumb && (!/\.(webp|jpg)$/.test(thumb) || thumb === path || (/\.jpg$/.test(thumb) && sessionStorage.getItem('__v30_thumb_webp_only')) || (v.objects[thumb] && v.objects[thumb].type !== (/\.jpg$/.test(thumb) ? 'image/jpeg' : 'image/webp')))) return { data: { ok: false, error: 'invalid_input', reason: 'thumb_path' }, error: null };
+        if (path && v.objects[path] && v.objects[path].type !== (/\.jpg$/.test(path) ? 'image/jpeg' : 'image/webp')) return { data: { ok: false, error: 'invalid_input', reason: 'photo_path' }, error: null };
         if (!note && !path) { delete v.notes[g.id]; sv(v); syncFlags(g.id, null); return { data: { ok: true, game_id: g.id, note: null, photo_path: null, thumb_path: null, updated_at: null, can_edit: true }, error: null }; }
         const n = { note, photo_path: path, thumb_path: thumb, updated_at: now() }; v.notes[g.id] = n; sv(v); syncFlags(g.id, n);
         return { data: Object.assign({ ok: true, game_id: g.id, can_edit: true }, n), error: null };

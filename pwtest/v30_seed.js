@@ -35,7 +35,7 @@ function feedSeed(opts) {
     ps.forEach((p, i) => d.game_participants.push({ id: 'p-' + n + '-' + i, game_id: id, user_id: p[2] || null, display_name: p[0], score: p[1], is_winner: i === 0, seat_order: i }));
     if (note) { s.v30.notes[id] = Object.assign({ updated_at: iso(hrs) }, note); [note.photo_path, note.thumb_path].filter(Boolean).forEach((p) => { s.v30.objects[p] = { type: 'image/webp', size: 1000 }; }); }
   };
-  const ph = (n) => ({ photo_path: gid(n) + '/dddddddd-0000-4000-8000-0000000000' + n + '1.webp', thumb_path: gid(n) + '/dddddddd-0000-4000-8000-0000000000' + n + '2.webp' });
+  const ph = (n) => ({ photo_path: gid(n) + '/dddddddd-0000-4000-8000-' + String(n).padStart(10, '0') + '01.webp', thumb_path: gid(n) + '/dddddddd-0000-4000-8000-' + String(n).padStart(10, '0') + '02.webp' });
   add(16, DEE, 'nertz', 2, [['Dee', 94, DEE], ['Zach', 81, ZED], ['Kit', 60]], Object.assign({ note: 'Zach\u2019s first time at our table. He went out first twice.' }, ph(16)));
   add(17, ZED, 'flip7', 5, [['Zach', 212, ZED], ['Rand', 187, ME], ['Audrey', 164, AUD]], Object.assign({ note: 'First bust-free round in weeks. ' + 'Zach called seven cards on the last round and nobody believed him until the flip, and then the whole table went quiet for a second before the cheering started. Rematch next Friday at Audrey\u2019s, bring snacks this time and the spare deck.' }, ph(17)));
   add(18, ZED, 'rummikub', 26, [['Zach', 0, ZED], ['Maya', -34], ['Kit', -52]], ph(18));

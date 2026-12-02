@@ -127,7 +127,7 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       const db = await P.evaluate(() => { const d = JSON.parse(sessionStorage.getItem('__sdb')); const g = d.games.find((x) => x.client_game_id && !/^cg-/.test(x.client_game_id)); return g ? { id: g.id, is_posted: g.is_posted, has_photo: g.has_photo, has_note: g.has_note } : null; });
       const obj = await P.evaluate(() => window.__v30db().objects);
       const upMeta = ups.map((u) => obj[u[1].path]);
-      check('Log and post: the game is saved, posted (set_game_posted true), and its note + photo + thumb attach', db && db.is_posted === true && sp.length === 1 && sp[0][1].p_posted === true && un.length === 1 && un[0][1].p_note === 'Robber sat on the 8 all night.'
+      check('Log and post: the game is saved and posted (is_posted rides the adapter upsert: no set_game_posted call; or exactly one set_game_posted(true) with an older adapter), and its note + photo + thumb attach', db && db.is_posted === true && (sp.length === 0 || (sp.length === 1 && sp[0][1].p_posted === true)) && un.length === 1 && un[0][1].p_note === 'Robber sat on the 8 all night.'
         && /\.webp$/.test(un[0][1].p_photo_path) && /\.webp$/.test(un[0][1].p_thumb_path) && un[0][1].p_photo_path.startsWith(db.id + '/') && ups.length === 2, { db, sp, un, ups });
       check('Log and post: uploads are webp, under 1 MB, no EXIF', upMeta.every((m) => m && m.type === 'image/webp' && m.size < 1000000 && !m.exifMarker), upMeta);
       const shut = await P.evaluate(() => ({ hidden: document.getElementById('v21-end-game-modal').hidden, game: !!window.ScoreTracker.getState().currentGame }));
@@ -140,7 +140,7 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       await P.click('#btn-v21-end-save'); await L.sleep(2000);
       const sp2 = await calls(P, 'set_game_posted'), un2 = await calls(P, 'update_game_note');
       const db2 = await P.evaluate(() => { const d = JSON.parse(sessionStorage.getItem('__sdb')); const g = d.games.filter((x) => x.game_type === 'qwirkle' && !/^cg-/.test(x.client_game_id)).pop(); return g ? { is_posted: !!g.is_posted, id: g.id } : null; });
-      check('Log game (default): private, no set_game_posted, note attached without a photo', db2 && db2.is_posted === false && sp2.length === 1 && un2.length === 2 && un2[1][1].p_note === 'Private qwirkle night.' && un2[1][1].p_photo_path === null, { db2, sp2, un2 });
+      check('Log game (default): private, no set_game_posted, note attached without a photo', db2 && db2.is_posted === false && sp2.length === sp.length && un2.length === 2 && un2[1][1].p_note === 'Private qwirkle night.' && un2[1][1].p_photo_path === null, { db2, sp2, un2 });
       // ---------- History list marks ----------
       await P.click('#nav-history'); await L.sleep(1500);
       const h = await hist(P);
@@ -150,7 +150,7 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
       check('History list: a friend-recorded posted game you played shows the posted mark too', g2 && g2.marks.join() === 'posted,note', g2);
       check('History list: seeded posted game with photo', g1 && g1.marks.join() === 'posted,photo', g1);
       const mk = await P.evaluate(() => { const m = document.querySelector('#history-list .v30-mk'); const r = m.getBoundingClientRect(); const s = m.querySelector('svg'); return { w: Math.round(r.width), hidden: m.getAttribute('aria-hidden'), stroke: s.getAttribute('stroke-width'), inDate: !!m.closest('.v27-hl-dt') }; });
-      check('History list marks: 15px, aria-hidden, 1.75 stroke, after the date', mk.w === 15 && mk.hidden === 'true' && mk.stroke === '1.75' && mk.inDate, mk);
+      check('History list marks: 16px (guide icon scale), aria-hidden, 1.75 stroke, after the date', mk.w === 16 && mk.hidden === 'true' && mk.stroke === '1.75' && mk.inDate, mk);
       // ---------- detail: recorder ----------
       await P.click(`#history-list .v27-hl-card[data-shared-id="${db.id}"]`); await L.sleep(1500);
       let d = await detail(P);
@@ -276,6 +276,34 @@ const audit44 = (sel) => { const bad = []; document.querySelectorAll(sel + ' but
         tlj.line === 'Logged and posted, but the note wasn\u2019t saved. Notes can be up to 500 characters; edit it from History.' && tlj.logged && tlj.posted === true && !tlj.note, tlj);
       await P.evaluate(() => sessionStorage.removeItem('__v30_note_cap'));
       check('v30 present: zero console / page errors through the whole flow', errs.length === 0, errs);
+      await ctx.close();
+    }
+    // ---------- 3b. iPhone Safari: canvas WebP encoding is unavailable (toBlob('image/webp') -> null / PNG): JPEG photo and JPEG thumbnail ----------
+    {
+      const { ctx, P, errs } = await open(b, { v30: true });
+      await P.evaluate(() => { const o = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { if (type === 'image/webp') return cb(window.__webpPng ? new Blob([new Uint8Array(8)], { type: 'image/png' }) : null); return o.call(this, cb, type, q); }; });
+      for (const mode of ['null', 'png']) {
+        await P.evaluate((m) => { window.__webpPng = m === 'png'; window.__v30calls.length = 0; }, mode);
+        await start(P, 'catan'); await logOpen(P);
+        await P.setInputFiles('#v21-end-game-modal .v30-file', PHOTO); await L.sleep(2500);
+        await P.fill('#v30-log-note', 'iPhone night (' + mode + ').');
+        await P.click('#btn-v30-log-post'); await L.sleep(2500);
+        const ups = await calls(P, 'upload'), un = (await calls(P, 'update_game_note')).pop(), obj = await P.evaluate(() => window.__v30db().objects);
+        const meta = ups.map((u) => obj[u[1].path]);
+        const RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$/;
+        check('WebP encode fails (' + mode + '): photo and thumbnail go up as JPEG (.jpg, image/jpeg, < 1 MiB), note saved with both .jpg paths (distinct, contract regex)',
+          ups.length === 2 && meta.every((m) => m && m.type === 'image/jpeg' && m.size < 1048576) && un && /\.jpg$/.test(un[1].p_photo_path) && /\.jpg$/.test(un[1].p_thumb_path) && un[1].p_photo_path !== un[1].p_thumb_path
+          && RE.test(un[1].p_photo_path) && RE.test(un[1].p_thumb_path) && un[1].p_note === 'iPhone night (' + mode + ').', { ups: ups.map((u) => u[1].path), meta, un });
+      }
+      // a server whose SQL is not live (jpg thumbs rejected): one retry without the thumbnail, the photo and note are kept
+      await P.evaluate(() => { sessionStorage.setItem('__v30_thumb_webp_only', '1'); window.__webpPng = false; window.__v30calls.length = 0; });
+      await start(P, 'catan'); await logOpen(P);
+      await P.setInputFiles('#v21-end-game-modal .v30-file', PHOTO); await L.sleep(2500);
+      await P.fill('#v30-log-note', 'Server without the jpg thumb SQL.');
+      await P.click('#btn-v30-log-post'); await L.sleep(2800);
+      const unr = await calls(P, 'update_game_note');
+      check('thumb_path rejected: exactly one retry with p_thumb_path null, same photo and note, the game is logged', unr.length === 2 && /\.jpg$/.test(unr[0][1].p_thumb_path) && unr[1][1].p_thumb_path === null && unr[1][1].p_photo_path === unr[0][1].p_photo_path && unr[1][1].p_note === 'Server without the jpg thumb SQL.', unr.map((u) => u[1]));
+      check('WebP fallback: zero console / page errors', errs.length === 0, errs);
       await ctx.close();
     }
     // ---------- 4. desktop 1440: Log sheet and F1 in the 560 column ----------
