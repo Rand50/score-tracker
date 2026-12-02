@@ -13119,7 +13119,8 @@ body.theme-spoons { --ls-surf: #fff9ee; --ls-ink: #4a2c14; --ls-muted: #7a5a3e; 
 .v30-fd-ic { width: 16px; height: 16px; flex: none; }
 .v30-fd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
 .v30-fd-status { margin: 0; font-size: 14px; line-height: 1.35; color: var(--muted, #94a3b8); min-width: 0; }
-.v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; }
+.v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; border-radius: 12px; } /* the shared Refresh pill is 999px; the Feed uses the 12px control radius */
+.v30-fd .v30-fd-ft { font-size: 12px; } /* History footer style on the 12px scale */
 .v30-fd .v30-fd-refresh[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .v30-fd-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .v30-fd-cards .v27-hl-card { margin: 0; }
