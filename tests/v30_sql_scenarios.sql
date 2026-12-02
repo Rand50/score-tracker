@@ -194,7 +194,7 @@ select pg_temp.chk('V3 linked player: RLS select note row + photo object',
 select pg_temp.expect_err('V4 linked player cannot upload', $q$insert into storage.objects (bucket_id, name) values ('game-photos','aaaaaaaa-0000-0000-0000-000000000001/44444444-4444-4444-8444-444444444444.webp')$q$, '42501');
 select pg_temp.chk('V5 linked player cannot delete the photo (0 rows)',
   pg_temp.nrows(format('delete from storage.objects where bucket_id = %L and name = %L', 'game-photos', :'P1')) = 0);
-select pg_temp.expect_err('V6 no direct UPDATE on game_notes', $q$update public.game_notes set note = 'x'$q$, '42501');
+select pg_temp.expect_err('V6 no direct UPDATE on game_notes', $q$update public.game_notes set note = 'x' where true$q$, '42501');
 reset role;
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c1');
