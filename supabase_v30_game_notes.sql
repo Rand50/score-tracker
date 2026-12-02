@@ -29,7 +29,7 @@
 --   Storage bucket 'game-photos' (private, 1 MB, image/webp + image/jpeg) and storage.objects
 --     policies: SELECT (needed for createSignedUrl) = note viewers; INSERT/DELETE = recorder;
 --     no UPDATE (objects are immutable; a replacement uses a new uuid).
---   Helpers: _v30_path_game(text), _v30_photo_name_ok(text), _v30_is_game_recorder(uuid, uuid),
+--   Helpers: _v30_path_game(text), _v30_photo_name_ok(text), _v30_object_meta_ok(text, jsonb) (G1), _v30_is_game_recorder(uuid, uuid),
 --     _v30_can_view_game_note(uuid, uuid), _v30_clear_user_notes(uuid) (internal).
 --   RPCs (authenticated only):
 --     get_game_note(p_game_id uuid) -> {ok, game_id, note, photo_path, updated_at, can_edit}
@@ -38,10 +38,12 @@
 --     update_game_note(p_game_id uuid, p_note text, p_photo_path text,
 --                      p_expected_updated_at timestamptz default null, p_thumb_path text default null)
 --       recorder only; sets ALL fields (null/blank = cleared; note + photo cleared = row removed).
---       thumb_path: ~176px webp in the same game folder, needs a photo, must be uploaded first.
+--       thumb_path: ~176px .webp or .jpg (v30 G1) in the same game folder, a different uuid from the
+--       photo, needs a photo, must be uploaded first. A newly referenced photo/thumb must have Storage
+--       metadata matching its extension (.webp = image/webp, .jpg = image/jpeg) and size <= 1 MB.
 --       -> {ok:true, game_id, note, photo_path, thumb_path, updated_at, can_edit:true, old_photo_path, old_thumb_path}
 --       | {ok:false, error:'not_signed_in'|'not_found'|'forbidden'|'conflict'|'photo_not_uploaded'
---                  |'invalid_input', reason:'note_too_long'|'photo_path', message}
+--                  |'invalid_input', reason:'note_too_long'|'photo_path'|'thumb_path', message}
 --       The photo must already be uploaded (upload first, then write the reference).
 --   has_note(games), has_photo(games): PostgREST computed fields for History rows (select=...,has_note,has_photo);
 --     true only when the caller may view the note.
@@ -57,7 +59,8 @@
 --
 -- DRY-RUN PLAN (Release & QA only; Backend never applies this):
 --   0. Credentials from the environment only; never print or paste tokens.
---   1. Confirm v29 is applied (select to_regprocedure('public._v29_anonymize_user(uuid)') is not null).
+--   1. Confirm v29 is applied (select to_regprocedure('public._v29_anonymize_user(uuid)') is not null)
+--      and v29.1 too (pg_get_functiondef of _v29_anonymize_user contains 'delete from _v29_games where true').
 --      Before counts: games, game_participants, friendships, storage.buckets, storage.objects;
 --      select policyname from pg_policies where schemaname='storage' and tablename='objects';
 --   2. BEGIN; \i supabase_v30_game_notes.sql; check: game_notes + game_photo_trash exist with
@@ -78,7 +81,9 @@
 --     public.has_photo(public.games), public._v30_*; drop table public.game_notes,
 --     public.game_photo_trash; delete the empty bucket via the Storage API or dashboard.
 --   - Re-apply supabase_v29_account_deletion.sql afterward to restore the v29 bodies of
---     delete_my_account_prepare, _v29_profiles_before_delete and export_my_data; re-apply
+--     delete_my_account_prepare, _v29_profiles_before_delete and export_my_data, THEN re-apply
+--     supabase_v29_1_safeupdate_fix.sql (the v29 file alone brings back the unqualified
+--     `delete from _v29_games;` that fails with 21000 under safeupdate); re-apply
 --     supabase_v26_favorites_game_edit.sql's get_game_detail only if v30 is fully dropped.
 --   - games.is_posted: drop trigger trg_v30_games_guard_posted, drop function set_game_posted(uuid,boolean),
 --     _v30_games_guard_posted(); dropping the column loses who posted what (needs Rand's approval).
@@ -92,6 +97,12 @@
 --   - Note cap (500): to go back to 1000, alter table public.game_notes drop constraint game_notes_note_len,
 --     add it with "between 1 and 1000", and restore 1000 in update_game_note's check (widening never fails).
 --     Lowering it again fails while any note is longer than the new cap.
+--   - G1 .jpg thumbnails (2026-12-02): to go back to webp-only, first check
+--     select count(*) from public.game_notes where thumb_path like '%.jpg' (must be 0, or null those
+--     thumb_path values: the trigger queues them in game_photo_trash), then drop and re-add
+--     game_notes_thumb_in_folder with '\.webp$' and restore "v_thumb !~ '\.webp$'" in update_game_note.
+--     _v30_object_meta_ok can stay (it only narrows); to remove it, re-create update_game_note without
+--     the two metadata checks first, then drop function public._v30_object_meta_ok(text, jsonb).
 --   - Once notes or photos exist, dropping game_notes destroys them and leaves orphan objects:
 --     remove the objects first (Storage API, service role), then drop. Needs Rand's approval.
 -- =============================================================================
@@ -106,7 +117,7 @@ create table if not exists public.game_notes (
   author_id  uuid references public.profiles(id) on delete cascade,
   note       text,
   photo_path text,
-  thumb_path text,                -- ~176px webp beside the full photo, same game folder
+  thumb_path text,                -- ~176px webp or jpg beside the full photo, same game folder
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint game_notes_note_len check (note is null or char_length(note) between 1 and 500),
@@ -142,7 +153,24 @@ begin
     alter table public.game_notes add constraint game_notes_thumb_in_folder check (
       thumb_path is null
       or (photo_path is not null and thumb_path <> photo_path
-          and thumb_path ~ ('^' || game_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$')));
+          and thumb_path ~ ('^' || game_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$')));
+  end if;
+end $$;
+
+-- v30 G1 (2026-12-02, iPhone): thumbnails may be .jpg as well as .webp (iOS Safari may not encode
+-- WebP from a canvas). Re-apply: an older webp-only game_notes_thumb_in_folder is dropped and
+-- re-added with (webp|jpg); a no-op once it is current. Widening never fails on existing rows.
+do $$
+declare v_def text;
+begin
+  select pg_get_constraintdef(oid) into v_def from pg_constraint
+   where conrelid = 'public.game_notes'::regclass and conname = 'game_notes_thumb_in_folder';
+  if v_def is null or v_def not like '%(webp|jpg)$%' then
+    alter table public.game_notes drop constraint if exists game_notes_thumb_in_folder;
+    alter table public.game_notes add constraint game_notes_thumb_in_folder check (
+      thumb_path is null
+      or (photo_path is not null and thumb_path <> photo_path
+          and thumb_path ~ ('^' || game_id::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$')));
   end if;
 end $$;
 
@@ -219,6 +247,24 @@ as $$
   select coalesce(p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$', false)
 $$;
 
+-- v30 G1: an uploaded object's Storage metadata must match its name: .webp = image/webp,
+-- .jpg = image/jpeg, size <= 1048576 bytes (the bucket cap). Keys that are absent are not
+-- checked (the bucket's allowed_mime_types and file_size_limit already enforce both on upload);
+-- this is a second check at the moment the note starts to reference the object.
+create or replace function public._v30_object_meta_ok(p_name text, p_meta jsonb)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(
+    (p_meta is null or p_meta->>'mimetype' is null
+       or (p_name ~ '\.webp$' and p_meta->>'mimetype' = 'image/webp')
+       or (p_name ~ '\.jpg$'  and p_meta->>'mimetype' = 'image/jpeg'))
+    and (p_meta is null or coalesce(p_meta->>'size', '') !~ '^[0-9]+$' or (p_meta->>'size')::bigint <= 1048576),
+    false)
+$$;
+
 -- A signed-in caller may only ask about themselves (no probing other people's access).
 create or replace function public._v30_is_game_recorder(p_game_id uuid, p_uid uuid default auth.uid())
 returns boolean
@@ -284,6 +330,7 @@ as $$
                               or (f.requester_id = p_uid and f.addressee_id = a.pid)))))
 $$;
 
+revoke all on function public._v30_object_meta_ok(text, jsonb) from public, anon, authenticated;
 revoke all on function public._v30_path_game(text) from public;
 revoke all on function public._v30_photo_name_ok(text) from public;
 revoke all on function public._v30_is_game_recorder(uuid, uuid) from public;
@@ -440,7 +487,7 @@ begin
   if v_path is not null and (not public._v30_photo_name_ok(v_path) or public._v30_path_game(v_path) is distinct from p_game_id) then
     return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'photo_path', 'message', 'That photo does not belong to this game.');
   end if;
-  if v_thumb is not null and (v_path is null or v_thumb = v_path or v_thumb !~ '\.webp$'
+  if v_thumb is not null and (v_path is null or v_thumb = v_path or v_thumb !~ '\.(webp|jpg)$'
        or not public._v30_photo_name_ok(v_thumb) or public._v30_path_game(v_thumb) is distinct from p_game_id) then
     return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'thumb_path', 'message', 'That thumbnail does not belong to this photo.');
   end if;
@@ -462,6 +509,19 @@ begin
   if v_thumb is not null and v_thumb is distinct from v_old_thumb
      and not exists (select 1 from storage.objects o where o.bucket_id = 'game-photos' and o.name = v_thumb) then
     return jsonb_build_object('ok', false, 'error', 'photo_not_uploaded', 'reason', 'thumb_path', 'message', 'Upload the thumbnail first.');
+  end if;
+  -- v30 G1: a newly referenced object's type must match its extension and it must be <= 1 MB.
+  if v_path is not null and v_path is distinct from v_old
+     and exists (select 1 from storage.objects o where o.bucket_id = 'game-photos' and o.name = v_path
+                   and not public._v30_object_meta_ok(o.name, o.metadata)) then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'photo_path',
+      'message', 'The photo must be a JPEG (.jpg) or WebP (.webp) image under 1 MB.');
+  end if;
+  if v_thumb is not null and v_thumb is distinct from v_old_thumb
+     and exists (select 1 from storage.objects o where o.bucket_id = 'game-photos' and o.name = v_thumb
+                   and not public._v30_object_meta_ok(o.name, o.metadata)) then
+    return jsonb_build_object('ok', false, 'error', 'invalid_input', 'reason', 'thumb_path',
+      'message', 'The thumbnail must be a JPEG (.jpg) or WebP (.webp) image under 1 MB.');
   end if;
 
   if v_note is null and v_path is null then

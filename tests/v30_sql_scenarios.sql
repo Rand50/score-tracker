@@ -244,7 +244,10 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.chk('T1 thumb in another game''s folder rejected',
   (public.update_game_note(:'G1', 'Great comeback by Pat!', :'P1', null, 'aaaaaaaa-0000-0000-0000-000000000002/a1a1a1a1-1111-4111-8111-111111111111.webp'))->>'reason' = 'thumb_path');
 select pg_temp.chk('T2 thumb without a photo rejected', (public.update_game_note(:'G1', 'x', null, null, :'TH1'))->>'reason' = 'thumb_path');
-select pg_temp.chk('T3 thumb must be webp', (public.update_game_note(:'G1', 'x', :'P1', null, replace(:'TH1', '.webp', '.jpg')))->>'reason' = 'thumb_path');
+select pg_temp.chk('T3 thumb must be .webp or .jpg (G1): .jpeg/.png rejected, a not-yet-uploaded .jpg passes the path check',
+  (public.update_game_note(:'G1', 'x', :'P1', null, replace(:'TH1', '.webp', '.jpeg')))->>'reason' = 'thumb_path'
+  and (public.update_game_note(:'G1', 'x', :'P1', null, replace(:'TH1', '.webp', '.png')))->>'reason' = 'thumb_path'
+  and (public.update_game_note(:'G1', 'x', :'P1', null, replace(:'TH1', '.webp', '.jpg')))->>'error' = 'photo_not_uploaded');
 select pg_temp.chk('T4 thumb cannot equal the photo', (public.update_game_note(:'G1', 'x', :'P1', null, :'P1'))->>'reason' = 'thumb_path');
 select pg_temp.chk('T5 thumb must be uploaded first',
   (select r->>'error' = 'photo_not_uploaded' and r->>'reason' = 'thumb_path' from (select public.update_game_note(:'G1', 'x', :'P1', null, :'TH1') r) s));

@@ -86,6 +86,13 @@ t('getGamePhotoUrls: invalid paths never sent and reported failed; per-path deni
   assert.strictEqual(r.ok, true); assert.ok(r.urls[P1]); assert.ok(!(P2 in r.urls));
   assert.deepStrictEqual(JSON.parse(JSON.stringify(r.failed)).sort(), ['../etc/passwd', P2, null].sort());
 });
+t('getGamePhotoUrls (G1): .jpg thumbs are signed like .webp; .jpeg / .JPG / .png never sent', async () => {
+  const J = P1.replace('.webp', '.jpg');
+  const h = make(); const r = await h.api.getGamePhotoUrls([J, P1.replace('.webp', '.jpeg'), P1.replace('.webp', '.JPG'), P1.replace('.webp', '.png')]);
+  const sent = h.calls.filter((x) => x[0] === 'signMany');
+  assert.strictEqual(sent.length, 1); assert.deepStrictEqual(sent[0][2], [J]);
+  assert.strictEqual(r.ok, true); assert.ok(r.urls[J]); assert.strictEqual(r.failed.length, 3);
+});
 t('getGamePhotoUrls: empty / non-array input -> ok with nothing, no call', async () => {
   const h = make();
   assert.strictEqual((await h.api.getGamePhotoUrls([])).ok, true);

@@ -221,6 +221,15 @@ const secAgo = (s) => Math.floor(NOW / 1000) - s;
     assert.deepStrictEqual(core.photoPaths({ photo_paths: [PA, PA, 'bad', PB] }), [PA, PB]);
     assert.deepStrictEqual(core.photoPaths(null), []);
   });
+  t('v30 G1: .jpg thumbnails are removed like .webp ones; .jpeg / upper case / other types are never sent', async () => {
+    const TJ = 'aaaaaaaa-0000-0000-0000-000000000003/77777777-7777-4777-8777-777777777777.jpg';
+    const TW = 'aaaaaaaa-0000-0000-0000-000000000003/88888888-8888-4888-8888-888888888888.webp';
+    const bad = [TJ.replace('.jpg', '.jpeg'), TJ.replace('.jpg', '.JPG'), TJ.replace('.jpg', '.png'), TJ.replace('.jpg', '_thumb.jpg'), TJ + '.webp'];
+    assert.deepStrictEqual(core.photoPaths({ photo_paths: [PA, TJ, PB, TW, ...bad] }), [PA, TJ, PB, TW]);
+    const h = make({ prepare: () => ({ data: { ok: true, photo_paths: [TJ, ...bad] }, error: null }), removePhotos: () => ({ error: null }) });
+    const r = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(r.status, 200); assert.deepStrictEqual(h.calls[3][1], [TJ]);
+  });
   t('v30: prepare failure -> no photo removal', async () => {
     const h = make({ prepare: () => ({ data: null, error: { message: 'x' } }), removePhotos: () => ({ error: null }) });
     const r = await h.handle(post({ confirm: 'DELETE' }));
