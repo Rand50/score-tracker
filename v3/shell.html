@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0c0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<!-- apple-mobile-web-app-status-bar-style removed (v26.2): black-translucent lets iOS 26/27 Home Screen apps blur the top ~110px of the page -->
-<script>try{if(navigator.standalone===true)document.documentElement.setAttribute('data-standalone','1');}catch(e){}</script>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"> <!-- kept on purpose (v26.2.1): only black-translucent lets each game's background run under the status bar; iOS 26/27 then blurs the top ~112px, so every interactive element starts below that line (--tt-sat-c in v262_controls.css) -->
 <meta name="score-tracker-build" content="__BUILD__">
 <meta name="apple-mobile-web-app-title" content="TallyIt">
 <title>TallyIt — Score Tracker</title>
@@ -318,16 +317,15 @@ __V23_CSS__
 </style>
 </head>
 <body>
-<div class="tt-edge-strip" aria-hidden="true"></div>
 <!-- Build: __BUILD__ -->
 
 <!-- Login: starts hidden until getSession() resolves -->
-<section id="login-view" class="auth-hidden" hidden aria-label="Sign in to Score Tracker">
+<section id="login-view" class="auth-hidden" hidden aria-label="Sign in to TallyIt">
   <div class="auth-card">
     <div class="auth-crest" aria-hidden="true">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><line x1="11" y1="5" x2="11" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/><line x1="4" y1="17" x2="20" y2="7"/></svg>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="5" x2="6" y2="19"/><line x1="11" y1="5" x2="11" y2="19"/><line x1="16" y1="5" x2="16" y2="19"/><line x1="4" y1="17" x2="20" y2="7"/></svg>
     </div>
-    <h1 class="auth-title">Score Tracker</h1>
+    <h1 class="auth-title">TallyIt</h1>
     <p class="auth-subtitle">Sign in to sync your games</p>
     <button id="btn-google-signin" type="button" class="auth-btn auth-btn-google">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -352,7 +350,7 @@ __V23_CSS__
   <header class="app-header">
     <div class="app-brand">
       <span class="app-brand-mark" aria-hidden="true">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
           <line x1="6" y1="5" x2="6" y2="19"/>
           <line x1="11" y1="5" x2="11" y2="19"/>
           <line x1="16" y1="5" x2="16" y2="19"/>
@@ -456,7 +454,7 @@ __V22_HOUSE_RULES__
           <div class="soc-setup-label"><span>Add Casual Guest</span></div>
           <div class="flex" style="flex-wrap:nowrap">
             <input type="text" id="new-player-name" placeholder="Type guest name..." autocomplete="off" style="flex:1">
-            <button class="btn" type="button" id="btn-add-player" onclick="addPlayer()" aria-label="Add guest player">+</button>
+            <button class="btn tt-icon-btn" type="button" id="btn-add-player" onclick="addPlayer()" aria-label="Add guest player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
           </div>
         </div>
 
@@ -482,7 +480,6 @@ __V21_STICKY_CTA__
       <p class="small gen-hint" style="margin:.3rem 0 0;text-align:center">Tap a player to score</p>
       <div id="gen-pad" class="hidden"></div>
       <div class="action-bar">
-        <button class="btn hidden" id="gen-undo" type="button" hidden onclick="undoLastRound()">Undo</button>
         <button class="btn success" id="gen-save" type="button" onclick="openEndGameModal()">Finish Game</button>
         <button class="btn primary gen-start" id="gen-start" type="button" onclick="showView('new')">Start a game</button>
       </div>
@@ -492,11 +489,10 @@ __V21_STICKY_CTA__
     <div id="flip7-board">
       <header class="f7-top">
         <div class="f7-top-l">
-          <button type="button" class="f7-circ tt-undo" id="f7-undo" aria-label="Undo last score" onclick="f7Undo()"><svg class="tt-undo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="tt-undo-lbl">Undo</span></button>
         </div>
         <div class="f7-top-r">
           <button type="button" class="f7-pill" id="f7-target" onclick="f7OpenSheet('options')" aria-label="Target score">200 <small>PTS</small></button>
-          <button type="button" class="f7-circ" id="f7-add-player" aria-label="Add player" onclick="f7OpenSheet('add')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" class="f7-circ" id="f7-add-player" aria-label="Add player" onclick="f7OpenSheet('add')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
       </header>
       <div class="f7-sub">
@@ -526,6 +522,8 @@ __V21_STICKY_CTA__
             <g fill="#3f4a1c"><circle cx="22" cy="12.8" r="1.7"/><circle cx="36" cy="15.6" r="1.6"/></g></symbol>
         </defs>
       </svg>
+
+      <!-- v26.2.1: the uniform labeled Undo pill (same component as every other game). Shown only when the engine exposes carcUndo/carcCanUndo; enabled state follows carcCanUndo() (v262_controls.js ccUndoSync). -->
 
       <header class="cc-parch cc-banner">
         <h1 class="cc-title" id="cc-title">Carcassonne</h1>
@@ -622,7 +620,6 @@ __SP_MARKUP__
       <section class="cg-frame cg-footer">
         <button type="button" class="cg-reset" id="btn-reset-scores" onclick="resetCatanScores()"><span class="cg-reset-ic" aria-hidden="true">↻</span>Reset Scores</button>
         <div class="cg-footer-row">
-          <button type="button" class="cg-wood-bar" id="btn-undo" onclick="undoLastRound()">Undo</button>
           <button type="button" class="cg-wood-bar cg-gold" id="btn-save-catan" onclick="openEndGameModal()">Finish Game</button>
         </div>
       </section>
@@ -653,7 +650,7 @@ __FRIENDS_VIEW__
     <div class="soc-modal">
       <div class="soc-modal-head">
         <h3 id="soc-modal-title">Create Group</h3>
-        <button type="button" class="soc-modal-close" aria-label="Close" onclick="SocialUI.closeCreateGroupModal()">✕</button>
+        <button type="button" class="soc-modal-close" aria-label="Close" onclick="SocialUI.closeCreateGroupModal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
       <label class="field-label" for="soc-group-name">Group Name</label>
@@ -665,7 +662,7 @@ __FRIENDS_VIEW__
       <label class="field-label" for="soc-group-guest-input">Optional Guest Names</label>
       <div class="flex" style="flex-wrap:nowrap">
         <input type="text" id="soc-group-guest-input" placeholder="Add regular guest..." autocomplete="off" style="flex:1" onkeydown="if(event.key==='Enter'){addGroupModalGuest && addGroupModalGuest();}">
-        <button type="button" class="btn sm" onclick="addGroupModalGuest && addGroupModalGuest()">+</button>
+        <button type="button" class="btn sm tt-icon-btn" id="btn-group-add-guest" aria-label="Add guest" onclick="window.TallyItV28 ? TallyItV28.addGroupGuest() : (addGroupModalGuest && addGroupModalGuest())"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
       </div>
       <div id="soc-group-guest-chips" class="player-list" style="margin-top:0.5rem"></div>
 
@@ -772,6 +769,11 @@ __RK_LOGIC__
 <!-- 7 Wonders scoring logic (window.SevenWondersLogic): 7 categories + expansions, optimal Science with Wilds, coins→VP, coin tiebreaker, undo, finish payloads -->
 <script id="seven-wonders-logic">
 __SW_LOGIC__
+</script>
+
+<!-- Carcassonne scoring logic (window.CarcassonneLogic, window.carcUndo, window.carcCanUndo): feature + final-tally entries, capped undo stack -->
+<script id="carcassonne-logic">
+__CARC_LOGIC__
 </script>
 
 <!-- v23 Hearts scoring (window.TallyItHearts): pass cycle, 26-pt validation, Q of Spades, Shoot the Moon, J of Diamonds, undo -->

@@ -93,17 +93,82 @@
   function setHidden(el, hide) { if (!el) return; el.hidden = !!hide; el.classList.toggle('hidden', !!hide); }
   const isCatan = () => !!(currentGame && currentGame.type === 'catan');
   const isCarc = () => !!(currentGame && currentGame.type === 'carcassonne');
+  const CARC = () => global.CarcassonneLogic || null;
 
   // ---------------- Persistence ----------------
   // v21: every open game lives in window.TallyItSessions (multi-session); gst_active is legacy (auto-migrated)
   const SESS = () => global.TallyItSessions || null;
+  // Dock undo availability. gameKey is currentGame.type (UI reads the same field).
+  function dockNotify(key) {
+    try {
+      const D = global.TallyDockUndo;
+      if (!D || typeof D.notify !== 'function') return;
+      const k = key || (currentGame && currentGame.type);
+      if (k) D.notify(k);
+    } catch (_) {}
+  }
   function persistActive() {
     try {
       const S = SESS();
-      if (S) { if (currentGame) S.saveCurrentSession(currentGame); return; }
-      currentGame ? localStorage.setItem(KEY_ACTIVE, JSON.stringify(currentGame)) : localStorage.removeItem(KEY_ACTIVE);
+      if (S) { if (currentGame) S.saveCurrentSession(currentGame); }
+      else if (currentGame) localStorage.setItem(KEY_ACTIVE, JSON.stringify(currentGame));
+      else localStorage.removeItem(KEY_ACTIVE);
     }
     catch (e) { console.warn('[tracker] persist failed', e); }
+    dockNotify();
+  }
+  // Custom (type 'other') can undo before round 1: score edits and player adds
+  // are snapshotted even when rounds is still empty. A committed round is one
+  // snapshot too, so one undo reverses exactly one action.
+  function customSnap() {
+    return {
+      players: currentGame.players.map((p) => ({ ...p })),
+      rounds: currentGame.rounds.map((r) => ({
+        ...r,
+        prev: Array.isArray(r.prev) ? r.prev.slice() : r.prev,
+        deltas: Array.isArray(r.deltas) ? r.deltas.slice() : r.deltas,
+        prevF7: Array.isArray(r.prevF7) ? r.prevF7.slice() : r.prevF7,
+        prevBd: Array.isArray(r.prevBd) ? r.prevBd.map((b) => ({ ...(b || {}) })) : r.prevBd
+      }))
+    };
+  }
+  function customPushUndo() {
+    if (!currentGame || currentGame.type !== 'other') return;
+    if (!Array.isArray(currentGame.customUndo)) currentGame.customUndo = [];
+    currentGame.customUndo.push(customSnap());
+    if (currentGame.customUndo.length > 60) currentGame.customUndo.shift();
+  }
+  function customUndo() {
+    if (!currentGame || currentGame.type !== 'other') return false;
+    if (!Array.isArray(currentGame.customUndo) || !currentGame.customUndo.length) return false;
+    const snap = currentGame.customUndo.pop();
+    currentGame.players = snap.players;
+    currentGame.rounds = snap.rounds;
+    scoringPlayer = null;
+    persistActive();
+    renderActive();
+    return true;
+  }
+  function customSetScore(idx, score) {
+    if (!currentGame || currentGame.type !== 'other' || !currentGame.players[idx]) return false;
+    const next = Number(score);
+    if (!Number.isFinite(next) || currentGame.players[idx].score === next) return false;
+    customPushUndo();
+    currentGame.players[idx].score = next;
+    persistActive();
+    renderActive();
+    return true;
+  }
+  function customAddPlayer(name) {
+    if (!currentGame || currentGame.type !== 'other') return false;
+    const n = String(name || '').trim();
+    if (!n || currentGame.players.some((p) => p.name.toLowerCase() === n.toLowerCase())) return false;
+    customPushUndo();
+    currentGame.players.push({ name: n, score: 0 });
+    if (!players.some((p) => p.toLowerCase() === n.toLowerCase())) { players.push(n); saveData(); }
+    persistActive();
+    renderActive();
+    return true;
   }
   function loadActive() {
     try {
@@ -125,7 +190,7 @@
       if (!g || !Array.isArray(g.players)) return null;
       g.rounds = Array.isArray(g.rounds) ? g.rounds : [];
       g.players.forEach((p) => { p.score = Number(p.score) || 0; if (g.type === 'catan') p.breakdown = { ...emptyBreakdown(), ...(p.breakdown || {}) }; if (g.type === 'flip7') p.flip7Count = Number(p.flip7Count) || 0; });
-      if (g.type === 'carcassonne') ccNormalize(g);
+      if (g.type === 'carcassonne') ccNormalize(g); // keeps undoStack; a reload can still undo
       if (g.type === 'rummikub' && global.RummikubLogic) global.RummikubLogic.rkNormalize(g);
       if (g.type === '7wonders' && global.SevenWondersLogic) { global.SevenWondersLogic.ensureSevenWondersState(g); if (!Array.isArray(g.swDone)) g.swDone = []; }
       if (g.type === 'hearts' && global.TallyItHearts) global.TallyItHearts.initState(g);
@@ -487,7 +552,7 @@
       if (v22o.notes) currentGame.houseRulesNotes = String(v22o.notes);
     }
     if (g.id === 'catan') currentGame.targetVp = currentGame.target;
-    if (g.id === 'carcassonne') ccNormalize(currentGame);
+    if (g.id === 'carcassonne') { ccNormalize(currentGame); if (CARC()) CARC().carcBeginNewGame(currentGame); }
     if (g.id === 'nertz') nzStartGame(chosen);
     if (g.id === 'rummikub') rkStartGame();
     if (g.id === '7wonders' && SWL()) swStartGame();
@@ -572,6 +637,14 @@
 
   // ---------------- Rounds (shared by every game) ----------------
   function commitRound(deltas, mode, detail) {
+    if (isCarc() && CARC()) {
+      CARC().carcApplyTurn(currentGame, deltas, { mode, detail, by: scoringPlayer });
+      scoringPlayer = null;
+      persistActive();
+      renderActive();
+      return;
+    }
+    if (currentGame && currentGame.type === 'other') customPushUndo();
     const prev = currentGame.players.map((p) => p.score);
     currentGame.players.forEach((p, i) => { p.score = prev[i] + (Number(deltas[i]) || 0); });
     if (isCatan()) {
@@ -587,13 +660,17 @@
     renderActive();
   }
   function undoLastRound() {
+    if (isCarc()) return carcUndo();
     if (isNertz()) return nzUndo();
     if (isRk()) return rkUndo();
     if (isSw()) return swUndoAction();
     if (isHt()) return HeartsUI.undoHand();
     if (isOh()) return OhHellUI.undoRound();
     if (isQw()) return QwirkleUI.undoTurn();
-    if (isSp()) return global.SpoonsUI ? global.SpoonsUI.undo() : null;
+    if (isSp()) return global.SpoonsUI ? global.SpoonsUI.undo() === true : null;
+    if (currentGame && currentGame.type === 'other' && Array.isArray(currentGame.customUndo) && currentGame.customUndo.length) {
+      return customUndo() ? { ok: true } : null;
+    }
     if (!currentGame || !currentGame.rounds.length) return null;
     const r = currentGame.rounds.pop();
     currentGame.players.forEach((p, i) => { p.score = Array.isArray(r.prev) && r.prev[i] !== undefined ? r.prev[i] : p.score - ((r.deltas || [])[i] || 0); });
@@ -622,6 +699,7 @@
   }
   function endGame() {
     if (!currentGame) return null;
+    const endedType = currentGame.type;
     const v21SessionId = currentGame.id;
     if (isCarc()) { const a = document.activeElement; if (a && a.classList && a.classList.contains('cc-score')) ccInput(Number(a.dataset.idx), a); ccHideAdd(); }
     let finished;
@@ -642,6 +720,7 @@
       ['undoStack', 'swDone', 'activeCategory'].forEach((k) => delete finished[k]);
     } else {
       finished = { ...currentGame, endTime: new Date().toISOString() };
+      if (isCarc()) ['undoStack', 'carcLog', '_carcCoalesce'].forEach((k) => delete finished[k]);
       if (isQw()) qwPrepareFinish(finished);
       if (isSp()) spPrepareFinish(finished);
       finished.winner = computeWinner(finished);
@@ -652,6 +731,7 @@
     delete finished.diceRolls;
     if (currentGame.v20Recorded) finished.v20Recorded = true;
     delete finished.sessionId;
+    delete finished.customUndo;
     closeDiceModal();
     history.unshift(finished);
     if (SESS()) SESS().finishSession(v21SessionId, { record: true });
@@ -662,6 +742,7 @@
     showView('history');
     saveData();
     shareFinishedGame(finished);
+    dockNotify(endedType);
     return finished;
   }
 
@@ -678,6 +759,7 @@
     }
     byId('generic-board').classList.remove('is-empty');
     if (isCatan()) renderCatan(); else if (isFlip7()) renderFlip7(); else if (isCarc()) renderCarc(); else if (isNertz()) renderNertz(); else if (isRk()) renderRummikub(); else if (isSw()) renderSevenWonders(); else if (isHt()) renderHearts(); else if (isOh()) renderOhHell(); else if (isQw()) renderQwirkle(); else if (isSp()) renderSpoons(); else renderGeneric();
+    dockNotify();
   }
 
   // ----- Generic (neutral) games -----
@@ -894,7 +976,7 @@
     const sortTurn = currentGame.f7sort === 'turn';
     byId('f7-sort').innerHTML = `<span>⇅</span>${sortTurn ? 'Turn Order' : 'Top Score'}`;
     byId('f7-sort').dataset.sort = sortTurn ? 'turn' : 'score';
-    byId('f7-undo').disabled = !currentGame.rounds.length;
+    const f7UndoBtn = byId('f7-undo'); if (f7UndoBtn) f7UndoBtn.disabled = !currentGame.rounds.length;
     const ranks = f7Ranks();
     const list = currentGame.players.map((p, idx) => ({ ...p, idx, rank: ranks[idx] }));
     if (!sortTurn) list.sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
@@ -1212,6 +1294,12 @@
       p.score = ccClamp(p.score);
       if (!CC_COLORS.some((c) => c.key === p.color)) p.color = ccFreeColor({ players: game.players.slice(0, i) }, -1, null);
     });
+    const CL = CARC();
+    if (CL) CL.carcNormalize(game);
+    else {
+      if (!Array.isArray(game.undoStack)) game.undoStack = [];
+      if (!Array.isArray(game.carcLog)) game.carcLog = [];
+    }
   }
   function ccLeaders() {
     if (!isCarc()) return [];
@@ -1310,7 +1398,10 @@
     const v = ccClamp(raw);
     if (el && raw !== '' && (String(v) !== raw)) el.value = String(v);
     if (el && final && v === 0) el.value = '';
-    currentGame.players[idx].score = v;
+    const CL = CARC();
+    // One undo step per typing session (input coalesces until change/blur), not per digit.
+    if (CL) CL.carcSetFinalScore(currentGame, idx, v, { coalesce: !final });
+    else currentGame.players[idx].score = v;
     persistActive();
     ccRefreshLeader();
   }
@@ -1354,8 +1445,28 @@
   function ccReset() {
     if (!isCarc()) return;
     if (currentGame.players.some((p) => p.score) && !confirm('Reset every score to 0?')) return;
-    currentGame.players.forEach((p) => { p.score = 0; });
+    const CL = CARC();
+    if (CL) CL.carcResetScores(currentGame);
+    else currentGame.players.forEach((p) => { p.score = 0; });
     persistActive(); renderCarc();
+  }
+  // Undo pill API. No game argument uses the open Carcassonne game, persists, and re-renders.
+  // carcUndo() -> { ok, entry, scores, remaining } or null when there is nothing to undo.
+  // carcCanUndo() -> boolean. One step reverts the last feature, turn, final-score entry, or reset.
+  function carcUndo(game) {
+    const g = (game && Array.isArray(game.players)) ? game : currentGame;
+    const CL = CARC();
+    if (!CL || !g || g.type !== 'carcassonne') return null;
+    const r = CL.carcUndo(g);
+    if (!r || !r.ok) return null;
+    if (g === currentGame) { persistActive(); renderCarc(); }
+    return r;
+  }
+  function carcCanUndo(game) {
+    const g = (game && Array.isArray(game.players)) ? game : currentGame;
+    const CL = CARC();
+    if (!CL || !g || g.type !== 'carcassonne') return false;
+    return CL.carcCanUndo(g) === true;
   }
 
   // ---------------- History ----------------
@@ -1404,7 +1515,7 @@
     }
     nzRenderRoster(lead);
     nzRenderScorer(false);
-    byId('nz-undo').disabled = !g.rounds.length;
+    const nzUndoBtn = byId('nz-undo'); if (nzUndoBtn) nzUndoBtn.disabled = !g.rounds.length;
     byId('nz-add-btn').textContent = teams ? '+ Team' : '+ Add';
     byId('nz-finish').classList.toggle('ready', lead.reachedTarget);
     const rt = byId('nz-rounds-toggle');
@@ -1723,7 +1834,7 @@
     const last = idx === cats.length - 1;
     byId('sw-btn-next').disabled = last;
     byId('sw-btn-next-label').textContent = last ? 'Last Category' : 'Next: ' + L.CATEGORY_META[cats[idx + 1]].label;
-    byId('sw-btn-undo').disabled = !(g.undoStack && g.undoStack.length);
+    const swUndoBtn = byId('sw-btn-undo'); if (swUndoBtn) swUndoBtn.disabled = !(g.undoStack && g.undoStack.length);
   }
   function swRenderLeaderboard() {
     const g = currentGame, ranked = SWL().swGetRankedPlayers(g), el = byId('sw-leaderboard');
@@ -1784,7 +1895,7 @@
       else if (cat === 'science') { const s = SWL().swComputeScience(p.science), pill = row.querySelector('.sw-sci-vp-pill'); if (pill) pill.textContent = `${s.vp} VP${s.isOverride ? ' · set' : ''}`; }
       else { const sub = row.querySelector('.sw-row-sub'); if (sub) sub.textContent = swRowSub(p); }
     }
-    byId('sw-btn-undo').disabled = !(g.undoStack && g.undoStack.length);
+    const swUndoBtn = byId('sw-btn-undo'); if (swUndoBtn) swUndoBtn.disabled = !(g.undoStack && g.undoStack.length);
     persistActive();
   }
   // One undo snapshot per typing session (focus → blur), not per keystroke
@@ -1897,7 +2008,7 @@
     rkRenderRoster();
     rkRenderScorer(false);
     rkRenderCalc();
-    const undo = byId('rk-undo'); undo.disabled = !g.rounds.length;
+    const undo = byId('rk-undo'); if (undo) undo.disabled = !g.rounds.length;
     const rb = byId('rk-rounds-btn').querySelector('span');
     if (rb) rb.textContent = g.rkLogOpen ? 'Hide' : `Rounds${g.rounds.length ? ' (' + g.rounds.length + ')' : ''}`;
     byId('rk-rounds-btn').setAttribute('aria-expanded', String(!!g.rkLogOpen));
@@ -2567,6 +2678,13 @@
       </div>`).join('') : '<div class="qw-history-empty">No turns recorded yet.</div>';
   }
   function qwCommit() { qwSync(); persistActive(); renderQwirkle(); }
+  // Went Out finishes into the shared Log sheet (Log game / Keep playing). Null-safe if the sheet is not loaded yet.
+  function openLogSheet() {
+    try {
+      if (typeof global.openEndGameModal === 'function') return global.openEndGameModal();
+    } catch (_) {}
+    return false;
+  }
   const QwirkleUI = {
     render: () => { if (isQw()) renderQwirkle(); },
     selectPlayer(i) { if (!isQw() || !currentGame.players[i]) return; qwEnsure(); currentGame.qwDraft.idx = i; qwMsg = ''; persistActive(); renderQwirkle(); },
@@ -2594,7 +2712,7 @@
       if (d.wentOut && q.tilesInBag) q.tilesInBag = 0;
       currentGame.qwDraft = qwFreshDraft(q.currentPlayerIndex); qwMsg = '';
       qwCommit();
-      if (q.isGameOver && typeof global.openEndGameModal === 'function') { try { global.openEndGameModal(); } catch (_) {} }
+      if (q.isGameOver) openLogSheet();
       return res;
     },
     undoTurn() {
@@ -2808,6 +2926,9 @@
 
   function renderHistory() {
     const el = byId('history-list');
+    // v27: the hybrid History list (v27_history_list.js) owns #history-list when it is loaded; classic list below is the fallback
+    const v27 = global.TallyItV27HistoryList;
+    if (v27 && typeof v27.render === 'function' && el) { try { if (v27.render(el) !== false) return; } catch (e) { console.warn('[v27] history list failed, showing the classic list:', e); } }
     renderHistoryFilter();
     const entries = historyEntries().filter((g) => historyFilter === 'all' || String(g.groupId || '') === historyFilter);
     if (!entries.length) { el.innerHTML = `<p class="small">${historyFilter === 'all' ? 'Nothing here yet.' : 'No games for this group yet.'}</p>`; return; }
@@ -2878,7 +2999,21 @@
       if (currentView === 'history') renderHistory();
       return true;
     },
-    refresh: () => { if (currentView === 'history') renderHistory(); }, refreshSocial: () => refreshSocial()
+    refresh: () => { if (currentView === 'history') renderHistory(); }, refreshSocial: () => refreshSocial(),
+    // v27: read-only helpers for the hybrid History list + the detail sheet's owner-only Delete (reuses deleteHistoryEntry and its confirm)
+    groups: () => {
+      const map = new Map((social.groups || []).map((g) => [String(g.id), g.name]));
+      history.forEach((h) => { if (h && h.groupId && !map.has(String(h.groupId))) map.set(String(h.groupId), h.groupName || 'Group'); });
+      return [...map].map(([id, name]) => ({ id, name }));
+    },
+    canDelete: (e) => {
+      if (!e) return false;
+      const by = e.createdBy || e.created_by || null, uid = currentUser ? String(currentUser.id) : null;
+      if (by) return !!(uid && String(by) === uid);
+      return history.some((h) => h && String(h.id || '') === String(e.id || ''));
+    },
+    deleteEntry: (gameId, sharedId) => deleteHistoryEntry(gameId, sharedId),
+    linkButton: (e) => (global.V24Link && e ? v24LinkButton(e) : '')
   };
 
   // ---------------- Social layer: you + friends + groups ----------------
@@ -3550,20 +3685,46 @@
   document.addEventListener('visibilitychange', maybeRefreshOnResume);
   global.addEventListener('focus', maybeRefreshOnResume);
 
+  // One dock entry per game type. Keys match currentGame.type / ScoreTracker.GAMES[].id.
+  function registerDockGames() {
+    const D = global.TallyDockUndo;
+    if (!D || typeof D.register !== 'function') return;
+    const mine = (type) => !!(currentGame && currentGame.type === type);
+    const reg = (type, can, run) => D.register(type, {
+      canUndo: () => mine(type) && can() === true,
+      undo: () => mine(type) && run() === true
+    });
+    reg('catan', () => currentGame.rounds.length > 0, () => undoLastRound() != null);
+    reg('flip7', () => currentGame.rounds.length > 0, () => f7Undo() != null);
+    reg('carcassonne', () => carcCanUndo() === true, () => { const r = carcUndo(); return !!(r && r.ok); });
+    reg('nertz', () => currentGame.rounds.length > 0, () => nzUndo() != null);
+    reg('rummikub', () => currentGame.rounds.length > 0, () => rkUndo() != null);
+    reg('7wonders', () => !!(currentGame.undoStack && currentGame.undoStack.length), () => { const r = swUndoAction(); return !!(r && r.ok); });
+    reg('hearts', () => !!((currentGame.hands || currentGame.rounds || []).length), () => { const r = HeartsUI.undoHand(); return !!(r && r.ok); });
+    reg('ohhell', () => currentGame.rounds.length > 0, () => { const r = OhHellUI.undoRound(); return !!(r && r.ok); });
+    reg('qwirkle', () => !!(((currentGame.qw && currentGame.qw.history) || []).length), () => QwirkleUI.undoTurn() != null);
+    reg('spoons', () => {
+      const st = SPL() && SPL().getState();
+      return !!(st && st.canUndo);
+    }, () => !!(global.SpoonsUI && global.SpoonsUI.undo() === true));
+    reg('other', () => (Array.isArray(currentGame.customUndo) && currentGame.customUndo.length > 0) || currentGame.rounds.length > 0, () => undoLastRound() != null);
+  }
+  registerDockGames();
+
   Object.assign(global, {
     onAuthReady, onAuthSignedOut, showView, selectGame, quickStart, togglePlayer, addPlayer, removePlayer, startGame, discardGame,
     pauseGame, resumeGame, v21BackToGames, v21DiscardSession, v21RenderActiveGames,
     openPad, setPadMode, closePad, flipToggle, updateGenericPreview, commitSimplePoints, commitGenericDetailed,
     selectCatanPlayer, catanStep, catanAction, resetCatanScores,
     f7Select, f7Toggle, f7SetMode, f7Num, f7Close, f7Confirm, f7Undo, f7ToggleSort, f7OpenSheet, f7CloseSheet, f7SetTarget, f7AddPlayer, f7ResetScores,
-    ccInput, ccKey, ccCycleColor, ccToggleColorPicker, ccPickColor, ccCloseColorPicker, ccShowAdd, ccHideAdd, ccAddPlayer, ccReset,
+    ccInput, ccKey, ccCycleColor, ccToggleColorPicker, ccPickColor, ccCloseColorPicker, ccShowAdd, ccHideAdd, ccAddPlayer, ccReset, carcUndo, carcCanUndo,
     nzSetMode: nzUiSetMode, nzStepNet, nzSetSign, nzSyncPreview, nzToggleGotNertz, nzConfirmRound, nzUndo,
     nzToggleHistory, nzOpenSheet, nzCloseSheet, nzUiSelect, nzUiToggleDeckPop, nzUiPickDeck, nzUiSaveTarget, nzUiAddPlayer, nzUiRemovePlayer, nzUiAddTeam,
     nzUiRemoveTeam, nzUiRenameTeam, nzUiAddPartner, nzUiRemovePartner, nzUiMovePartner,
     rkSelect, rkSetMode, rkSetSign, rkOnDeltaInput, rkStep, rkApplyJoker, rkConfirmRound, rkUndo, rkToggleHistory, rkAddPlayer, rkCycleColor, rkFinishGame,
     rkToggleCalc, rkCalcKey, rkCalcApply,
     swSelectCategory, swStepCategory, swStep, swSetVal, swSci, swSciOverride, swBeginEdit, swToggleExpansionsDrawer, swToggleExpansion, swUndo: swUndoAction, swFinishGame, renderSevenWonders,
-    undoLastRound, undoLastAction: undoLastRound, endGame, deleteGame, deleteHistoryEntry, HeartsUI, OhHellUI, renderHearts, renderOhHell, QwirkleUI, renderQwirkle, renderSpoons, v24HandlePendingClaim,
+    undoLastRound, undoLastAction: undoLastRound, customSetScore, customAddPlayer, endGame, deleteGame, deleteHistoryEntry, HeartsUI, OhHellUI, renderHearts, renderOhHell, QwirkleUI, renderQwirkle, renderSpoons, v24HandlePendingClaim,
     openDiceModal, closeDiceModal, rollVirtualDice, logPhysicalRoll, undoDiceRoll, resetDiceRolls, renderDiceUI,
     onAuthSignedIn: onAuthReady, removeSelf, addSelf, removeSetupFriend, toggleSetupFriend, includeFriendInNextGame, applyGroupPreset, clearSetupGroup,
     startGameWithGroup, saveDisplayName, sendFriendRequest, respondFriendRequest, removeFriend, openCreateGroup, toggleGroupModalFriend,

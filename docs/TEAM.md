@@ -1,12 +1,12 @@
 # TallyIt team, paths, and commands
 
-This is the repo document the shared TallyIt skills refer to. Keep paths and commands current here rather than in the skill bodies. Product: [TallyIt](https://tallyit.fun/game_tracker.html). GitHub: `Rand50/score-tracker`. Database: Supabase project `lezfdnqqfejqyxqwlcfg`. Admin authorization lives in `public.is_admin()`; do not spread credentials or inbox identifiers into new files.
+This is the repo document the shared TallyIt skills refer to. Keep paths and commands current here rather than in the skill bodies. Product: [TallyIt](https://tallyit.fun/game_tracker.html). GitHub: `Rand50/tallyit`. Database: Supabase project `lezfdnqqfejqyxqwlcfg`. Admin authorization lives in `public.is_admin()`; do not spread credentials or inbox identifiers into new files.
 
 Last updated: 2026-11-28 (America/Chicago).
 
 ## Source location
 
-- **Repo:** `Rand50/score-tracker` is the source of truth. App source is `v3/` (`v3/build.py`), backend tests and SQL scenarios are `tests/`, game-logic tests are `v3/tests/`, and the Playwright harness is `pwtest/`.
+- **Repo:** `Rand50/tallyit` is the source of truth. App source is `v3/` (`v3/build.py`), backend tests and SQL scenarios are `tests/`, game-logic tests are `v3/tests/`, and the Playwright harness is `pwtest/`.
 - **Deployed site:** GitHub Pages serves `main`. That branch still carries the built `game_tracker.html`, `sw.js`, and `assets/`. Sources can be ahead of the live build (v26.2 sources, v26.1 deploy). Only Release & QA merges and deploys: `python3 v3/build.py`, set `sw.js` `CACHE_NAME` to the `BUILD` string, and commit `game_tracker.html` plus `sw.js`.
 - Feature work is a branch and a pull request. Do not push to `main` directly. See `docs/CONTRIBUTING.md`.
 
@@ -65,6 +65,7 @@ node v3/tests/spoons_tests.js
 node v3/tests/v24_tests.js
 node v3/tests/v26_record_tools_tests.js
 node v3/tests/catan_board_tests.js
+node v3/tests/carcassonne_tests.js
 
 # Backend adapters
 node tests/v24_backend.test.js

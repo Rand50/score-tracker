@@ -57,8 +57,8 @@
   function confirmDelete() { closeDelete(); return typeof global.discardGame === 'function' ? global.discardGame() : false; }
   doc.addEventListener('keydown', function (e) { var m = byId('v262-del-modal'); if (e.key === 'Escape' && m && !m.hidden) closeDelete(); });
 
-  // ---- safe-area: the top inset is never guessed (v26.2). The app no longer uses black-translucent, so iOS owns the status bar and the
-  // top inset is 0 in new installs; old installs still report the real 62px through env(). The old 50px top fallback padding is gone
+  // ---- safe-area: the top inset is never guessed (v26.2). black-translucent is on (v26.2.1), so the page runs under the status bar and env() reports
+  // the real inset (62 on a Pro iPhone); v262_controls.css lifts content to the ~112px blur line from it. The old 50px top fallback padding stays gone
   // (it double-padded whenever the inset read 0). The bottom keeps its (zero) fallback variable for the home indicator. ----
   function safeAreaFallback() {
     root.style.setProperty('--tt-sab-fb', '0px');
@@ -69,7 +69,11 @@
   // which UI work must not edit, so the button is removed from the DOM as soon as the sheet renders (MutationObserver callbacks run
   // before paint, so it never shows). Only the button goes; discardGame() and the sheet's other controls are untouched.
   function stripF7Discard() { var d = byId('f7-opt-discard'); if (d && d.parentNode) d.parentNode.removeChild(d); }
+  // Qwirkle: engine.js writes 'Pass / Swap Tiles' or 'Add Turn' into #qw-btn-add and nothing else, so the theme reads the label to style the two
+  // states differently (outline = pass, filled = add). Style only; the click handler and the label are the engine's.
+  function qwCtaMode() { var b = byId('qw-btn-add'); if (!b) return; var m = /^\s*Pass/i.test(b.textContent) ? 'pass' : 'add'; if (b.getAttribute('data-mode') !== m) b.setAttribute('data-mode', m); }
   function init() {
+    var qwa = byId('qw-btn-add'); if (qwa) { new MutationObserver(qwCtaMode).observe(qwa, { childList: true, characterData: true, subtree: true }); qwCtaMode(); }
     var shell = byId('app-shell'); if (!shell || !byId('v262-ctl')) return;
     var f7s = byId('f7-sheet'); if (f7s) { new MutationObserver(stripF7Discard).observe(f7s, { childList: true, subtree: true }); stripF7Discard(); }
     var mo = new MutationObserver(schedule);
@@ -84,6 +88,6 @@
     global.addEventListener('resize', safeAreaFallback); global.addEventListener('orientationchange', safeAreaFallback);
     sync();
   }
-  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, measure: measure, stripF7Discard: stripF7Discard, safeAreaFallback: safeAreaFallback };
+  global.TallyItV262 = { leave: leave, log: log, askDelete: askDelete, closeDelete: closeDelete, confirmDelete: confirmDelete, sync: sync, measure: measure, stripF7Discard: stripF7Discard, qwCtaMode: qwCtaMode, safeAreaFallback: safeAreaFallback };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init); else init();
 })(window);

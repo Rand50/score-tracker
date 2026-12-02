@@ -59,7 +59,7 @@
     list.appendChild(e);
     $('sp-round').textContent = 'Round 1';
     $('sp-winner').hidden = true; $('sp-prompt').hidden = false;
-    ['sp-btn-undo', 'sp-btn-undo-top', 'sp-btn-finish'].forEach(function (id) { var b = $(id); if (b) b.disabled = true; });
+    var fin0 = $('sp-btn-finish'); if (fin0) fin0.disabled = true;
     $('sp-history-list').textContent = ''; $('sp-history-count').textContent = '0 rounds';
   }
 
@@ -103,9 +103,7 @@
     });
     lastOutId = null;
 
-    var undo = $('sp-btn-undo'), undoTop = $('sp-btn-undo-top'), fin = $('sp-btn-finish');
-    if (undo) undo.disabled = !st.canUndo;
-    if (undoTop) undoTop.disabled = !st.canUndo;
+    var fin = $('sp-btn-finish');
     if (fin) fin.disabled = !st.isGameOver;
 
     var hl = $('sp-history-list'); hl.textContent = '';
@@ -127,9 +125,12 @@
     try { lastOutId = id; A.knockOut(id); showMsg(''); }
     catch (e) { lastOutId = null; showMsg(e && e.message ? e.message : 'Could not knock that player out.'); }
   }
+  // Single undo path for both legacy buttons and the dock. One call reverses one knock-out.
   function undo() {
-    var A = api(); if (!A) return;
-    try { A.undo(); showMsg(''); } catch (e) { showMsg(e && e.message ? e.message : 'Nothing to undo.'); }
+    var A = api(); if (!A) return false;
+    var before = A.getState();
+    if (!before || !before.canUndo) return false;
+    try { A.undo(); showMsg(''); render(); return true; } catch (e) { showMsg(e && e.message ? e.message : 'Nothing to undo.'); return false; }
   }
   function finish() {
     var A = api(); if (!A) return;

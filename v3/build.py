@@ -2,7 +2,7 @@ import re, pathlib
 D = pathlib.Path(__file__).resolve().parent.parent
 V = D/'v3'
 auth = (D/'auth.html').read_text()
-BUILD = 'v26.2-dock-c-2026-11-28'
+BUILD = 'v28-sweep-2026-12-01'
 catan_css = re.sub(r'/\*.*?\*/', '', (V/'catan.css').read_text(), flags=re.S)
 # every rule must be scoped to body.theme-catan (keyframes excepted)
 flip7_css = re.sub(r'/\*.*?\*/', '', (V/'flip7.css').read_text(), flags=re.S)
@@ -20,6 +20,8 @@ check_scope(catan_css, 'body.theme-catan')
 check_scope(flip7_css, 'body.theme-flip7')
 carc_css = re.sub(r'/\*.*?\*/', '', (V/'carcassonne.css').read_text(), flags=re.S)
 check_scope(carc_css, 'body.theme-carcassonne')
+carc_logic = (V/'carcassonne_logic.js').read_text()
+assert 'global.CarcassonneLogic' in carc_logic and 'global.carcUndo' in carc_logic and 'global.carcCanUndo' in carc_logic
 nertz_css = re.sub(r'/\*.*?\*/', '', (V/'nertz.css').read_text(), flags=re.S)
 check_scope(nertz_css, 'body.theme-nertz')
 nertz_markup = re.sub(r'^<!--.*?-->\s*', '', (V/'nertz_markup.html').read_text(), flags=re.S)
@@ -38,7 +40,7 @@ check_scope(sw_css, 'body.theme-seven-wonders')
 sw_markup = re.sub(r'<!--.*?-->\s*', '', (V/'seven_wonders_markup.html').read_text(), flags=re.S).strip()
 assert sw_markup.startswith('<div id="sw-shell"') and sw_markup.count('id="sw-shell"') == 1
 for _id in ['sw-leaderboard', 'sw-cat-tabs', 'sw-cat-card', 'sw-cat-icon', 'sw-cat-title', 'sw-cat-hint', 'sw-cat-step', 'sw-player-rows', 'sw-btn-prev', 'sw-btn-next',
-            'sw-btn-next-label', 'sw-btn-undo', 'sw-btn-finish', 'sw-exp-toggle', 'sw-exp-bar', 'sw-exp-badge', 'sw-exp-leaders', 'sw-exp-cities', 'sw-exp-armada', 'sw-ico-laurel']:
+            'sw-btn-next-label', 'sw-btn-finish', 'sw-exp-toggle', 'sw-exp-bar', 'sw-exp-badge', 'sw-exp-leaders', 'sw-exp-cities', 'sw-exp-armada', 'sw-ico-laurel']:
     assert sw_markup.count('id="%s"' % _id) == 1, 'missing in #sw-shell: ' + _id
 sw_logic = (V/'seven_wonders_logic.js').read_text()
 assert 'global.SevenWondersLogic' in sw_logic
@@ -217,14 +219,14 @@ def v21_block(name):
 v21 = {n: v21_block(n) for n in ['FLOW_CHOOSE_HEADER', 'FLOW_SETUP_HEADER', 'FLOW_STICKY_CTA', 'ACTIVE_GAMES', 'END_GAME_MODAL']}
 for _id in ['v21-choose-header', 'v21-setup-header', 'v21-setup-game-name', 'btn-v21-change-game', 'v21-setup-spacer', 'v21-sticky-cta', 'v21-cta-meta', 'btn-v21-start-scoring',
             'v21-active-games-section', 'v21-active-games-count', 'v21-active-games-list', 'v21-end-game-modal', 'v21-end-game-title', 'v21-end-game-sub',
-            'btn-v21-end-save', 'btn-v21-end-pause', 'btn-v21-end-discard', 'btn-v21-end-cancel', 'v21-discard-title', 'v21-discard-desc']:
+            'btn-v21-end-save', 'btn-v21-end-cancel']:  # v28 (UI-009 A): Log sheet is two buttons, Log game and Keep playing
     assert sum(b.count('id="%s"' % _id) for b in v21.values()) == 1, 'v21 markup missing: ' + _id
 _resume = re.sub(r'^<!--.*?-->\s*', '', (V/'v21_resume_card.html').read_text(), flags=re.S).strip()
 assert _resume.startswith('<button id="btn-resume-game"') and 'id="home-resume-meta"' in _resume
 assert v21['ACTIVE_GAMES'].count('<div id="v21-active-games-list"') == 1
 v21['ACTIVE_GAMES'] = v21['ACTIVE_GAMES'].replace('<div id="v21-active-games-list"', _resume + '\n  <div id="v21-active-games-list"', 1)
 v21_sessions = (V/'multi_session.js').read_text(); assert 'global.TallyItSessions' in v21_sessions
-v21_ctrl = (V/'v21_controller.js').read_text(); assert 'global.TallyItV21' in v21_ctrl
+v21_ctrl = (V/'v21_controller.js').read_text(); assert 'global.TallyItV21' in v21_ctrl and 'global.TallyLogSheet' in v21_ctrl
 for _n, _t in [('markup', ''.join(v21.values())), ('css', v21_css), ('controller', v21_ctrl), ('sessions', v21_sessions)]:
     assert not _emoji.search(_t), 'emoji in v21 ' + _n
 # every game screen's Finish / End button must open the universal sheet
@@ -309,10 +311,10 @@ ht_markup = re.sub(r'<!--.*?-->\s*', '', (V/'hearts_markup.html').read_text(), f
 oh_markup = re.sub(r'<!--.*?-->\s*', '', (V/'ohhell_markup.html').read_text(), flags=re.S).strip()
 assert ht_markup.startswith('<div id="ht-shell"') and ht_markup.count('id="ht-shell"') == 1
 assert oh_markup.startswith('<div id="oh-shell"') and oh_markup.count('id="oh-shell"') == 1
-for _id in ['ht-btn-home', 'ht-btn-undo', 'ht-btn-end', 'ht-hand-label', 'ht-target-score', 'ht-pass-dir', 'ht-hand-status', 'ht-hearts-tally', 'ht-qs-status', 'ht-points-tally',
+for _id in ['ht-btn-home', 'ht-btn-end', 'ht-hand-label', 'ht-target-score', 'ht-pass-dir', 'ht-hand-status', 'ht-hearts-tally', 'ht-qs-status', 'ht-points-tally',
             'ht-player-rows', 'ht-qs-holder', 'ht-qs-toggle', 'ht-moon-btn', 'ht-moon-sub', 'ht-jd-banner', 'ht-jd-status', 'ht-error-msg', 'ht-btn-record', 'ht-history-drawer', 'ht-history-count', 'ht-history-list']:
     assert ht_markup.count('id="%s"' % _id) == 1, 'missing in #ht-shell: ' + _id
-for _id in ['oh-btn-home', 'oh-btn-undo', 'oh-btn-end', 'oh-round-label', 'oh-cards-dealt', 'oh-trump-btn', 'oh-trump-icon', 'oh-trump-name', 'oh-round-status', 'oh-bids-tally', 'oh-tricks-tally',
+for _id in ['oh-btn-home', 'oh-btn-end', 'oh-round-label', 'oh-cards-dealt', 'oh-trump-btn', 'oh-trump-icon', 'oh-trump-name', 'oh-round-status', 'oh-bids-tally', 'oh-tricks-tally',
             'oh-player-rows', 'oh-screw-card', 'oh-screw-sub', 'oh-screw-toggle', 'oh-bonus-card', 'oh-bonus-sub', 'oh-error-msg', 'oh-btn-score', 'oh-history-drawer', 'oh-history-count', 'oh-history-list']:
     assert oh_markup.count('id="%s"' % _id) == 1, 'missing in #oh-shell: ' + _id
 assert not _emoji.search(ht_markup) and not _emoji.search(oh_markup), 'emoji in v23 ledger markup'
@@ -328,7 +330,7 @@ check_scope(qw_css, 'body.theme-qwirkle')
 assert '@media' not in qw_css and not _emoji.search(qw_css), 'qwirkle.css must have zero @media and zero emojis'
 qw_markup = re.sub(r'<!--.*?-->\s*', '', (V/'qwirkle_markup.html').read_text(), flags=re.S).strip()
 assert qw_markup.startswith('<div id="qw-shell"') and qw_markup.count('id="qw-shell"') == 1
-for _id in ['qw-btn-home', 'qw-btn-undo', 'qw-btn-end', 'qw-turn-label', 'qw-bag', 'qw-bag-count', 'qw-player-cards', 'qw-turn-total', 'qw-turn-player', 'qw-turn-points',
+for _id in ['qw-btn-home', 'qw-btn-end', 'qw-turn-label', 'qw-bag', 'qw-bag-count', 'qw-player-cards', 'qw-turn-total', 'qw-turn-player', 'qw-turn-points',
             'qw-btn-clear', 'qw-chip-grid', 'qw-custom-input', 'qw-custom-add', 'qw-btn-qwirkle', 'qw-btn-wentout', 'qw-btn-add', 'qw-history-drawer', 'qw-history-count', 'qw-history-list',
             'qw-sh-circle', 'qw-sh-square', 'qw-sh-diamond', 'qw-sh-clover', 'qw-sh-star', 'qw-sh-burst']:
     assert qw_markup.count('id="%s"' % _id) == 1, 'missing in #qw-shell: ' + _id
@@ -362,7 +364,7 @@ check_scope(sp_css, 'body.theme-spoons')
 assert '@media' not in sp_css and not _emoji.search(sp_css), 'spoons.css must have zero @media and zero emojis'
 sp_markup = re.sub(r'<!--.*?-->\s*', '', (V/'spoons_markup.html').read_text(), flags=re.S).strip()
 assert sp_markup.startswith('<div id="sp-shell"') and sp_markup.count('id="sp-shell"') == 1
-for _id in ['sp-btn-home', 'sp-btn-undo', 'sp-btn-undo-top', 'sp-btn-end', 'sp-btn-history', 'sp-btn-finish', 'sp-round', 'sp-prompt', 'sp-winner', 'sp-win-name', 'sp-list', 'sp-history', 'sp-history-list']:
+for _id in ['sp-btn-home', 'sp-btn-end', 'sp-btn-history', 'sp-btn-finish', 'sp-round', 'sp-prompt', 'sp-winner', 'sp-win-name', 'sp-list', 'sp-history', 'sp-history-list']:
     assert sp_markup.count('id="%s"' % _id) == 1, 'missing in #sp-shell: ' + _id
 sp_logic = (V/'spoons_scoring.js').read_text(); assert 'global.TallyItSpoons' in sp_logic
 sp_js = (V/'spoons.js').read_text(); assert 'global.SpoonsUI' in sp_js
@@ -371,19 +373,21 @@ for _n, _t in [('markup', sp_markup), ('js', sp_js), ('logic', sp_logic), ('art'
 # Play-card art (v26.2: Rand's option C photo tile, 1260x1560 webp embedded in a 420x520 SVG wrapper (push_files is text-only; same trick as qwirkle.svg)): v3/assets/games/spoons.svg is the source; copy it next to the other game art
 (D/'assets/games').mkdir(parents=True, exist_ok=True)
 (D/'assets/games/spoons.svg').write_bytes((V/'assets/games/spoons.svg').read_bytes())
+dock_undo = (V/'dock_undo.js').read_text()
+assert 'TallyDockUndo' in dock_undo and "const EVENT_NAME = 'tally:undo-change'" in dock_undo
 html = (V/'shell.html').read_text()
 html = html.replace('__SP_CSS__', sp_css).replace('__SP_MARKUP__', sp_markup).replace('__SP_LOGIC__', sp_logic).replace('__SP_JS__', sp_js)
 html = html.replace('__BUILD__', BUILD).replace('__CATAN_CSS__', catan_css).replace('__FLIP7_CSS__', flip7_css).replace('__CARC_CSS__', carc_css) \
            .replace('__NERTZ_CSS__', nertz_css).replace('__NERTZ_MARKUP__', nertz_markup).replace('__NERTZ_LOGIC__', nertz_logic) \
            .replace('__RK_CSS__', rk_css).replace('__RK_MARKUP__', rk_markup).replace('__RK_LOGIC__', rk_logic) \
-           .replace('__SW_CSS__', sw_css).replace('__SW_MARKUP__', sw_markup).replace('__SW_LOGIC__', sw_logic) \
+           .replace('__SW_CSS__', sw_css).replace('__SW_MARKUP__', sw_markup).replace('__SW_LOGIC__', sw_logic).replace('__CARC_LOGIC__', carc_logic) \
            .replace('__HOME_CSS__', home_css).replace('__SOCIAL_CSS__', social_css).replace('__FRIENDS_QR_CSS__', fq_css) \
            .replace('__FRIENDS_VIEW__', fq_view).replace('__FRIENDS_MODALS__', fq_modals).replace('__QR_SVG__', qr_svg).replace('__QR_DECODER__', qr_decoder) \
            .replace('__SOCIAL_SCORING__', (V/'social_scoring.js').read_text()) \
            .replace('__SOCIAL_AUTH__', (V/'social_auth.js').read_text()) \
            .replace('__SOCIAL_UI__', (V/'social_ui.js').read_text()) \
            .replace('__DICE_CSS__', dice_css).replace('__DICE_TRIGGER__', dice_trigger).replace('__DICE_MODAL__', dice_modal) \
-           .replace('__DICE_LOGIC__', dice_logic).replace('__ENGINE__', (V/'engine.js').read_text()) \
+           .replace('__DICE_LOGIC__', dice_logic).replace('__ENGINE__', dock_undo + '\n' + (V/'engine.js').read_text()) \
            .replace('__V20_CSS__', v20_css).replace('__V20_REQ_TRIGGER__', v20['REQUEST_GAME_TRIGGER']).replace('__V20_VAR_BAR__', v20['VARIATION_BAR']) \
            .replace('__V20_ADMIN_TRIGGER__', v20['ADMIN_TRIGGER']).replace('__V20_FS_TRIGGER__', v20['FULLSCREEN_TRIGGER']).replace('__V20_ADMIN_SCREEN__', v20['ADMIN_SCREEN']) \
            .replace('__V20_REQ_MODAL__', v20['REQUEST_GAME_MODAL']).replace('__V20_VAR_MODAL__', v20['VARIATIONS_MODAL']).replace('__V20_IOS_POPOVER__', v20['IOS_FULLSCREEN_POPOVER']) \
@@ -549,3 +553,95 @@ if 'id="v262-controls-css"' not in html:
 assert 'viewport-fit=cover' in html
 (D/'game_tracker.html').write_text(html)
 print('v262 controls ok', len(html))
+
+# ---- v27 hybrid History list (mini scorecards in each game's palette, date groups, search + multi-select game strip,
+# Filter sheet/popover with date/player/group). Engine renderHistory() delegates to window.TallyItV27HistoryList when present;
+# Delete + Link players moved into the v26 detail sheet (owner-only). Inlined after the v26.2 block. ----
+_v27_css = re.sub(r'/\*.*?\*/', '', (V/'v27_history_list.css').read_text(), flags=re.S)
+_v27_th = re.sub(r'/\*.*?\*/', '', (V/'v27_history_list_themes.css').read_text(), flags=re.S)
+_v27_js = (V/'v27_history_list.js').read_text(); assert 'global.TallyItV27HistoryList' in _v27_js
+if re.search(r'theme-|@media|@container|@supports', _v27_css): raise SystemExit('v27_history_list.css must stay neutral: no theme-*, @media, @container or @supports')
+if re.search(r'@media|@container|@supports', _v27_th): raise SystemExit('v27_history_list_themes.css: no @media')
+def _v27_selectors(css):
+    depth, out = 0, []
+    for m in re.finditer(r'([^{}]*)([{}])', css):
+        sel, br = m.group(1).strip(), m.group(2)
+        if br == '{':
+            if depth == 0: out += [p.strip() for p in sel.split(',') if p.strip()]
+            depth += 1
+        else: depth -= 1
+    return out
+for _s in _v27_selectors(_v27_css):   # no bare element selectors: every compound starts with . # [ : or *
+    for _c in re.split(r'\s*[>+~]\s*|\s+', _s):
+        if _c and not re.match(r'[.#\[:*]', _c): raise SystemExit('v27_history_list.css: bare element selector: ' + _s)
+for _s in _v27_selectors(_v27_th):
+    if not (_s.startswith('.v27-hl-card[data-game="') or re.match(r'body\.theme-[a-z0-9-]+ \.v26-hist-sheet$', _s)):
+        raise SystemExit('v27_history_list_themes.css: unexpected selector ' + _s)
+for _n, _t in [('css', _v27_css), ('themes', _v27_th), ('js', _v27_js)]:
+    assert not _emoji.search(_t), 'emoji in v27 history list ' + _n
+if 'id="v27-history-list-css"' not in html:
+    html = html.replace('</head>', '<style id="v27-history-list-css">\n' + _v27_css + '\n' + _v27_th + '\n</style>\n</head>', 1)
+    html = html.replace('</body>', '<script id="v27-history-list">\n' + _v27_js + '\n</script>\n</body>', 1)
+(D/'game_tracker.html').write_text(html)
+print('v27 history list ok', len(html))
+
+# ---- v27 Catan board generator (UI: v27_catan_board.{css,_themes.css,_markup.html,js}). Board logic = window.TallyItCatanBoard from
+# Score Tracker Scoring (v3/catan_board.js, from scoring/catan_board.js). The build fails if it is missing. ----
+def _v27cb_scope(css, ok):
+    _d = 0
+    for _m in re.finditer(r'([^{}]*)([{}])', css):
+        _s, _b = _m.group(1).strip(), _m.group(2)
+        if _b == '{':
+            if _d == 0:
+                for _p in _s.split(','):
+                    if not re.match(ok, _p.strip()): raise SystemExit('v27 catan board css unscoped: ' + _p.strip())
+            _d += 1
+        else: _d -= 1
+_v27cb_css = re.sub(r'/\*.*?\*/', '', (V/'v27_catan_board.css').read_text(), flags=re.S)
+_v27cb_th = re.sub(r'/\*.*?\*/', '', (V/'v27_catan_board_themes.css').read_text(), flags=re.S)
+if re.search(r'theme-|@media|@container|@supports', _v27cb_css): raise SystemExit('v27_catan_board.css must stay neutral: no theme-*, @media, @container or @supports')
+if re.search(r'@media|@container|@supports', _v27cb_th): raise SystemExit('v27_catan_board_themes.css: no @media')
+_v27cb_scope(_v27cb_css, r'^[.#]v27-cb-')
+_v27cb_scope(_v27cb_th, r'^body\.theme-catan ')
+_v27cb_mk = (V/'v27_catan_board_markup.html').read_text()
+_v27cb_js = (V/'v27_catan_board.js').read_text(); assert 'global.TallyItV27CatanBoard' in _v27cb_js
+_v27cb_logic_path = V/'catan_board.js'  # Score Tracker Scoring's module, copied verbatim (do not edit here)
+if not _v27cb_logic_path.exists(): raise SystemExit('v27 catan board: v3/catan_board.js (Scoring) is missing')
+_v27cb_logic = _v27cb_logic_path.read_text()
+assert 'global.TallyItCatanBoard = api' in _v27cb_logic and 'generateBoard' in _v27cb_logic and 'validateBoard' in _v27cb_logic, 'catan_board.js must define window.TallyItCatanBoard'
+_v27cb_logic_id = 'v27-catan-board-logic'
+for _n, _t in [('css', _v27cb_css), ('themes', _v27cb_th), ('markup', _v27cb_mk), ('js', _v27cb_js), ('logic', _v27cb_logic)]:
+    assert not _emoji.search(_t), 'emoji in v27 catan board ' + _n
+html = (D/'game_tracker.html').read_text()
+assert html.count('</head>') == 1 and html.count('</body>') == 1
+assert 'id="catan-dice-slot"' in html and 'id="v22-house-rules-wrap"' in html and 'id="version-select"' in html
+if 'id="v27-catan-board-css"' not in html:
+    html = html.replace('</head>', '<style id="v27-catan-board-css">\n' + _v27cb_css + '\n' + _v27cb_th + '\n</style>\n</head>', 1)
+    html = html.replace('</body>', _v27cb_mk + '\n<script id="' + _v27cb_logic_id + '">\n' + _v27cb_logic + '\n</script>\n<script id="v27-catan-board">\n' + _v27cb_js + '\n</script>\n</body>', 1)
+(D/'game_tracker.html').write_text(html)
+print('v27 catan board ok', len(html))
+
+# ---- v28 sweep fixes (UI): Rand's picks 2026-11-30 (dock Undo slot, sheets hide dock + nav, shared nav structure, 560 column,
+# 44px targets, themed in-app dialogs, Log sheet A, Friends B). CSS goes last in <head> so it settles the cascade; the hooks module
+# (v28_hooks.js) is the only place that calls Scoring's TallyDockUndo / TallyLogSheet. Per-game rules in v28_sweep.css start with
+# body.theme-<game> or #setup-screen.setup-theme-<game>. ----
+_v28_css = (V/'v28_sweep.css').read_text()
+_v28_hooks = (V/'v28_hooks.js').read_text(); assert 'global.TallyItV28Hooks' in _v28_hooks
+_v28_js = (V/'v28_sweep.js').read_text(); assert 'global.TallyItV28' in _v28_js
+for _n, _t in [('css', _v28_css), ('hooks', _v28_hooks), ('js', _v28_js)]:
+    assert not _emoji.search(_t), 'emoji in v28 ' + _n
+if re.search(r'backdrop-filter\s*:\s*(?!none)', re.sub(r'/\*.*?\*/', '', _v28_css, flags=re.S)): raise SystemExit('v28_sweep.css: no backdrop-filter')
+html = (D/'game_tracker.html').read_text()
+assert html.count('</head>') == 1 and html.rstrip().endswith('</html>')  # the v27 Catan markup comment mentions </body>, so the last one is the real tag
+if 'id="v28-sweep-css"' not in html:
+    _v28_css_out = re.sub(r'env\(safe-area-inset-top(?:,\s*0px)?\)', 'var(--tt-sat)', _v28_css)
+    _v28_css_out = re.sub(r'env\(safe-area-inset-bottom(?:,\s*0px)?\)', 'var(--tt-sab)', _v28_css_out)
+    html = html.replace('</head>', '<style id="v28-sweep-css">\n' + _v28_css_out + '\n</style>\n</head>', 1)
+    _bi = html.rindex('</body>')
+    html = html[:_bi] + '<script id="v28-hooks">\n' + _v28_hooks + '\n</script>\n<script id="v28-sweep">\n' + _v28_js + '\n</script>\n' + html[_bi:]
+assert html.count('id="v262-undo"') == 1 and html.count('id="v24-link-done"') == 1
+# v28 (UI-007 B): the dock is the only Undo; the old per-game Undo buttons are gone
+for _id in ['gen-undo', 'f7-undo', 'cc-undo', 'btn-undo', 'nz-undo', 'rk-undo', 'sw-btn-undo', 'ht-btn-undo', 'oh-btn-undo', 'qw-btn-undo', 'sp-btn-undo', 'sp-btn-undo-top']:
+    assert 'id="%s"' % _id not in html, 'old undo button still in markup: ' + _id
+(D/'game_tracker.html').write_text(html)
+print('v28 sweep ok', len(html))

@@ -1,7 +1,8 @@
-/* TallyIt v21 controller (window.TallyItV21): universal End / Leave Game sheet shared by EVERY game screen.
-   Save & Finish -> endGame() (History + leaderboards, session removed)
-   Keep Open (Pause) -> pauseGame() (stays in Home "In Progress")
-   End Without Recording -> 2-tap guard -> discardGame() (never touches History / saveData / shareFinishedGame) */
+/* TallyIt v21 controller (window.TallyItV21) and the Log sheet (window.TallyLogSheet).
+   Log game -> endGame() (the previous Save & Finish path: History + leaderboards, session removed)
+   Keep playing -> close the sheet only; the open game is not saved, paused, discarded, or undone
+   Leave and Delete stay on the dock. The old Keep Open / End Without Recording handlers remain
+   null-safe for markup that still has those buttons. */
 (function (global) {
   'use strict';
   const byId = (id) => document.getElementById(id);
@@ -50,37 +51,51 @@
     const first = byId('btn-v21-end-save'); if (first && first.focus) { try { first.focus({ preventScroll: true }); } catch (_) {} }
     return true;
   }
-  function closeEndGameModal() {
+  function closeSheetDom() {
     const m = byId('v21-end-game-modal');
     resetDiscard();
     setHidden(m, true);
-    document.documentElement.classList.remove('v21-sheet-open');
+    if (document.documentElement) document.documentElement.classList.remove('v21-sheet-open');
     if (lastFocus && lastFocus.isConnected && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (_) {} }
     lastFocus = null;
   }
-  function v21ConfirmSaveAndFinish() {
-    lastFocus = null; closeEndGameModal();
+  // Log game: the previous Save & Finish path (close the sheet, then endGame()). Record shape is endGame's.
+  function logGame() {
+    lastFocus = null;
+    closeSheetDom();
     return typeof global.endGame === 'function' ? global.endGame() : null;
   }
+  // Keep playing: close the sheet and leave the open game completely untouched.
+  function keepPlaying() {
+    closeSheetDom();
+    return true;
+  }
+  function closeEndGameModal() { return keepPlaying(); }
+  function v21ConfirmSaveAndFinish() {
+    const sheet = global.TallyLogSheet;
+    return sheet && typeof sheet.logGame === 'function' ? sheet.logGame() : logGame();
+  }
   function v21KeepOpenAndLeave() {
-    lastFocus = null; closeEndGameModal();
+    lastFocus = null; closeSheetDom();
     return typeof global.pauseGame === 'function' ? global.pauseGame() : null;
   }
   function v21DiscardWithoutSaving() {
     const b = byId('btn-v21-end-discard');
-    if (b && b.dataset.confirmStep !== '1') {
+    if (!b) return false;
+    if (b.dataset.confirmStep !== '1') {
       b.dataset.confirmStep = '1'; b.classList.add('is-confirming');
       const t = byId('v21-discard-title'), d = byId('v21-discard-desc');
       if (t) t.textContent = CONFIRM_TITLE; if (d) d.textContent = CONFIRM_DESC;
       clearTimeout(confirmTimer); confirmTimer = setTimeout(resetDiscard, 4000);
       return false;
     }
-    lastFocus = null; closeEndGameModal();
+    lastFocus = null; closeSheetDom();
     return typeof global.discardGame === 'function' ? global.discardGame() : false;
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) closeEndGameModal(); });
 
   const api = { openEndGameModal, closeEndGameModal, v21ConfirmSaveAndFinish, v21KeepOpenAndLeave, v21DiscardWithoutSaving, isEndGameModalOpen: isOpen };
   global.TallyItV21 = api;
+  global.TallyLogSheet = { logGame: logGame, keepPlaying: keepPlaying };
   Object.assign(global, { openEndGameModal, closeEndGameModal, v21ConfirmSaveAndFinish, v21KeepOpenAndLeave, v21DiscardWithoutSaving });
 })(window);

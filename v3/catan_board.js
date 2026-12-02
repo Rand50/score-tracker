@@ -23,12 +23,11 @@
    - Perimeter edge k of a hex joins corner k and k+1 (corner angle -90 + 60k, clockwise on screen).
      Perimeter edges are ordered clockwise starting at the NW edge of hex 0 (edge index 0).
    - HARBOR SLOTS (perimeter edge indices; 1 harbor per edge, shown outside the coast):
-       base 3-4: [0,3,7,10,13,17,20,23,27]  (30 edges; 3-fold symmetric rhythm 3,4,3 | 3,4,3 | 3,4,3),
-                 measured from the ship positions on the frame in the base rules, Illustration R.
-       ext  5-6: [0,3,7,12,15,17,21,24,27,29,33] (38 edges; gaps 3,4,5,3,2,4,3,3,2,4,5), traced from the
-                 11 ships on the extension frame in Illustration A. Which TYPE sits on which slot is random
-                 (the rules say so); the slot positions are traced by eye from a printed illustration, so
-                 treat them as +-1 edge accurate.
+       base 3-4: [0,3,7,10,13,17,20,23,27]  (30 edges; 3-fold symmetric rhythm 3,4,3 | 3,4,3 | 3,4,3).
+                 Agrees with Catanatron BASE_MAP_TEMPLATE and JSettlers2 SOCBoard4p.
+       ext  5-6: [0,3,7,10,14,17,21,24,28,31,34] (38 edges). JSettlers2 SOCBoard6p
+                 port facings, clockwise from the upper-left hex. Edge 31 is the W edge of hex 12.
+                 Edge 5 is not a slot. Which TYPE sits on which slot is random (the rules say so).
 
    RULES BY MODE (see RULES)
    - random   : the Almanac's "fully random" method: no 6/8 adjacent (6-6, 8-8, 6-8) and no two equal
@@ -67,7 +66,7 @@
       resources: { wood: 6, sheep: 6, wheat: 6, brick: 5, ore: 5, desert: 2 },
       tokens: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
       harbors: { any: 5, wood: 1, sheep: 2, wheat: 1, brick: 1, ore: 1 },
-      harborEdges: [0, 3, 7, 12, 15, 17, 21, 24, 27, 29, 33]
+      harborEdges: [0, 3, 7, 10, 14, 17, 21, 24, 28, 31, 34]
     }
   };
 
