@@ -543,6 +543,75 @@
   }
 
   // ---------------- Ranking & Official Tiebreaker ----------------
+  // A coin count is missing (null) when the field is absent or not a number.
+  // Zero is a real count. Category `scores.treasury` is the raw coin ledger.
+  function swReadCoin(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function swCoinsFromScores(scores) {
+    if (!scores || typeof scores !== 'object') return null;
+    if (!Object.prototype.hasOwnProperty.call(scores, 'treasury')) return null;
+    return swReadCoin(scores.treasury);
+  }
+
+  function swCoinValue(player) {
+    if (!player || typeof player !== 'object') return null;
+    const meta = player.meta && typeof player.meta === 'object' ? player.meta : null;
+    const found = [
+      swCoinsFromScores(player.scores),
+      swCoinsFromScores(meta && meta.scores),
+      swReadCoin(player.tiebreakCoins),
+      swReadCoin(player.coins),
+      swReadCoin(meta && meta.tiebreakCoins),
+      swReadCoin(meta && meta.coins)
+    ];
+    for (let i = 0; i < found.length; i++) {
+      if (found[i] !== null) return found[i];
+    }
+    return null;
+  }
+
+  /**
+   * Winner indices for a finished 7 Wonders result.
+   * Highest `score` wins. If several share that score and every one of them
+   * has a numeric coin count, the most coins win. If coin data is missing
+   * for any player in the tie, they share the victory.
+   * Indices point at `players` (not at a sorted copy).
+   */
+  function swScoreRows(players) {
+    const list = Array.isArray(players) ? players : [];
+    return list.map((p, index) => ({
+      index,
+      score: Number(p && p.score) || 0,
+      coins: swCoinValue(p)
+    }));
+  }
+
+  function swWinnerIndices(players) {
+    const rows = swScoreRows(players);
+    if (!rows.length) return [];
+    const best = Math.max.apply(null, rows.map((r) => r.score));
+    const top = rows.filter((r) => r.score === best);
+    if (!top.every((r) => r.coins !== null)) return top.map((r) => r.index);
+    const bestCoins = Math.max.apply(null, top.map((r) => r.coins));
+    return top.filter((r) => r.coins === bestCoins).map((r) => r.index);
+  }
+
+  // True when the official rule can be applied: a unique high score, or a
+  // top-score tie where every tied player has a numeric coin count.
+  // A tie with any missing coin count is not recomputed on read.
+  function swTopTieCoinsComplete(players) {
+    const rows = swScoreRows(players);
+    if (!rows.length) return true;
+    const best = Math.max.apply(null, rows.map((r) => r.score));
+    const top = rows.filter((r) => r.score === best);
+    if (top.length < 2) return true;
+    return top.every((r) => r.coins !== null);
+  }
+
   /**
    * Ranks players by:
    *   1. Highest total VP (`score`)
@@ -570,6 +639,8 @@
       };
     });
 
+    const winnerIdx = new Set(swWinnerIndices(list));
+
     list.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       if (b.coins !== a.coins) return b.coins - a.coins;
@@ -589,7 +660,7 @@
         }
       }
       entry.rank = currentRank;
-      entry.isWinner = currentRank === 1;
+      entry.isWinner = winnerIdx.has(entry.playerIdx);
       entry.wonByTiebreaker = Boolean(
         entry.isWinner &&
         tiedAtTopVp &&
@@ -700,6 +771,9 @@
     swSetScienceOverride,
     swToggleExpansion,
     swUndo,
+    swCoinValue,
+    swWinnerIndices,
+    swTopTieCoinsComplete,
     swGetRankedPlayers,
     swBuildFinishPayload
   };

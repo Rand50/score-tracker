@@ -16,6 +16,7 @@ Source: Score Tracker Manager memory, handed over 2026-11-28. Newest decisions g
 - 2026-11-28: History list is hybrid: B mini scorecards in each game's palette, A date grouping, C search + multi-select game strip, Filter sheet (date presets/custom, player, group); Delete moves into detail view as owner-only with confirm; Linked comes off the rows.
 - 2026-11-28: Every game has identical leave / log-save / delete controls. Every screen clears the iPhone 18 Pro safe area in the Home Screen web app. No blur behind text or controls.
 - 2026-11-28: Anti-slop principle: every UI element needs a reason to exist and a reason for where it sits. Personality (official art, game palettes) counts as a reason.
+- 2026-11-28: Score Tracker Manager: On read, recompute a 7 Wonders winner only when every player in the top score tie has a numeric coin count; otherwise keep the stored is_winner flags and winner string. Official rule still applies on save and on edit when coin data is complete. Duplicate-name payload match is by seat_order / payload index first.
 
 ## Standing release rules
 - Check every change on every game and screen at phone, tablet and desktop; iPhone 3x sharpness; no sideways scroll.

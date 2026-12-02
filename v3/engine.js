@@ -3591,12 +3591,20 @@
 
   // ----- Shared games + merged personal history -----
   function adaptShared(g) {
+    const swMeta = (p) => {
+      const meta = { ...(p && p.meta && typeof p.meta === 'object' ? p.meta : {}) };
+      if (p && p.coins != null && p.coins !== '') meta.coins = p.coins;
+      if (p && p.tiebreakCoins != null && p.tiebreakCoins !== '') meta.tiebreakCoins = p.tiebreakCoins;
+      if (p && p.scores && typeof p.scores === 'object' && !meta.scores) meta.scores = p.scores;
+      return meta;
+    };
     return {
       id: g.id, game_type: g.type, variant: g.version || null, group_id: g.group_id || null, group_name: g.group_name || null,
       created_by: g.created_by || null, played_at: g.endTime || null, meta: g.meta || null,
       summary: { local_game_id: g.client_game_id || null, target: g.target ?? null, rounds: g.rounds || [], start_time: g.startTime || null },
+      ...(g.winner && !(g.meta && g.meta.mode === 'teams') ? { winner: g.winner } : {}),
       ...((g.meta && g.meta.mode === 'teams') && g.winner ? { winner_names: [g.winner] } : {}),
-      participants: (g.players || []).map((p) => ({ user_id: p.user_id || p.userId || null, display_name: p.name, score: p.score, is_winner: !!(p.is_winner ?? p.isWinner), meta: {},
+      participants: (g.players || []).map((p) => ({ user_id: p.user_id || p.userId || null, display_name: p.name, score: p.score, is_winner: !!(p.is_winner ?? p.isWinner), meta: swMeta(p),
         ...(Array.isArray(p.members) && p.members.length ? { members: p.members } : {}) }))
     };
   }

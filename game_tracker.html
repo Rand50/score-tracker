@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0c0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"> <!-- kept on purpose (v26.2.1): only black-translucent lets each game's background run under the status bar; iOS 26/27 then blurs the top ~112px, so every interactive element starts below that line (--tt-sat-c in v262_controls.css) -->
-<meta name="score-tracker-build" content="v28-sweep-2026-12-01">
+<meta name="score-tracker-build" content="v29-7w-tiebreak-2026-12-01">
 <meta name="apple-mobile-web-app-title" content="TallyIt">
 <title>TallyIt — Score Tracker</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
@@ -12948,7 +12948,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 </style>
 </head>
 <body>
-<!-- Build: v28-sweep-2026-12-01 -->
+<!-- Build: v29-7w-tiebreak-2026-12-01 -->
 
 <!-- Login: starts hidden until getSession() resolves -->
 <section id="login-view" class="auth-hidden" hidden aria-label="Sign in to TallyIt">
@@ -15812,7 +15812,25 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
   // 2. Shared Game Record Serialization
   // =========================================================================
 
+  function sevenWondersApi() {
+    if (global.SevenWondersLogic && typeof global.SevenWondersLogic.swWinnerIndices === 'function') return global.SevenWondersLogic;
+    try {
+      if (typeof require === 'function') {
+        const api = require('./seven_wonders_logic.js');
+        if (api && typeof api.swWinnerIndices === 'function') return api;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function isSevenWondersType(gameType) {
+    const k = String(gameType || '').trim().toLowerCase();
+    return k === '7wonders' || k === 'seven_wonders' || k === 'seven-wonders' || k === '7_wonders';
+  }
+
   function extractTiebreakCoins(p) {
+    const SW = sevenWondersApi();
+    if (SW && typeof SW.swCoinValue === 'function') return SW.swCoinValue(p);
     if (!p || typeof p !== 'object') return null;
     const candidates = [
       p.tiebreakCoins,
@@ -15845,25 +15863,15 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
       if ((Number(p.score) || 0) === best) topIndices.push(idx);
     });
 
-    // Official 7 Wonders tiebreaker: highest raw Treasury coins breaks VP ties
-    const is7Wonders = meta.id === '7wonders' || meta.id === 'seven_wonders';
-    if (is7Wonders && topIndices.length > 1) {
-      const coinEntries = topIndices.map((idx) => ({
-        idx,
-        coins: extractTiebreakCoins(players[idx])
-      }));
-      if (coinEntries.some((e) => e.coins !== null)) {
-        const bestCoins = Math.max(...coinEntries.map((e) => (e.coins === null ? 0 : e.coins)));
-        topIndices = coinEntries
-          .filter((e) => (e.coins === null ? 0 : e.coins) === bestCoins)
-          .map((e) => e.idx);
-      } else {
-        // Coins not carried on this record (e.g. merged shared rows): honor the saved tiebreak winner flags
-        const flagged = topIndices.filter((idx) => {
-          const p = players[idx];
-          return Boolean(p && (p.is_winner === true || p.isWinner === true));
-        });
-        if (flagged.length && flagged.length < topIndices.length) topIndices = flagged;
+    // Official 7 Wonders rule for a new save: highest score, then most coins.
+    // A top-score tie with a missing coin count shares the win. Read paths do
+    // not call this to replace a stored winner unless swTopTieCoinsComplete.
+    const gameType = game.type || game.game_type;
+    const is7Wonders = isSevenWondersType(gameType) || meta.id === '7wonders' || meta.id === 'seven_wonders';
+    if (is7Wonders) {
+      const SW = sevenWondersApi();
+      if (SW) {
+        topIndices = SW.swWinnerIndices(players);
       }
     }
 
@@ -16027,14 +16035,15 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
       if (gameType === 'catan' && pMeta.breakdown) out.breakdown = { ...emptyCatanBreakdown(), ...pMeta.breakdown };
       if (gameType === 'flip7' && pMeta.flip7Count !== undefined) out.flip7Count = Number(pMeta.flip7Count) || 0;
       if (gameType === 'carcassonne' && pMeta.color) out.color = pMeta.color;
-      if (gameType === '7wonders' || gameType === 'seven_wonders') {
-        const tbCoins = extractTiebreakCoins({ meta: pMeta });
+      if (gameType === '7wonders' || gameType === 'seven_wonders' || gameType === 'seven-wonders' || gameType === '7_wonders') {
+        const tbCoins = extractTiebreakCoins(Object.assign({}, p, { meta: pMeta }));
         if (tbCoins !== null) {
           out.tiebreakCoins = tbCoins;
           out.coins = tbCoins;
         }
         if (pMeta.wonder) out.wonder = pMeta.wonder;
         if (pMeta.scores) out.scores = pMeta.scores;
+        else if (p && p.scores) out.scores = p.scores;
         if (pMeta.science) out.science = pMeta.science;
       }
       // Team rows (e.g. Nertz partners) keep their members for display + per-partner leaderboard credit
@@ -16046,9 +16055,39 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
       return out;
     });
 
-    const winnerNames = Array.isArray(raw.winner_names) && raw.winner_names.length
-      ? raw.winner_names
-      : players.filter((p) => p.isWinner).map((p) => p.name);
+    if (isSevenWondersType(gameType)) {
+      const SW = sevenWondersApi();
+      const complete = !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players));
+      if (complete) {
+        const idxs = new Set(SW.swWinnerIndices(players));
+        players.forEach((pl, i) => { pl.isWinner = idxs.has(i); });
+      }
+    }
+
+    let winnerNames;
+    let winnerText;
+    if (isSevenWondersType(gameType)) {
+      const SW = sevenWondersApi();
+      const complete = !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players));
+      if (complete) {
+        winnerNames = players.filter((p) => p.isWinner).map((p) => p.name);
+        winnerText = winnerNames.join(', ');
+      } else if (typeof raw.winner === 'string' && raw.winner.trim()) {
+        winnerText = raw.winner;
+        winnerNames = raw.winner.split(',').map((s) => s.trim()).filter(Boolean);
+      } else if (Array.isArray(raw.winner_names) && raw.winner_names.length) {
+        winnerNames = raw.winner_names.slice();
+        winnerText = winnerNames.join(', ');
+      } else {
+        winnerNames = players.filter((p) => p.isWinner).map((p) => p.name);
+        winnerText = winnerNames.join(', ');
+      }
+    } else {
+      winnerNames = Array.isArray(raw.winner_names) && raw.winner_names.length
+        ? raw.winner_names
+        : players.filter((p) => p.isWinner).map((p) => p.name);
+      winnerText = winnerNames.join(', ');
+    }
 
     const endTime = raw.played_at || summary.end_time || raw.endTime || raw.created_at || null;
     const myEntry = currentUserId
@@ -16070,7 +16109,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
       startTime: summary.start_time || endTime,
       endTime,
       playedAt: endTime,
-      winner: winnerNames.join(', '),
+      winner: winnerText,
       winnerNames,
       players,
       meta: raw.meta || summary.meta || null,
@@ -16085,11 +16124,16 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
     if (!raw || typeof raw !== 'object') return null;
     const gameType = String(raw.type || raw.game_type || 'other').toLowerCase();
     const meta = gameMeta(gameType);
-    const { winnerIndices, winnerNames } = computeWinnersForGame(raw);
+    const is7 = isSevenWondersType(gameType);
+    const SW = sevenWondersApi();
+    const rawPlayers = Array.isArray(raw.players) ? raw.players : [];
+    const complete = !is7 || !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(rawPlayers));
+    const computed = complete ? computeWinnersForGame(raw) : null;
 
-    const players = (Array.isArray(raw.players) ? raw.players : []).map((p, idx) => {
+    const players = rawPlayers.map((p, idx) => {
       const userId = extractUserId(p, false);
       const name = typeof p === 'string' ? cleanName(p) : (extractProfileName(p) || 'Player');
+      const storedWin = Boolean(p && (typeof p.is_winner === 'boolean' ? p.is_winner : p.isWinner));
       return {
         ...(typeof p === 'object' && p ? p : {}),
         name,
@@ -16097,7 +16141,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
         isSelf: Boolean((p && p.isSelf) || (currentUserId && userId && userId === currentUserId)),
         isGuest: !userId,
         score: Number(p && p.score) || 0,
-        isWinner: winnerIndices.has(idx)
+        isWinner: computed ? computed.winnerIndices.has(idx) : storedWin
       };
     });
 
@@ -16105,6 +16149,21 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
     const myEntry = currentUserId
       ? players.find((p) => p.userId === currentUserId || p.isSelf) || null
       : null;
+    let winnerNames;
+    let winnerText;
+    if (!complete && typeof raw.winner === 'string' && raw.winner.trim()) {
+      winnerText = raw.winner;
+      winnerNames = raw.winner.split(',').map((s) => s.trim()).filter(Boolean);
+    } else if (!complete && Array.isArray(raw.winnerNames) && raw.winnerNames.length) {
+      winnerNames = raw.winnerNames.slice();
+      winnerText = winnerNames.join(', ');
+    } else if (computed) {
+      winnerNames = computed.winnerNames;
+      winnerText = winnerNames.join(', ');
+    } else {
+      winnerNames = players.filter((p) => p.isWinner).map((p) => p.name);
+      winnerText = winnerNames.join(', ');
+    }
 
     return {
       ...raw,
@@ -16122,7 +16181,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
       startTime: raw.startTime || endTime,
       endTime,
       playedAt: endTime,
-      winner: raw.winner || winnerNames.join(', '),
+      winner: winnerText,
       winnerNames,
       players,
       rounds: Array.isArray(raw.rounds) ? raw.rounds : [],
@@ -16310,19 +16369,33 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
       if (!players.length) continue;
 
       const meta = gameMeta(game.type);
+      const is7 = isSevenWondersType(game.type);
+      const SW = sevenWondersApi();
+      const complete = !is7 || !!(SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players));
       const hasExplicitWinners = players.some((p) => p.isWinner === true);
-      const fallbackWinners = hasExplicitWinners ? null : computeWinnersForGame(game).winnerIndices;
+      // Incomplete 7 Wonders ties keep stored flags. Do not fill a missing
+      // winner by sharing the score tie.
+      const fallbackWinners = (!hasExplicitWinners && complete) ? computeWinnersForGame(game).winnerIndices : null;
 
       // Team rows (e.g. Nertz partners) credit every member; dedupe so a person counts once per game.
       const credited = new Set();
       players.forEach((p, idx) => {
         const score = Number(p.score) || 0;
-        const won = hasExplicitWinners ? Boolean(p.isWinner) : fallbackWinners.has(idx);
+        const won = fallbackWinners ? fallbackWinners.has(idx) : Boolean(p.isWinner);
         const targets = Array.isArray(p.members) && p.members.length ? p.members : [p];
         targets.forEach((m) => {
           const mp = normalizeParticipant(m, {}) || { name: cleanName(m && m.name) || 'Player', userId: null };
           const key = mp.userId ? 'id:' + mp.userId : 'name:' + cleanName(mp.name).toLowerCase();
-          if (credited.has(key)) return;
+          if (credited.has(key)) {
+            // A later seat with the same name can be the one who won (duplicate
+            // 7 Wonders names). Count that win once; do not add a second win.
+            if (won) {
+              const bucket = ensureBucket(mp.name, mp.userId);
+              const last = bucket.recentForm[bucket.recentForm.length - 1];
+              if (last === 'L') { bucket.recentForm[bucket.recentForm.length - 1] = 'W'; bucket.wins += 1; }
+            }
+            return;
+          }
           credited.add(key);
           const bucket = ensureBucket(mp.name, mp.userId);
 
@@ -17361,6 +17434,57 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
   // ---------------------------------------------------------------------------
   // 4. Shared Games & History (Backwards-compatible with score_history)
   // ---------------------------------------------------------------------------
+  function isSevenWondersType(gameType) {
+    const k = String(gameType || '').trim().toLowerCase();
+    return k === '7wonders' || k === 'seven_wonders' || k === 'seven-wonders' || k === '7_wonders';
+  }
+
+  // Score, then coins. Returns null when the scoring module is not loaded yet.
+  function sevenWondersWinnerSet(players) {
+    const SW = global.SevenWondersLogic;
+    if (!SW || typeof SW.swWinnerIndices !== 'function') return null;
+    try { return new Set(SW.swWinnerIndices(players || [])); } catch (e) { return null; }
+  }
+
+  function applySevenWondersWinners(players, gameType) {
+    if (!isSevenWondersType(gameType)) return null;
+    const winners = sevenWondersWinnerSet(players);
+    if (!winners) return null;
+    (players || []).forEach((p, i) => {
+      const win = winners.has(i);
+      p.is_winner = win;
+      p.isWinner = win;
+    });
+    return (players || []).filter((p) => p.is_winner).map((p) => String(p.name || p.display_name || 'Player').trim()).filter(Boolean).join(', ');
+  }
+
+  function payloadPlayerName(pl) {
+    return String((pl && (pl.name || pl.display_name)) || '').trim().toLowerCase();
+  }
+
+  // Seat order is payload.players order. Prefer that index when the names match
+  // so two players with the same name keep their own coin counts. Name search
+  // runs only when the names at that index differ (or the slot is missing),
+  // and each payload player is used once.
+  function matchPayloadPlayer(payloadPlayers, used, participant, idx) {
+    const wanted = String((participant && participant.display_name) || '').trim().toLowerCase();
+    const at = idx < payloadPlayers.length ? payloadPlayers[idx] : undefined;
+    const atName = at ? payloadPlayerName(at) : null;
+    const idxFree = !!at && !used.has(idx);
+    let srcIndex = -1;
+    if (idxFree && atName === wanted) {
+      srcIndex = idx;
+    } else if (!at || atName !== wanted) {
+      for (let i = 0; i < payloadPlayers.length; i++) {
+        if (used.has(i)) continue;
+        if (payloadPlayers[i] && payloadPlayerName(payloadPlayers[i]) === wanted) { srcIndex = i; break; }
+      }
+      if (srcIndex < 0 && idxFree) srcIndex = idx;
+    }
+    if (srcIndex >= 0) used.add(srcIndex);
+    return srcIndex >= 0 ? (payloadPlayers[srcIndex] || {}) : {};
+  }
+
   function normalizeGameRow(row, groupMap, profileMap) {
     const payload = (row && row.payload) || {};
     const participants = Array.isArray(row.game_participants)
@@ -17373,12 +17497,27 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
       (payload.meta && payload.meta.mode === 'teams') ||
       (Array.isArray(payload.players) && payload.players.some((pl) => pl && Array.isArray(pl.members) && pl.members.length))
     );
-    const expandedParticipants = participants.map((p) => ({
-      name: p.display_name,
-      score: Number(p.score) || 0,
-      user_id: p.user_id || null,
-      is_winner: !!p.is_winner
-    }));
+    const payloadPlayers = Array.isArray(payload.players) ? payload.players : [];
+    const usedPayload = new Set();
+    const expandedParticipants = participants.map((p, idx) => {
+      const src = matchPayloadPlayer(payloadPlayers, usedPayload, p, idx);
+      const row = {
+        name: p.display_name,
+        score: Number(p.score) || 0,
+        user_id: p.user_id || null,
+        is_winner: !!p.is_winner
+      };
+      if (src.scores && typeof src.scores === 'object') row.scores = src.scores;
+      if (src.science && typeof src.science === 'object') row.science = src.science;
+      if (src.coins != null && src.coins !== '') row.coins = src.coins;
+      if (src.tiebreakCoins != null && src.tiebreakCoins !== '') row.tiebreakCoins = src.tiebreakCoins;
+      const meta = src.meta && typeof src.meta === 'object' ? { ...src.meta } : {};
+      if (row.coins != null) meta.coins = row.coins;
+      if (row.tiebreakCoins != null) meta.tiebreakCoins = row.tiebreakCoins;
+      if (row.scores) meta.scores = row.scores;
+      if (Object.keys(meta).length) row.meta = meta;
+      return row;
+    });
     const players = isTeamMode && Array.isArray(payload.players) && payload.players.length
       ? payload.players
       : expandedParticipants.length
@@ -17389,15 +17528,25 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 
     const creator = profileMap && row.created_by ? profileMap.get(row.created_by) : null;
     const grp = groupMap && row.group_id ? groupMap.get(row.group_id) : null;
+    const gameType = row.game_type || payload.type || 'custom';
+    // Read path: recompute only when the top-score tie has a coin count for every
+    // player. A missing coin keeps the stored is_winner flags and winner string.
+    // Team rows stay the payload players; this does not retarget that path.
+    let swWinner = null;
+    if (!isTeamMode && isSevenWondersType(gameType)) {
+      const SW = global.SevenWondersLogic;
+      const complete = SW && typeof SW.swTopTieCoinsComplete === 'function' && SW.swTopTieCoinsComplete(players);
+      if (complete) swWinner = applySevenWondersWinners(players, gameType);
+    }
 
     return {
       ...payload,
       id: row.id,
       client_game_id: row.client_game_id || payload.id || null,
-      type: row.game_type || payload.type || 'custom',
+      type: gameType,
       version: row.version != null ? row.version : payload.version || null,
       target: row.target != null ? row.target : payload.target || null,
-      winner: row.winner || payload.winner || '',
+      winner: swWinner != null ? swWinner : (row.winner || payload.winner || ''),
       startTime: row.started_at || payload.startTime || null,
       endTime: row.ended_at || payload.endTime || row.created_at,
       players,
@@ -17421,6 +17570,8 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 
     const groupId = opts.groupId || game.group_id || null;
     const clientGameId = String(game.client_game_id || game.id || (game.endTime ? 'g-' + game.endTime : 'g-' + Date.now()));
+    const swWinner = applySevenWondersWinners(game.players, game.type || game.game_type);
+    if (swWinner != null) game.winner = swWinner;
     const winnerNames = new Set(
       String(game.winner || '')
         .split(',')
@@ -17749,6 +17900,7 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
     deleteSharedGame,
     loadMyGames,
     loadGroupGames,
+    normalizeGameRow,
     normalizeFriendIdentifier,
     parseFriendQrInput,
     buildFriendShareUrl,
@@ -20025,6 +20177,75 @@ window.SocialUI = (function () {
   }
 
   // ---------------- Ranking & Official Tiebreaker ----------------
+  // A coin count is missing (null) when the field is absent or not a number.
+  // Zero is a real count. Category `scores.treasury` is the raw coin ledger.
+  function swReadCoin(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function swCoinsFromScores(scores) {
+    if (!scores || typeof scores !== 'object') return null;
+    if (!Object.prototype.hasOwnProperty.call(scores, 'treasury')) return null;
+    return swReadCoin(scores.treasury);
+  }
+
+  function swCoinValue(player) {
+    if (!player || typeof player !== 'object') return null;
+    const meta = player.meta && typeof player.meta === 'object' ? player.meta : null;
+    const found = [
+      swCoinsFromScores(player.scores),
+      swCoinsFromScores(meta && meta.scores),
+      swReadCoin(player.tiebreakCoins),
+      swReadCoin(player.coins),
+      swReadCoin(meta && meta.tiebreakCoins),
+      swReadCoin(meta && meta.coins)
+    ];
+    for (let i = 0; i < found.length; i++) {
+      if (found[i] !== null) return found[i];
+    }
+    return null;
+  }
+
+  /**
+   * Winner indices for a finished 7 Wonders result.
+   * Highest `score` wins. If several share that score and every one of them
+   * has a numeric coin count, the most coins win. If coin data is missing
+   * for any player in the tie, they share the victory.
+   * Indices point at `players` (not at a sorted copy).
+   */
+  function swScoreRows(players) {
+    const list = Array.isArray(players) ? players : [];
+    return list.map((p, index) => ({
+      index,
+      score: Number(p && p.score) || 0,
+      coins: swCoinValue(p)
+    }));
+  }
+
+  function swWinnerIndices(players) {
+    const rows = swScoreRows(players);
+    if (!rows.length) return [];
+    const best = Math.max.apply(null, rows.map((r) => r.score));
+    const top = rows.filter((r) => r.score === best);
+    if (!top.every((r) => r.coins !== null)) return top.map((r) => r.index);
+    const bestCoins = Math.max.apply(null, top.map((r) => r.coins));
+    return top.filter((r) => r.coins === bestCoins).map((r) => r.index);
+  }
+
+  // True when the official rule can be applied: a unique high score, or a
+  // top-score tie where every tied player has a numeric coin count.
+  // A tie with any missing coin count is not recomputed on read.
+  function swTopTieCoinsComplete(players) {
+    const rows = swScoreRows(players);
+    if (!rows.length) return true;
+    const best = Math.max.apply(null, rows.map((r) => r.score));
+    const top = rows.filter((r) => r.score === best);
+    if (top.length < 2) return true;
+    return top.every((r) => r.coins !== null);
+  }
+
   /**
    * Ranks players by:
    *   1. Highest total VP (`score`)
@@ -20052,6 +20273,8 @@ window.SocialUI = (function () {
       };
     });
 
+    const winnerIdx = new Set(swWinnerIndices(list));
+
     list.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       if (b.coins !== a.coins) return b.coins - a.coins;
@@ -20071,7 +20294,7 @@ window.SocialUI = (function () {
         }
       }
       entry.rank = currentRank;
-      entry.isWinner = currentRank === 1;
+      entry.isWinner = winnerIdx.has(entry.playerIdx);
       entry.wonByTiebreaker = Boolean(
         entry.isWinner &&
         tiedAtTopVp &&
@@ -20182,6 +20405,9 @@ window.SocialUI = (function () {
     swSetScienceOverride,
     swToggleExpansion,
     swUndo,
+    swCoinValue,
+    swWinnerIndices,
+    swTopTieCoinsComplete,
     swGetRankedPlayers,
     swBuildFinishPayload
   };
@@ -28462,12 +28688,20 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
 
   // ----- Shared games + merged personal history -----
   function adaptShared(g) {
+    const swMeta = (p) => {
+      const meta = { ...(p && p.meta && typeof p.meta === 'object' ? p.meta : {}) };
+      if (p && p.coins != null && p.coins !== '') meta.coins = p.coins;
+      if (p && p.tiebreakCoins != null && p.tiebreakCoins !== '') meta.tiebreakCoins = p.tiebreakCoins;
+      if (p && p.scores && typeof p.scores === 'object' && !meta.scores) meta.scores = p.scores;
+      return meta;
+    };
     return {
       id: g.id, game_type: g.type, variant: g.version || null, group_id: g.group_id || null, group_name: g.group_name || null,
       created_by: g.created_by || null, played_at: g.endTime || null, meta: g.meta || null,
       summary: { local_game_id: g.client_game_id || null, target: g.target ?? null, rounds: g.rounds || [], start_time: g.startTime || null },
+      ...(g.winner && !(g.meta && g.meta.mode === 'teams') ? { winner: g.winner } : {}),
       ...((g.meta && g.meta.mode === 'teams') && g.winner ? { winner_names: [g.winner] } : {}),
-      participants: (g.players || []).map((p) => ({ user_id: p.user_id || p.userId || null, display_name: p.name, score: p.score, is_winner: !!(p.is_winner ?? p.isWinner), meta: {},
+      participants: (g.players || []).map((p) => ({ user_id: p.user_id || p.userId || null, display_name: p.name, score: p.score, is_winner: !!(p.is_winner ?? p.isWinner), meta: swMeta(p),
         ...(Array.isArray(p.members) && p.members.length ? { members: p.members } : {}) }))
     };
   }
@@ -34219,7 +34453,11 @@ if ('serviceWorker' in navigator) {
     rankBy(rows, (a, b) => {
       const d = low ? a.score - b.score : b.score - a.score;
       if (d) return d;
-      if (gk === '7wonders') return num(coins[b.index]) - num(coins[a.index]);
+      if (gk === '7wonders') {
+        const group = rows.filter((r) => r.score === a.score);
+        if (group.some((r) => coins[r.index] == null)) return 0;
+        return coins[b.index] - coins[a.index];
+      }
       return 0;
     });
     rows.forEach((r) => { r.isWinner = rows.length > 0 && r.place === 1; });
@@ -34231,11 +34469,40 @@ if ('serviceWorker' in navigator) {
   function hasCatanBreakdown(rec) {
     return (rec.players || []).some((p) => p.breakdown && CATAN_CATS.some((c) => num(p.breakdown[c.key])));
   }
+  function swCoinOf(p) {
+    const L = SW();
+    if (L && typeof L.swCoinValue === 'function') return L.swCoinValue(p);
+    const n = Number(p && (p.coins != null ? p.coins : p.tiebreakCoins));
+    return Number.isFinite(n) ? n : null;
+  }
+  function swTieCoinsComplete(players, scores, coins) {
+    const L = SW();
+    if (!L || typeof L.swTopTieCoinsComplete !== 'function') return false;
+    const shaped = (players || []).map((p, i) => {
+      const o = { score: scores[i] };
+      const c = coins ? coins[i] : null;
+      if (c != null && c !== '') o.coins = c;
+      return o;
+    });
+    return L.swTopTieCoinsComplete(shaped);
+  }
+  function storedSwFlag(p) {
+    if (!p || typeof p !== 'object') return false;
+    if (typeof p.is_winner === 'boolean') return p.is_winner;
+    if (typeof p.isWinner === 'boolean') return p.isWinner;
+    return false;
+  }
+  function storedWinnerText(rec) {
+    if (rec && typeof rec.winner === 'string' && rec.winner.trim()) return rec.winner;
+    if (rec && Array.isArray(rec.winnerNames) && rec.winnerNames.length) return rec.winnerNames.join(', ');
+    if (rec && Array.isArray(rec.winner_names) && rec.winner_names.length) return rec.winner_names.join(', ');
+    return '';
+  }
   function swTotals(rec) {
     const L = SW();
     return (rec.players || []).map((p) => {
       if (L && p.scores) { const c = L.swComputePlayerTotal(p, rec.expansions || (rec.meta && rec.meta.expansions)); return { score: c.total, coins: c.coins, treasuryVp: c.treasuryVp, scienceVp: c.scienceVp }; }
-      return { score: num(p.score), coins: num(p.coins != null ? p.coins : p.tiebreakCoins) };
+      return { score: num(p.score), coins: swCoinOf(p) };
     });
   }
 
@@ -34341,7 +34608,18 @@ if ('serviceWorker' in navigator) {
     const placeMap = {};
     outRows.forEach((r) => { (placeMap[r.place] = placeMap[r.place] || []).push(r.name); });
     const placements = Object.keys(placeMap).map(Number).sort((a, b) => a - b).map((pl) => ({ place: pl, names: placeMap[pl], tied: placeMap[pl].length > 1 }));
-    const winnerNames = outRows.filter((r) => r.isWinner).map((r) => r.name);
+    let winnerNames = outRows.filter((r) => r.isWinner).map((r) => r.name);
+    let winnerText = '';
+    // Read path: a 7 Wonders top-score tie with a missing coin count keeps the
+    // stored flags and winner string. A unique leader, or a tie with a coin
+    // count on every tied player, uses the official rule.
+    if (gk === '7wonders' && !swTieCoinsComplete(players, scores, extra.coins || [])) {
+      outRows.forEach((o, i) => { o.isWinner = storedSwFlag(players[i]); });
+      winnerText = storedWinnerText(rec);
+      winnerNames = winnerText
+        ? winnerText.split(',').map((s) => s.trim()).filter(Boolean)
+        : outRows.filter((r) => r.isWinner).map((r) => r.name);
+    }
 
     return {
       gameKey: gk,
@@ -34361,7 +34639,7 @@ if ('serviceWorker' in navigator) {
       categories,
       totals: outRows.map((r) => r.score),
       winnerNames,
-      winner: winnerNames.join(', '),
+      winner: winnerText || winnerNames.join(', '),
       edited: rec.meta && rec.meta.edited ? clone(rec.meta.edited) : null,
       notes
     };
@@ -34520,7 +34798,12 @@ if ('serviceWorker' in navigator) {
         rec.players.forEach((p) => { const c = L.swComputePlayerTotal(p, rec.expansions || (rec.meta && rec.meta.expansions)); p.score = c.total; p.coins = c.coins; p.tiebreakCoins = c.coins; p.treasuryVp = c.treasuryVp; p.scienceVp = c.scienceVp; });
       }
       scores = rec.players.map((p) => num(p.score));
-      extra.coins = rec.players.map((p) => num(p.coins != null ? p.coins : p.tiebreakCoins));
+      extra.coins = rec.players.map((p) => {
+        const fromLedger = p.scores && p.coins != null && p.coins !== '' && Number.isFinite(Number(p.coins));
+        const c = fromLedger ? Number(p.coins) : swCoinOf(p);
+        if (c !== null) { p.coins = c; p.tiebreakCoins = c; }
+        return c;
+      });
     } else if (usableRounds(rec, gk)) {
       rec.rounds = rebuildRounds(rec.rounds, n);
       scores = sumRounds(rec.rounds, n);
@@ -34535,15 +34818,24 @@ if ('serviceWorker' in navigator) {
     }
 
     const ranked = computePlacements(rec, gk, scores, extra);
+    const keepStoredSw = gk === '7wonders' && !swTieCoinsComplete(rec.players, scores, extra.coins || []);
     rec.players.forEach((p, i) => {
       p.score = gk === 'spoons' ? ranked[i].score : scores[i];
       p.place = ranked[i].place;
-      p.isWinner = ranked[i].isWinner;
+      p.isWinner = keepStoredSw ? storedSwFlag((record.players || [])[i]) : ranked[i].isWinner;
       if (gk === 'spoons') p.eliminatedRound = ranked[i].eliminatedRound;
     });
-    const winners = rec.players.filter((p) => p.isWinner);
-    const winnerNames = winners.map((p) => (gk === 'nertz' && Array.isArray(p.members) && p.members.length ? (p.name || p.members.map((m) => m.name).join(' & ')) : playerName(rec, p)));
-    rec.winner = winnerNames.join(', ');
+    let winnerNames;
+    if (keepStoredSw) {
+      const stored = storedWinnerText(record);
+      const fromFlags = rec.players.filter((p) => p.isWinner).map((p) => playerName(rec, p));
+      rec.winner = stored || fromFlags.join(', ');
+      winnerNames = stored ? stored.split(',').map((s) => s.trim()).filter(Boolean) : fromFlags;
+    } else {
+      const winners = rec.players.filter((p) => p.isWinner);
+      winnerNames = winners.map((p) => (gk === 'nertz' && Array.isArray(p.members) && p.members.length ? (p.name || p.members.map((m) => m.name).join(' & ')) : playerName(rec, p)));
+      rec.winner = winnerNames.join(', ');
+    }
     rec.winnerNames = winnerNames;
     if (rec.winner_names) rec.winner_names = winnerNames.slice();
     if (rec.summary && rec.summary.winner_names) rec.summary.winner_names = winnerNames.slice();
@@ -34569,7 +34861,7 @@ if ('serviceWorker' in navigator) {
       rec.participants.forEach((pp, k) => {
         const p = rec.players[k];
         if (!p || (Array.isArray(p.members) && p.members.length)) return;
-        pp.score = p.score; pp.is_winner = p.isWinner;
+        pp.score = p.score; pp.is_winner = !!p.isWinner;
         if (!pp.user_id) pp.display_name = playerName(rec, p);
       });
       if (gk === 'nertz') syncNertzParticipants(rec);
