@@ -16,7 +16,7 @@
   function undo(key) { var u = api(); if (!u || !key) return false; try { return u.undo(key) === true; } catch (_) { return false; } }
   function onUndoChange(fn) { doc.addEventListener('tally:undo-change', function (e) { var d = (e && e.detail) || {}; fn(d.game, d.canUndo === true); }); }
   function logApi() { var l = global.TallyLogSheet; return l && typeof l.logGame === 'function' ? l : null; }
-  function logGame() { var l = logApi(); if (l) return l.logGame(); return typeof global.v21ConfirmSaveAndFinish === 'function' ? global.v21ConfirmSaveAndFinish() : null; }
+  function logGame(opts) { var l = logApi(); if (l) return opts ? l.logGame(opts) : l.logGame(); return typeof global.v21ConfirmSaveAndFinish === 'function' ? global.v21ConfirmSaveAndFinish() : null; }
   function keepPlaying() { var l = global.TallyLogSheet; if (l && typeof l.keepPlaying === 'function') return l.keepPlaying(); return typeof global.closeEndGameModal === 'function' ? global.closeEndGameModal() : null; }
   global.TallyItV28Hooks = { hasUndo: function () { return !!api(); }, canUndo: canUndo, undo: undo, onUndoChange: onUndoChange, logGame: logGame, keepPlaying: keepPlaying };
 })(window);

@@ -63,16 +63,30 @@ Every game uses these components as they are. A theme may reskin them (section 4
 - A new sheet either uses `role="dialog" aria-modal="true"` or is added to `SHEETS`.
 - Native `alert`, `confirm` and `prompt` are replaced by the themed `#tt-dlg`: an obsidian card, max 420px, with the game's accent on the primary button. Do not call the native dialogs.
 
-### 1.6 Log sheet: Log game and Keep playing only
+### 1.6 Log sheet: Log game, Log and post, Keep playing
 
 <img src="design-guide/iphone-402-log-sheet.svg" width="300" alt="Log sheet on iPhone 402: dock and nav hidden">
 
 - `#v21-end-game-modal`. Title: **"Log &lt;Game&gt; to History?"**. Subline: the player count.
-- Exactly two actions:
-  - **Log game**, the primary button, with the line "Final scores go to History and leaderboards." It calls `window.TallyLogSheet.logGame()`.
+- Exactly three actions:
+  - **Log game**, the primary button and the default. It logs the game privately (players only). It calls `window.TallyLogSheet.logGame()`.
+  - **Log and post**, the secondary button, the same height, to the left of Log game in one row of two equal halves. It logs the game and posts it to friends: friends of every player in the game can see it. It calls `window.TallyLogSheet.logGame({ posted: true })`. Below the row, one hint line: "Posted: friends see date, players, scores, note and photo." It is hidden when the user is signed out (or v30 is not live), and Log game then fills the row.
   - **Keep playing**, 44px tall and full width. It calls `window.TallyLogSheet.keepPlaying()` and changes no state.
-- The header also has the standard 44px close (X). It is an extra way to close the sheet, the same as Keep playing, not a third action. The only actions stay Log game and Keep playing: do not add another (no "End without recording", no Share).
-- Qwirkle's finish sheet calls the same two functions.
+- The header also has the standard 44px close (X). It is an extra way to close the sheet, the same as Keep playing, not an action. Do not add another action (no "End without recording", no Share).
+- The sheet also holds the optional note and one photo (88px square beside the note). They are fields, not actions.
+- The note is capped at **500 characters**, counted as code points like the server (an emoji counts 1). From 450 a right-aligned "N left" counter (12.5px) shows under the field; a paste past the cap is cut to 500. The field grows from 88px to 200px, then scrolls inside. The Edit note sheet uses the same field. If the server still rejects the note (`note_too_long`), the existing failure line says the note was not saved (Edit note: "Couldn’t save. Notes can be up to 500 characters."; after logging: "Logged and posted, but the note wasn’t saved…"); the game stays logged.
+- Qwirkle's finish sheet calls the same functions.
+
+### 1.6a Friends tab: Feed | Friends | Groups
+
+- The Friends tab's segmented control has three segments: **Feed**, **Friends**, **Groups** (the old Friends | Groups control plus one segment). The active segment is a solid `--accent` fill, no gradient. The bottom nav does not change (§1.2).
+- The profile card (name, friend code, My QR, Scan QR) lives in the Friends segment, after Incoming Requests.
+- The tab opens on **Friends** when friend requests are waiting, otherwise on **Feed**.
+- The Feed is one 560px column, centred on iPad and desktop. Each card is the History card (`.v27-hl-card`, the game's own palette) plus: a poster line ("**Audrey** posted 2h ago"; "**Dee** posted Sunday, 8:15 PM · with Zach" when the poster is not a friend), a 2-line excerpt of the note (notes run up to 500 characters; the full note is in the detail) with a 64px thumbnail on the right, and "You played in this game" in History's footer style when true. No posted / note / photo marks in the Feed: the content is shown. The whole card is the only tap target. It opens the read-only detail, or your own History entry if you played.
+- Your own posts are not in the Feed (they are in History). **A game shows only if a friend recorded it or played in it; the viewer having played is not enough** (a game you sat in with no friend involved stays in History only). When a friend is involved and you also played, the card keeps "You played in this game". No new-post dot.
+- Controls: Refresh (the Friends Refresh pill) with an "Updated h:mm" line, auto-refresh when the data is 60s old, and **Show more games** (10 per page). No pull-to-refresh, no infinite scroll.
+- States: loading (banner plus 3 static skeleton cards), no friends ("Your friends' games show up here" + Add a friend), no posts ("No posted games yet" + Start a game), error (banner + Retry), load-more error ("Could not load more games." + Retry), offline (the last first page, Refresh and Show more disabled, camera placeholders; the cache is cleared on sign-out or account switch and after 24 hours), and end of list ("That's every game your friends have posted.").
+- The Feed exists only when v30 and `list_feed_games` are live and the user is signed in. Otherwise the Friends tab is Friends | Groups with the profile card on top.
 
 ### 1.7 Setup: Ready to play bar
 
@@ -149,9 +163,9 @@ Every game uses these components as they are. A theme may reskin them (section 4
 | A theme MAY change | A theme MAY NOT change |
 | --- | --- |
 | Colour: surfaces, ink, rules, accent and danger, through the component variables (`--v262-surf`, `--v262-fg`, `--v262-frame`, `--v262-acc`, `--v262-acc-ink`, `--v262-acc-frame`, `--v262-danger`; `--tt-nav-bg`, `--tt-nav-fg`, `--tt-nav-line`, `--tt-nav-dot`; `--tt-dlg-acc`, `--tt-dlg-acc-ink`; `--st-sticky-bg`) | Layout: the 560px column, the dock and nav position, the Ready bar width and offset, the Setup structure |
-| Type: the game's own typeface for its screens and for `--tt-nav-font` | Component structure: dock slots, nav tabs, sheet actions, the Log sheet's two buttons |
+| Type: the game's own typeface for its screens and for `--tt-nav-font` | Component structure: dock slots, nav tabs, sheet actions, the Log sheet's actions (Log and post | Log game, Keep playing) |
 | Art: official or approved box art, backgrounds running edge to edge | Tap sizes: the 44px floor, the 56px dock and 44px slots, the 48px nav tabs |
-| Texture: a material behind a surface if text stays at 4.5:1. Today only Catan uses one: wood under a 92% wash, via `--v262-mat`. | Order and labels: Undo / Leave / Log / Delete; Play / Tracker / Friends / History; "Log game" / "Keep playing" |
+| Texture: a material behind a surface if text stays at 4.5:1. Today only Catan uses one: wood under a 92% wash, via `--v262-mat`. | Order and labels: Undo / Leave / Log / Delete; Play / Tracker / Friends / History; "Log and post" / "Log game" / "Keep playing" |
 | Its own radii and spacing *inside* its score card | Actions: no added, removed or renamed dock or Log-sheet actions |
 | | Safe-area behaviour: `--tt-sat`, `--tt-sab`, `--tt-sat-c`, the 112px line, edge-to-edge backgrounds, no status-bar band |
 | | Blur, emoji, decorative chips, sideways scroll (section 3) |
