@@ -41303,7 +41303,7 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
      load-more error / offline (last first page, cleared on sign-out, account switch or after 24h) / end of list.
      A card opens the read-only detail, or your own History entry when you played.
    Gating: needs TallyItV30 live (v30_notes.js) AND list_feed_games. When either is missing nothing is added and the Friends
-   tab is what it is today. Backend (backend/v30-game-notes @ 2f385b4, client shapes from c364e1f): SocialAPI.listFeedGames(cursor, limit) ->
+   tab is what it is today. Backend (v30.1 STM-40, backend/v30-1-feed-own-posts @ 3c88a3a / e37625e): SocialAPI.listFeedGames(cursor, limit) ->
    {ok, games, next_cursor} | {ok:false, unavailable} (-> hide the Feed) | {ok:false, retry} (-> error, or offline when there is
    no network) | {ok:false, terminal} (-> error); SocialAPI.getGamePhotoUrls(paths, ttl) -> {ok, urls:{path:url}, failed[], expires_at},
    one batch per page, failed paths show the camera placeholder. Without those helpers (main) the same calls run inline. */
@@ -41352,8 +41352,9 @@ try { if (window.TallyItV24Backend) window.TallyItV24Backend.capturePendingClaim
   function mergeGames(have, more) { const seen = new Set((have || []).map((g) => String(g.game_id))); return (have || []).concat((more || []).filter((g) => g && !seen.has(String(g.game_id)) && seen.add(String(g.game_id)))); }
   function cacheOk(c, uid, now) { return !!(c && uid && c.uid === uid && Array.isArray(c.games) && Number(c.at) > 0 && (now == null ? Date.now() : now) - c.at < CACHE_MS); }
   function excerpt(x) { const t = String(x.note_excerpt || '').trim(); if (!t) return ''; return x.note_truncated && !/[.\u2026]$/.test(t) ? t + '\u2026' : t; }
-  // ONE place for the own-post flag: Backend list_feed_games will send is_mine; until then the mock does. Do not infer from created_by
-  // (feed items may omit account ids). Change only this if the field is renamed.
+  // ONE place for the own-post flag (Backend 3c88a3a): list_feed_games items always include is_mine (JSON boolean) while v30.1 is live.
+  // true = the viewer recorded the game; then recorder_is_friend is false and via_friend_name is null. A MISSING is_mine is false
+  // (rollback to v30: the key is gone and own posts are hidden by the server). Do not infer from created_by. Change only this if renamed.
   function isMine(x) { return !!(x && x.is_mine === true); }
   // attribution in place of the friend/poster name ("You posted" is quiet; a friend's name is the bold name)
   function posterWho(x) { return isMine(x) ? 'You posted' : ((x && x.recorder_name) || 'A friend'); }
