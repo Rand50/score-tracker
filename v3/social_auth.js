@@ -13,7 +13,11 @@
  *   - listGroups()
  *   - createGroup(name, memberUserIds?)
  *   - deleteGroup(groupId)
- *   - saveSharedGame(game, options?)
+ *   - saveSharedGame(game, options?)     // v30: options.posted === true -> "Log and post" (games.is_posted)
+ *   - setGamePosted(gameId, posted)      // v30: rpc set_game_posted -> {ok, is_posted, posted_at}; never throws
+ *   - getGamePhotoUrl(path, ttlSeconds?) // v30: signed URL for a game-photos object (photo or thumb), 600 s default, 3600 max
+ *   - getGamePhotoUrls(paths, ttlSeconds?) // v30: one createSignedUrls call for a page of thumbs -> {ok, urls:{path:url}, failed[]}
+ *   - listFeedGames(cursor?, limit?)     // v30 Friends Feed: rpc list_feed_games -> {ok, games, next_cursor}; never throws
  *   - loadMyGames(options?)
  *   - loadGroupGames(groupId)
  *   - getCachedProfile()
@@ -1083,6 +1087,9 @@
     if (game.edited === true || game.edited_at || (game.meta && (game.meta.edited_at || game.meta.edited))) return { ok: true, skipped: 'edited', game };
 
     const groupId = opts.groupId || game.group_id || null;
+    // v30 "Log and post": only ever sent as true; plain Log leaves the column default (false).
+    // After the first insert only set_game_posted can change it (server guard ignores re-saves).
+    const wantPosted = opts.posted === true || game.posted === true;
     const clientGameId = String(game.client_game_id || game.id || (game.endTime ? 'g-' + game.endTime : 'g-' + Date.now()));
     const swWinner = applySevenWondersWinners(game.players, game.type || game.game_type);
     if (swWinner != null) game.winner = swWinner;
@@ -1101,7 +1108,8 @@
         client_game_id: clientGameId,
         group_id: groupId,
         created_by: user.id,
-        shared: false
+        shared: false,
+        posted: wantPosted
       };
       const filtered = localGames.filter((g) => g.client_game_id !== clientGameId && g.id !== entry.id);
       filtered.unshift(entry);
@@ -1136,11 +1144,25 @@
         }
       };
 
-      const { data: inserted, error: gameErr } = await client
+      if (wantPosted) gameRecord.is_posted = true;
+      let postedPending = false;
+      let { data: inserted, error: gameErr } = await client
         .from('games')
         .upsert(gameRecord, { onConflict: 'created_by,client_game_id' })
         .select('*')
         .single();
+
+      // v30 not applied yet: the is_posted column is unknown. Save without it (do NOT latch local-only)
+      // and report posted_pending so the caller queues setGamePosted (v28 pending pattern).
+      if (gameErr && wantPosted && isMissingPostedColumn(gameErr)) {
+        delete gameRecord.is_posted;
+        postedPending = true;
+        ({ data: inserted, error: gameErr } = await client
+          .from('games')
+          .upsert(gameRecord, { onConflict: 'created_by,client_game_id' })
+          .select('*')
+          .single());
+      }
 
       if (gameErr) {
         if (isMissingMigrationError(gameErr)) {
@@ -1196,9 +1218,130 @@
         }
       }
 
-      return { ok: true, game: inserted, isFallback: false };
+      // Row already existed unposted (re-save of a game logged earlier): post it through the RPC.
+      if (wantPosted && !postedPending && inserted && inserted.is_posted !== true) {
+        const pr = await setGamePosted(inserted.id, true);
+        if (pr && pr.ok) inserted.is_posted = true;
+        else postedPending = !(pr && pr.terminal);
+      }
+      const out = { ok: true, game: inserted, isFallback: false };
+      if (postedPending) out.posted_pending = true;
+      return out;
     } catch (err) {
       return { ok: false, error: (err && err.message) || 'Could not save shared game.', fallback: saveLocalGame() };
+    }
+  }
+
+  function isMissingPostedColumn(err) {
+    const code = String((err && err.code) || '').toUpperCase();
+    const msg = String((err && (err.message || err.details || err.hint)) || '').toLowerCase();
+    return msg.includes('is_posted') && (code === 'PGRST204' || code === '42703' || msg.includes('column'));
+  }
+
+  // v30: recorder posts / unposts a game. Never throws.
+  //   {ok:true, game_id, is_posted, posted_at}
+  //   {ok:false, error, terminal:true}   not_found | forbidden | invalid_input (do not retry)
+  //   {ok:false, unavailable:true}       v30 not applied yet (retry later)
+  //   {ok:false, error, retry:true}      offline / network / other (retry on History load or 'online')
+  const POSTED_TERMINAL = ['not_found', 'forbidden', 'invalid_input'];
+
+  // v30 signed photo URLs (DECISIONS 2026-12-01): default 10 minutes, never more than 60.
+  // A URL handed out before an unpost / unfriend keeps working until it expires, so keep it short,
+  // never persist it, and ask again instead of caching past expiry.
+  const PHOTO_URL_TTL_SECONDS = 600;
+  const PHOTO_URL_TTL_MAX_SECONDS = 3600;
+  const PHOTO_PATH_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpg)$/;
+  async function getGamePhotoUrl(path, ttlSeconds) {
+    if (typeof path !== 'string' || !PHOTO_PATH_RE.test(path)) return { ok: false, error: 'invalid_input' };
+    const ttl = Math.min(Math.max(Math.floor(Number(ttlSeconds) || PHOTO_URL_TTL_SECONDS), 1), PHOTO_URL_TTL_MAX_SECONDS);
+    const client = getClient();
+    if (!client || !client.storage) return { ok: false, error: 'offline' };
+    try {
+      const { data, error } = await client.storage.from('game-photos').createSignedUrl(path, ttl);
+      if (error || !data || !data.signedUrl) return { ok: false, error: (error && error.message) || 'not_found' };
+      return { ok: true, url: data.signedUrl, expires_in: ttl, expires_at: Date.now() + ttl * 1000 };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline' };
+    }
+  }
+  // v30: batch-sign a page of thumbnails (or photos) in one call. Never throws.
+  //   {ok:true, urls:{[path]: signedUrl}, failed:[path], expires_in, expires_at}
+  //   {ok:false, error:'offline'|message}  (whole call failed; show placeholders)
+  // Invalid paths are never sent; duplicates are signed once. Each path still passes the storage
+  // policy for the caller, so an unposted / unfriended game's thumb simply lands in failed[].
+  async function getGamePhotoUrls(paths, ttlSeconds) {
+    const list = Array.isArray(paths) ? [...new Set(paths)] : [];
+    const good = list.filter((p) => typeof p === 'string' && PHOTO_PATH_RE.test(p));
+    const failed = list.filter((p) => !good.includes(p));
+    const ttl = Math.min(Math.max(Math.floor(Number(ttlSeconds) || PHOTO_URL_TTL_SECONDS), 1), PHOTO_URL_TTL_MAX_SECONDS);
+    const out = { ok: true, urls: {}, failed, expires_in: ttl, expires_at: Date.now() + ttl * 1000 };
+    if (!good.length) return out;
+    const client = getClient();
+    if (!client || !client.storage) return { ok: false, error: 'offline' };
+    try {
+      const { data, error } = await client.storage.from('game-photos').createSignedUrls(good, ttl);
+      if (error || !Array.isArray(data)) return { ok: false, error: (error && error.message) || 'error' };
+      const byPath = new Map(data.filter((d) => d && d.path).map((d) => [d.path, d]));
+      for (const p of good) {
+        const d = byPath.get(p);
+        if (d && !d.error && d.signedUrl) out.urls[p] = d.signedUrl; else failed.push(p);
+      }
+      return out;
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline' };
+    }
+  }
+
+  // v30 Friends Feed. cursor = null (first page) or the previous page's next_cursor {posted_at, id}.
+  // limit defaults to 10 (client page size), clamped 1..50 (server clamps too). Never throws.
+  //   {ok:true, games:[...], next_cursor:{posted_at, id} | null}
+  //   {ok:false, error:'not_signed_in'|'invalid_input', terminal:true}
+  //   {ok:false, unavailable:true}       v30 feed not applied yet
+  //   {ok:false, error, retry:true}      offline / network (keep the cached page, show the offline banner)
+  const FEED_PAGE_SIZE = 10;
+  async function listFeedGames(cursor, limit) {
+    let at = null; let id = null;
+    if (cursor != null) {
+      if (typeof cursor !== 'object' || !cursor.posted_at || !cursor.id) return { ok: false, error: 'invalid_input', terminal: true };
+      at = cursor.posted_at; id = cursor.id;
+    }
+    const n = Math.min(Math.max(Math.floor(Number(limit) || FEED_PAGE_SIZE), 1), 50);
+    const client = getClient();
+    if (!client) return { ok: false, error: 'offline', retry: true };
+    try {
+      const { data, error } = await client.rpc('list_feed_games', { p_before_posted_at: at, p_before_id: id, p_limit: n });
+      if (error) {
+        const code = String(error.code || '').toUpperCase();
+        const msg = String(error.message || '').toLowerCase();
+        if (code === 'PGRST202' || code === '42883' || msg.includes('could not find the function')) return { ok: false, unavailable: true };
+        return { ok: false, error: error.message || 'error', retry: true };
+      }
+      if (data && data.ok === true) return { ok: true, games: Array.isArray(data.games) ? data.games : [], next_cursor: data.next_cursor || null };
+      const e = (data && data.error) || 'error';
+      return (e === 'not_signed_in' || e === 'invalid_input') ? { ok: false, error: e, terminal: true } : { ok: false, error: e, retry: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline', retry: true };
+    }
+  }
+
+  async function setGamePosted(gameId, posted) {
+    if (!gameId || typeof posted !== 'boolean') return { ok: false, error: 'invalid_input', terminal: true };
+    const client = getClient();
+    if (!client) return { ok: false, error: 'offline', retry: true };
+    try {
+      const { data, error } = await client.rpc('set_game_posted', { p_game_id: gameId, p_posted: posted });
+      if (error) {
+        const code = String(error.code || '').toUpperCase();
+        const msg = String(error.message || '').toLowerCase();
+        if (code === 'PGRST202' || code === '42883' || msg.includes('could not find the function')) return { ok: false, unavailable: true };
+        return { ok: false, error: error.message || 'error', retry: true };
+      }
+      if (data && data.ok === true) return data;
+      const e = (data && data.error) || 'error';
+      if (e === 'not_signed_in') return { ok: false, error: e, retry: true };
+      return POSTED_TERMINAL.includes(e) ? { ok: false, error: e, terminal: true } : { ok: false, error: e, retry: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || 'offline', retry: true };
     }
   }
 
@@ -1411,6 +1554,12 @@
     createGroup,
     deleteGroup,
     saveSharedGame,
+    setGamePosted,
+    getGamePhotoUrl,
+    getGamePhotoUrls,
+    listFeedGames,
+    PHOTO_URL_TTL_SECONDS,
+    PHOTO_URL_TTL_MAX_SECONDS,
     deleteSharedGame,
     loadMyGames,
     loadGroupGames,

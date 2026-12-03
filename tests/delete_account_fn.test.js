@@ -23,6 +23,7 @@ const secAgo = (s) => Math.floor(NOW / 1000) - s;
       getUser: async (tok) => { calls.push(['getUser', tok]); return over.getUser ? over.getUser(tok) : { user, error: null }; },
       isAdmin: async (tok) => { calls.push(['isAdmin']); return over.isAdmin ? over.isAdmin(tok) : { admin: false, error: null }; },
       prepare: async (tok, c) => { calls.push(['prepare', c]); return over.prepare ? over.prepare(tok, c) : { data: { ok: true, deleted_games: 1 }, error: null }; },
+      removePhotos: over.removePhotos ? async (paths) => { calls.push(['removePhotos', paths]); return over.removePhotos(paths); } : undefined,
       revokeSessions: over.noRevoke ? undefined : async (id) => { calls.push(['revokeSessions', id]); return over.revokeSessions ? over.revokeSessions(id) : { error: null }; },
       deleteUser: async (id) => { calls.push(['deleteUser', id]); return over.deleteUser ? over.deleteUser(id) : { error: null }; },
       misconfigured: !!over.misconfigured,
@@ -189,6 +190,55 @@ const secAgo = (s) => Math.floor(NOW / 1000) - s;
     const cfg = fs.readFileSync(path.join(__dirname, '../supabase/config.toml'), 'utf8');
     assert.ok(/\[functions\.delete-account\]/.test(cfg) && /verify_jwt\s*=\s*true/.test(cfg));
     assert.ok(/--no-verify-jwt/.test(cfg) && /auth\.getUser/.test(cfg));
+  });
+
+  // ---- v30: game photos
+  const PA = 'aaaaaaaa-0000-0000-0000-000000000003/55555555-5555-4555-8555-555555555555.webp';
+  const PB = 'aaaaaaaa-0000-0000-0000-000000000003/66666666-6666-4666-8666-666666666666.jpg';
+  t('v30: photo_paths from prepare are removed after prepare, before deleteUser', async () => {
+    const h = make({ prepare: () => ({ data: { ok: true, photo_paths: [PA, PB] }, error: null }), removePhotos: () => ({ error: null }) });
+    const r = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(r.status, 200); assert.deepStrictEqual(r.body, { ok: true });
+    assert.deepStrictEqual(names(h.calls), ['getUser', 'isAdmin', 'prepare', 'removePhotos', 'revokeSessions', 'deleteUser']);
+    assert.deepStrictEqual(h.calls[3][1], [PA, PB]);
+  });
+  t('v30: removePhotos error or throw is logged and does not block deleteUser', async () => {
+    for (const rp of [() => ({ error: { message: 'storage down' } }), () => { throw new Error('boom'); }]) {
+      const h = make({ prepare: () => ({ data: { ok: true, photo_paths: [PA] }, error: null }), removePhotos: rp });
+      const r = await h.handle(post({ confirm: 'DELETE' }));
+      assert.strictEqual(r.status, 200);
+      assert.deepStrictEqual(names(h.calls), ['getUser', 'isAdmin', 'prepare', 'removePhotos', 'revokeSessions', 'deleteUser']);
+    }
+  });
+  t('v30: no / empty / malformed photo_paths -> removePhotos not called (pre-v30 SQL is fine)', async () => {
+    for (const pp of [undefined, [], ['../etc/passwd', 'x/y.png', 42, null]]) {
+      const h = make({ prepare: () => ({ data: { ok: true, photo_paths: pp }, error: null }), removePhotos: () => ({ error: null }) });
+      const r = await h.handle(post({ confirm: 'DELETE' }));
+      assert.strictEqual(r.status, 200); assert.ok(!names(h.calls).includes('removePhotos'));
+    }
+  });
+  t('v30: photoPaths keeps only well-formed game-photos paths, de-duplicated', async () => {
+    assert.deepStrictEqual(core.photoPaths({ photo_paths: [PA, PA, 'bad', PB] }), [PA, PB]);
+    assert.deepStrictEqual(core.photoPaths(null), []);
+  });
+  t('v30 G1: .jpg thumbnails are removed like .webp ones; .jpeg / upper case / other types are never sent', async () => {
+    const TJ = 'aaaaaaaa-0000-0000-0000-000000000003/77777777-7777-4777-8777-777777777777.jpg';
+    const TW = 'aaaaaaaa-0000-0000-0000-000000000003/88888888-8888-4888-8888-888888888888.webp';
+    const bad = [TJ.replace('.jpg', '.jpeg'), TJ.replace('.jpg', '.JPG'), TJ.replace('.jpg', '.png'), TJ.replace('.jpg', '_thumb.jpg'), TJ + '.webp'];
+    assert.deepStrictEqual(core.photoPaths({ photo_paths: [PA, TJ, PB, TW, ...bad] }), [PA, TJ, PB, TW]);
+    const h = make({ prepare: () => ({ data: { ok: true, photo_paths: [TJ, ...bad] }, error: null }), removePhotos: () => ({ error: null }) });
+    const r = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(r.status, 200); assert.deepStrictEqual(h.calls[3][1], [TJ]);
+  });
+  t('v30: prepare failure -> no photo removal', async () => {
+    const h = make({ prepare: () => ({ data: null, error: { message: 'x' } }), removePhotos: () => ({ error: null }) });
+    const r = await h.handle(post({ confirm: 'DELETE' }));
+    assert.strictEqual(r.status, 500); assert.ok(!names(h.calls).includes('removePhotos'));
+  });
+  t('v30: index.ts removes from the game-photos bucket with the service role, then trash rows', async () => {
+    const src = fs.readFileSync(path.join(__dirname, '../supabase/functions/delete-account/index.ts'), 'utf8');
+    assert.ok(/admin!\.storage\.from\('game-photos'\)\.remove\(batch\)/.test(src));
+    assert.ok(/from\('game_photo_trash'\)\.delete\(\)\.in\('path', batch\)/.test(src));
   });
 
   let pass = 0, fail = 0;

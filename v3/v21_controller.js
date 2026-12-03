@@ -60,7 +60,9 @@
     lastFocus = null;
   }
   // Log game: the previous Save & Finish path (close the sheet, then endGame()). Record shape is endGame's.
-  function logGame() {
+  // v30: logGame({ posted: true }) is "Log and post"; TallyItV30 reads the note / photo before the sheet closes.
+  function logGame(opts) {
+    const v30 = global.TallyItV30; if (v30 && typeof v30.beforeLog === 'function') { try { v30.beforeLog(opts || {}); } catch (_) {} }
     lastFocus = null;
     closeSheetDom();
     return typeof global.endGame === 'function' ? global.endGame() : null;

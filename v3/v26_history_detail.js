@@ -252,6 +252,8 @@
   let lastSweep = 0;
   function syncPendingAll(force) {
     if (!ADAPTER.user()) return Promise.resolve([]);
+    // v30: the same loop retries a "Log and post" whose post did not go through (posted_pending); a no-op until v30 is live
+    try { const V30 = global.TallyItV30; if (V30 && typeof V30.retryPending === 'function') V30.retryPending(!!force); } catch (_) {}
     const now = Date.now();
     if (!force && now - lastSweep < 15000) return Promise.resolve([]);
     lastSweep = now;
@@ -438,7 +440,10 @@
     root.setAttribute('data-game', model.gameKey);
     root.setAttribute('data-mode', S.mode);
     const lockNote = S.mode === 'view' && S.msg ? `<div class="v26-hist-locknote" role="alert">${IC.lock}<span>${esc(S.msg)}</span></div>` : '';
-    if (S.mode === 'view') root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', lockNote + viewBody(model, d));
+    if (S.mode === 'view') {
+      root.innerHTML = frame(model.gameName, d.canEdit ? `<button type="button" class="v26-hist-btn v26-hist-btn-edit" data-act="edit">${IC.edit}<span>Edit</span></button>` : '', lockNote + viewBody(model, d));
+      const v30 = global.TallyItV30; if (v30 && typeof v30.decorateDetail === 'function') { try { v30.decorateDetail(root, d); } catch (_) {} } // v30: Note + Friends sections
+    }
     else if (S.mode === 'edit') root.innerHTML = frame('Edit ' + model.gameName, '', editBody(model, d), editFoot());
     else root.innerHTML = frame('Review changes', '', reviewBody(model, d), reviewFoot());
   }
