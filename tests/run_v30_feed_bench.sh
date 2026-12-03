@@ -1,6 +1,7 @@
 #!/bin/bash
 # Local PG17 EXPLAIN for list_feed_games at 200 friends x 500 posts. Never touches live Supabase.
 # Usage: tests/run_v30_feed_bench.sh > EXPLAIN.txt
+# V301=0 benches v30's list_feed_games; by default supabase_v30_1_feed_own_posts.sql (own posts shown) is applied after v30 when present.
 set -e
 cd "$(dirname "$0")/.."
 B=${PGBIN:-/usr/lib/postgresql/17/bin}; [ -x "$B/initdb" ] || B=/tmp/pgdeb/root/usr/lib/postgresql/17/bin
@@ -16,6 +17,7 @@ $PQ -c "create publication supabase_realtime" >/dev/null
 for f in supabase_social_migration.sql supabase_v20_features_migration.sql supabase_v22_migration.sql supabase_v24_player_linking.sql supabase_v24_1_linked_games_sync.sql supabase_v25_admin_drilldown.sql supabase_v26_favorites_game_edit.sql supabase_v27_test_account_exclusion.sql supabase_v28_pgcrypto_search_path.sql supabase_v29_account_deletion.sql supabase_v30_game_notes.sql; do
   $PQ -f $f >/dev/null 2>&1
 done
+if [ "${V301:-1}" = 1 ] && [ -f supabase_v30_1_feed_own_posts.sql ]; then $PQ -f supabase_v30_1_feed_own_posts.sql >/dev/null; echo "== bench applies v30.1" ; else echo "== bench is v30 only"; fi
 echo "== PostgreSQL: $($PQ -tAc 'select version()')"
 echo "== data"
 $PQ -f tests/v30_feed_bench.sql -P format=unaligned -t
