@@ -2,13 +2,14 @@
    - The Friends tab gets a Feed | Friends | Groups segmented control (the existing Friends | Groups control plus one segment).
      The profile card moves under the Friends segment, after Incoming Requests. With friend requests pending the tab opens
      on Friends, otherwise on Feed.
-   - Feed: friends' posted games, newest post first, own posts excluded (server). History card + poster line ("Dee posted
-     Sunday, 8:15 PM \u00b7 with Zach" when the poster is not a friend), 2-line note excerpt, 64px thumb, "You played in this game".
+   - Feed: posted games a friend recorded or played in, plus the viewer's own posted games (is_mine). Newest post first.
+     History card + poster line ("Dee posted Sunday, 8:15 PM \u00b7 with Zach" when the poster is not a friend; own cards
+     say "You posted" in place of the name). 2-line note excerpt, 64px thumb, "You played in this game" (not on your own posts).
      One 560px column, Refresh, auto-refresh when older than 60s, Show more games (10 per page), loading / two empty / error /
      load-more error / offline (last first page, cleared on sign-out, account switch or after 24h) / end of list.
      A card opens the read-only detail, or your own History entry when you played.
    Gating: needs TallyItV30 live (v30_notes.js) AND list_feed_games. When either is missing nothing is added and the Friends
-   tab is what it is today. Backend (backend/v30-game-notes @ 2f385b4, client shapes from c364e1f): SocialAPI.listFeedGames(cursor, limit) ->
+   tab is what it is today. Backend (v30.1 STM-40, backend/v30-1-feed-own-posts @ 3c88a3a / e37625e): SocialAPI.listFeedGames(cursor, limit) ->
    {ok, games, next_cursor} | {ok:false, unavailable} (-> hide the Feed) | {ok:false, retry} (-> error, or offline when there is
    no network) | {ok:false, terminal} (-> error); SocialAPI.getGamePhotoUrls(paths, ttl) -> {ok, urls:{path:url}, failed[], expires_at},
    one batch per page, failed paths show the camera placeholder. Without those helpers (main) the same calls run inline. */
@@ -57,7 +58,14 @@
   function mergeGames(have, more) { const seen = new Set((have || []).map((g) => String(g.game_id))); return (have || []).concat((more || []).filter((g) => g && !seen.has(String(g.game_id)) && seen.add(String(g.game_id)))); }
   function cacheOk(c, uid, now) { return !!(c && uid && c.uid === uid && Array.isArray(c.games) && Number(c.at) > 0 && (now == null ? Date.now() : now) - c.at < CACHE_MS); }
   function excerpt(x) { const t = String(x.note_excerpt || '').trim(); if (!t) return ''; return x.note_truncated && !/[.\u2026]$/.test(t) ? t + '\u2026' : t; }
-  const PURE = { postedLabel, feedResult, feedProbe, normUrls, mergeGames, cacheOk, excerpt, PAGE, STALE_MS, CACHE_MS, CKEY };
+  // ONE place for the own-post flag (Backend 3c88a3a): list_feed_games items always include is_mine (JSON boolean) while v30.1 is live.
+  // true = the viewer recorded the game; then recorder_is_friend is false and via_friend_name is null. A MISSING is_mine is false
+  // (rollback to v30: the key is gone and own posts are hidden by the server). Do not infer from created_by. Change only this if renamed.
+  function isMine(x) { return !!(x && x.is_mine === true); }
+  // attribution in place of the friend/poster name ("You posted" is quiet; a friend's name is the bold name)
+  function posterWho(x) { return isMine(x) ? 'You posted' : ((x && x.recorder_name) || 'A friend'); }
+  function posterVia(x) { return isMine(x) ? '' : (x && x.recorder_is_friend === false && x.via_friend_name ? String(x.via_friend_name) : ''); }
+  const PURE = { postedLabel, feedResult, feedProbe, normUrls, mergeGames, cacheOk, excerpt, isMine, posterWho, posterVia, PAGE, STALE_MS, CACHE_MS, CKEY };
   if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
   const doc = global.document;
   if (!doc || !doc.createElement) return;
@@ -251,19 +259,20 @@
     return games.map((x) => {
       const rec = v.pure.recordFromSummary(x); rec.createdBy = null; // the poster line names the poster; no "Shared by" footer
       const html = v._cardNoMarks(() => L._cardHtml(rec, now));
-      return html.replace('<article class="v27-hl-card"', '<article class="v27-hl-card v30-fd-card" data-fd-played="' + (x.i_played ? '1' : '') + '"');
+      return html.replace('<article class="v27-hl-card"', '<article class="v27-hl-card v30-fd-card" data-fd-played="' + (x.i_played ? '1' : '') + '" data-fd-mine="' + (isMine(x) ? '1' : '') + '"');
     }).join('');
   }
   function decorateCards(list, games, offline) {
     const v = V();
     $$('.v30-fd-card', list).forEach((c, i) => {
       const x = games[i]; if (!x) return;
-      const via = x.recorder_is_friend === false && x.via_friend_name ? x.via_friend_name : '';
-      const by = x.recorder_name || 'A friend', when = postedLabel(x.posted_at);
-      c.insertAdjacentHTML('afterbegin', '<p class="v30-fd-by"><b>' + esc(by) + '</b><span>posted ' + esc(when) + (via ? ' \u00b7 with ' + esc(via) : '') + '</span></p>');
+      const via = posterVia(x), when = postedLabel(x.posted_at), mine = isMine(x), by = posterWho(x);
+      c.insertAdjacentHTML('afterbegin', mine
+        ? '<p class="v30-fd-by v30-fd-by-mine"><span class="v30-fd-mine">You posted</span> <span>' + esc(when) + '</span></p>'
+        : '<p class="v30-fd-by"><b>' + esc(by) + '</b><span>posted ' + esc(when) + (via ? ' \u00b7 with ' + esc(via) : '') + '</span></p>');
       // the viewer's own row: a muted "you" after the name
-      const mine = (x.players || []).filter((p) => p.is_me).map((p) => String(p.display_name || ''));
-      if (mine.length) $$('.v27-hl-pname', c).forEach((n) => { if (mine.includes(n.textContent.trim()) && !n.querySelector('.v30-fd-you')) n.insertAdjacentHTML('beforeend', '<span class="v30-fd-you">you</span>'); });
+      const meNames = (x.players || []).filter((p) => p.is_me).map((p) => String(p.display_name || ''));
+      if (meNames.length) $$('.v27-hl-pname', c).forEach((n) => { if (meNames.includes(n.textContent.trim()) && !n.querySelector('.v30-fd-you')) n.insertAdjacentHTML('beforeend', '<span class="v30-fd-you">you</span>'); });
       const note = excerpt(x), th = x.thumb_path || '';
       if (note || th) {
         const hit = th && v && v._urls ? v._urls.get(th) : null, url = hit && v.pure.urlFresh(hit) ? hit.url : '';
@@ -272,10 +281,10 @@
         const row = '<div class="v30-fd-note">' + (note ? '<p class="v30-fd-txt">' + esc(note) + '</p>' : '') + thumb + '</div>';
         const anchor = $('.v27-hl-more', c) || $('.v27-hl-sts', c) || $('.v27-hl-hd', c); anchor.insertAdjacentHTML('afterend', row);
       }
-      if (x.i_played) c.insertAdjacentHTML('beforeend', '<div class="v27-hl-ft v30-fd-ft">You played in this game</div>');
+      if (x.i_played && !mine) c.insertAdjacentHTML('beforeend', '<div class="v27-hl-ft v30-fd-ft">You played in this game</div>');
       const core = (c.getAttribute('aria-label') || '').replace(/\s*Open details$/, '');
       const has = note && th ? 'Has a note and photo. ' : note ? 'Has a note. ' : th ? 'Has a photo. ' : '';
-      c.setAttribute('aria-label', by + ' posted ' + core.replace(/\.$/, '') + (via ? ', with your friend ' + via : '') + '. ' + has + (x.i_played ? 'You played. ' : '') + 'Open details');
+      c.setAttribute('aria-label', (mine ? 'You posted ' : by + ' posted ') + core.replace(/\.$/, '') + (via ? ', with your friend ' + via : '') + '. ' + has + (x.i_played && !mine ? 'You played. ' : '') + 'Open details');
     });
   }
   const skel = (n) => Array.from({ length: n }, () => '<article class="v27-hl-card v30-fd-sk" data-game="other" aria-hidden="true"><div class="r1"><i class="art"></i><div class="nm"><i class="a"></i><i class="b"></i></div><i class="d"></i></div><i class="l" style="width:70%"></i><i class="l" style="width:62%"></i><i class="l" style="width:48%"></i></article>').join('');
@@ -293,19 +302,19 @@
         (off ? ' aria-disabled="true"' : '') + (loading ? ' aria-busy="true"' : '') + '><svg ' + S + '>' + P.refresh + '</svg><span>Refresh</span></button></div>';
     }
     if (!F.games.length) {
-      if (loading || (F.st === 'idle' && !F.at && !F.err && m === 'live')) h += '<div class="soc-state-banner is-loading" role="status" aria-live="polite"><span>Loading friends\u2019 games\u2026</span></div><div class="v30-fd-cards" aria-busy="true">' + skel(3) + '</div>';
-      else if (F.err) h += '<div class="soc-state-banner is-error" role="alert"><span>Could not load friends\u2019 games. Check your connection.</span><button type="button" class="soc-state-retry" data-fd="retry">Retry</button></div>';
-      else if (off) h += '<div class="soc-state-banner is-offline" role="status"><span><svg class="v30-fd-ic" ' + S + '>' + P.off + '</svg>You\u2019re offline. Friends\u2019 games show when you reconnect.</span></div>';
-      else if (noFriends) h += '<div class="v30-fd-empty"><h3>Your friends\u2019 games show up here</h3><p>Add a friend, then every game they post to friends appears in this list.</p><button type="button" class="v30-fd-act" data-fd="add">Add a friend</button></div>';
-      else h += '<div class="v30-fd-empty"><h3>No posted games yet</h3><p>When a friend picks Log and post, the game shows up here, newest first.</p><button type="button" class="v30-fd-act quiet" data-fd="start">Start a game</button></div>';
+      if (loading || (F.st === 'idle' && !F.at && !F.err && m === 'live')) h += '<div class="soc-state-banner is-loading" role="status" aria-live="polite"><span>Loading posted games\u2026</span></div><div class="v30-fd-cards" aria-busy="true">' + skel(3) + '</div>';
+      else if (F.err) h += '<div class="soc-state-banner is-error" role="alert"><span>Could not load posted games. Check your connection.</span><button type="button" class="soc-state-retry" data-fd="retry">Retry</button></div>';
+      else if (off) h += '<div class="soc-state-banner is-offline" role="status"><span><svg class="v30-fd-ic" ' + S + '>' + P.off + '</svg>You\u2019re offline. Posted games show when you reconnect.</span></div>';
+      else if (noFriends) h += '<div class="v30-fd-empty"><h3>Posted games show up here</h3><p>Add a friend, or pick Log and post on a game of your own, and it appears in this list.</p><button type="button" class="v30-fd-act" data-fd="add">Add a friend</button></div>';
+      else h += '<div class="v30-fd-empty"><h3>No posted games yet</h3><p>When you or a friend pick Log and post, the game shows up here, newest first.</p><button type="button" class="v30-fd-act quiet" data-fd="start">Start a game</button></div>';
     } else {
       if (off) h += '<div class="soc-state-banner is-offline" role="status"><span><svg class="v30-fd-ic" ' + S + '>' + P.off + '</svg>You\u2019re offline. Showing the games from ' + esc(at) + '.</span></div>';
-      else if (F.err) h += '<div class="soc-state-banner is-error" role="alert"><span>Could not load friends\u2019 games. Check your connection.</span><button type="button" class="soc-state-retry" data-fd="retry">Retry</button></div>';
+      else if (F.err) h += '<div class="soc-state-banner is-error" role="alert"><span>Could not load posted games. Check your connection.</span><button type="button" class="soc-state-retry" data-fd="retry">Retry</button></div>';
       h += '<div class="v30-fd-cards">' + cardsHtml(F.games, off) + '</div>';
       if (F.cursor) {
         if (F.moreErr) h += '<div class="soc-state-banner is-error v30-fd-more-err" role="alert"><span>Could not load more games.</span><button type="button" class="soc-state-retry" data-fd="more">Retry</button></div>';
         else h += '<button type="button" class="v30-fd-more" data-fd="more"' + (F.st === 'more' ? ' aria-busy="true" aria-disabled="true"' : off ? ' aria-disabled="true"' : '') + '>' + (F.st === 'more' ? 'Loading\u2026' : 'Show more games') + '</button>';
-      } else h += '<p class="v30-fd-end">That\u2019s every game your friends have posted.</p>';
+      } else h += '<p class="v30-fd-end">That\u2019s every posted game.</p>';
     }
     panel.setAttribute('aria-busy', loading ? 'true' : 'false');
     panel.innerHTML = h;
@@ -314,10 +323,22 @@
   }
 
   // ---------------- events ----------------
+  // Unpost (togglePosted / set_game_posted) drops the viewer's own card from the Feed cache immediately. Re-posting is picked up on the next refresh.
+  function dropOwn(sid) {
+    const id = String(sid || ''); if (!id) return;
+    const match = (g) => String((g && (g.game_id || g.id)) || '') === id;
+    let changed = false;
+    if (F.games.some(match)) { F.games = F.games.filter((g) => !match(g)); cache.write(); changed = true; }
+    else {
+      const c = cache.read();
+      if (c && Array.isArray(c.games) && c.games.some(match)) { c.games = c.games.filter((g) => !match(g)); try { global.localStorage.setItem(CKEY, JSON.stringify(c)); } catch (_) {} changed = true; }
+    }
+    if (changed) render();
+  }
   function openCard(card) {
     const id = card.getAttribute('data-game-id'); const D = DET(); if (!id || !D || !D.open) return;
     let target = id;
-    if (card.getAttribute('data-fd-played') === '1') { // your own History entry when you played
+    if (card.getAttribute('data-fd-mine') === '1' || card.getAttribute('data-fd-played') === '1') { // your History entry when you posted it or played
       const E = ENG(); try { const e = (E && E.entries ? E.entries() : []).find((x) => String(x.sharedGameId || '') === id || String(x.id) === id); if (e) target = e.id; } catch (_) {}
     }
     D.open(target, { returnFocus: card });
@@ -371,6 +392,6 @@
     global.addEventListener('online', () => { sync(); if (feedSelected() && socialActive()) refresh(); });
     if (!user()) cache.clear();
   }
-  global.TallyItV30Feed = { mode, probe: probeFeed, refresh, loadMore, select, sync, _state: F, pure: PURE };
+  global.TallyItV30Feed = { mode, probe: probeFeed, refresh, loadMore, select, sync, dropOwn, _state: F, pure: PURE };
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })(typeof window !== 'undefined' ? window : globalThis);

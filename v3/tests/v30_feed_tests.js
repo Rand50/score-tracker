@@ -36,5 +36,18 @@ t('cacheOk: other user, over 24h or broken = not used', !F.cacheOk({ uid: 'x', a
 t('excerpt: truncated gets an ellipsis once', F.excerpt({ note_excerpt: 'First bust-free round', note_truncated: true }) === 'First bust-free round\u2026' && F.excerpt({ note_excerpt: 'Done.', note_truncated: true }) === 'Done.' && F.excerpt({ note_excerpt: 'All of it', note_truncated: false }) === 'All of it' && F.excerpt({}) === '');
 t('limits: page 10, 60s stale, 24h cache', F.PAGE === 10 && F.STALE_MS === 60000 && F.CACHE_MS === 86400000);
 
+t('isMine true: only the JSON boolean true counts (the one mapping; created_by is ignored)', F.isMine({ is_mine: true }) && F.isMine({ is_mine: true, recorder_is_friend: false, via_friend_name: null }) && !F.isMine({ is_mine: 'true' }) && !F.isMine({ created_by: 'me' }));
+t('isMine false: everyone else\u2019s game', !F.isMine({ is_mine: false }) && !F.isMine({ is_mine: false, recorder_name: 'Audrey' }));
+t('isMine missing: false (v30 rollback; own posts hidden by the server, no "You posted")', !F.isMine({}) && !F.isMine({ recorder_name: 'Rand' }) && !F.isMine(null) && !F.isMine({ is_mine: undefined }) && F.posterWho({ recorder_name: 'Rand' }) === 'Rand' && F.posterWho({}) === 'A friend');
+t('posterWho / posterVia: own card is "You posted" with no "with"; a friend keeps their name',
+  F.posterWho({ is_mine: true, recorder_name: 'Rand', via_friend_name: 'Zach', recorder_is_friend: false }) === 'You posted' &&
+  F.posterVia({ is_mine: true, via_friend_name: 'Zach', recorder_is_friend: false }) === '' &&
+  F.posterWho({ is_mine: false, recorder_name: 'Audrey' }) === 'Audrey' &&
+  F.posterVia({ is_mine: false, recorder_is_friend: false, via_friend_name: 'Zach' }) === 'Zach' &&
+  F.posterVia({ is_mine: false, recorder_is_friend: true, via_friend_name: 'Zach' }) === '' &&
+  F.posterWho({ is_mine: false }) === 'A friend');
+t('feedResult: next_cursor is passed through as given (paging uses it, never invented)', (() => { const cur = { posted_at: '2026-12-02T01:00:00Z', id: 'bbbbbbbb-0000-4000-8000-000000000007' }; const r = F.feedResult({ data: { ok: true, games: [{ game_id: 'a', is_mine: false }], next_cursor: cur }, error: null }); return r.ok && r.next_cursor === cur && r.next_cursor.posted_at === cur.posted_at && r.next_cursor.id === cur.id && F.feedResult({ data: { ok: true, games: [] }, error: null }).next_cursor === null; })());
+
+
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
