@@ -161,7 +161,7 @@ const audit = (sel) => { const bad = []; document.querySelectorAll(sel + ' butto
       // offline: last first page, Refresh and Show more disabled, thumbs as placeholders
       await ctx.setOffline(true); await L.sleep(500);
       const offTxt = await panelText(P); c = await cards(P);
-      check('offline: banner "You\u2019re offline. Showing the games from h:mm.", cards stay, thumbs are placeholders', /You\u2019re offline\. Showing the games from \d{1,2}:\d{2} (AM|PM)\./.test(offTxt) && c.length === 10 && c[0].th === 'ph', { offTxt: offTxt.slice(0, 200), th: c[0] && c[0].th });
+      check('offline: banner "You\u2019re offline. Showing the games from h:mm.", cards stay, thumbs are placeholders', /You\u2019re offline\. Showing the games from \d{1,2}:\d{2} (AM|PM)\./.test(offTxt) && c.length === 10 && c[1].th === 'ph' && c[0].th === '', { offTxt: offTxt.slice(0, 200), th: c[0] && c[0].th });
       check('offline: Refresh and Show more are disabled', (await P.getAttribute('[data-fd="refresh"]', 'aria-disabled')) === 'true' && (await P.getAttribute('[data-fd="more"]', 'aria-disabled')) === 'true' && /^Last updated/.test(await P.textContent('.v30-fd-status')));
       const n1 = (await calls(P, 'list_feed_games')).length; await P.click('[data-fd="refresh"]', { force: true }); await L.sleep(300);
       check('offline: tapping Refresh does nothing', (await calls(P, 'list_feed_games')).length === n1);
@@ -178,7 +178,7 @@ const audit = (sel) => { const bad = []; document.querySelectorAll(sel + ' butto
       const ownHid = await P.evaluate((sid) => { const e = window.TallyItV26HistoryEngine.entries().find((x) => String(x.sharedGameId || '') === sid); return e ? e.id : null; }, gid(21));
       await P.click(`.v30-fd-card[data-game-id="${gid(21)}"]`); await L.sleep(1200);
       const dOwn = await P.evaluate(() => { const r = document.getElementById('v26-hist-sheet'); return r && !r.hidden ? { edit: !!r.querySelector('[data-v30-act="edit"]'), vis: (r.querySelector('.v30-vbtn') || {}).textContent || '', posted: /Posted to friends/.test(r.innerText) } : null; });
-      check('own card opens your History entry (Edit note, Unpost)', !!ownHid && opens[3] === ownHid && dOwn && dOwn.edit && /Unpost/.test(dOwn.vis) && dOwn.posted, { ownHid, opens, dOwn });
+      check('own card opens your History entry (Edit note, Unpost)', !!ownHid && opens[opens.length - 1] === ownHid && dOwn && dOwn.edit && /Unpost/.test(dOwn.vis) && dOwn.posted, { ownHid, opens, dOwn });
       await P.click('[data-v30-act="unpost"]'); await L.sleep(1200);
       await P.evaluate(() => window.TallyItV26History.close()); await L.sleep(400);
       const afterUn = await cards(P);
@@ -229,6 +229,15 @@ const audit = (sel) => { const bad = []; document.querySelectorAll(sel + ' butto
       await ctx.close();
     }
     {
+      // v30 rollback (is_mine missing): the server hides own posts again; the client must not invent "You posted"
+      const { ctx, P, errs } = await open(b, { pre: () => sessionStorage.setItem('__v30_feed_rollback', '1') }); await friends(P);
+      const c = await cards(P);
+      const has = await P.evaluate(() => { const g = (window.TallyItV30Feed._state.games || []); return { keys: g[0] ? Object.prototype.hasOwnProperty.call(g[0], 'is_mine') : null, anyMine: g.some((x) => x.is_mine === true), n: g.length }; });
+      check('rollback (is_mine missing): own post hidden, no "You posted", first card is Dee, page of 10', !c.some((x) => x.id === gid(21)) && !c.some((x) => /You posted/.test(x.by)) && c[0].id === gid(16) && c[0].by === 'Deeposted 2h ago \u00b7 with Zach' && c.length === 10 && has.keys === false && has.anyMine === false, { ids: c.map((x) => x.id), by: c.map((x) => x.by), has });
+      check('rollback run: no errors', errs.length === 0, errs);
+      await ctx.close();
+    }
+    {
       const { ctx, P, errs } = await open(b, { data: T.feedSeed({ noPosts: true }) }); await friends(P);
       const t = await panelText(P);
       check('empty, friends but no posts: "No posted games yet" + Start a game', /No posted games yet/.test(t) && /When you or a friend pick Log and post, the game shows up here, newest first\./.test(t) && await P.isVisible('[data-fd="start"]'), t);
@@ -253,7 +262,7 @@ const audit = (sel) => { const bad = []; document.querySelectorAll(sel + ' butto
       await P.click('[data-fd="refresh"]'); await L.sleep(900);
       const cb = await cards(P);
       check('SocialAPI.listFeedGames(cursor, 10) is used when present', JSON.stringify(await P.evaluate(() => window.__lf)) === '[[null,10]]', await P.evaluate(() => window.__lf));
-      check('SocialAPI.getGamePhotoUrls: one batch per page (ttl 600); a failed path shows the camera placeholder', JSON.stringify(await P.evaluate(() => window.__batch)) === '[[3,600]]' && cb[0].th.startsWith('img:/__v30photo/batch-') && cb[1].th === 'ph', { b: await P.evaluate(() => window.__batch), th: cb.slice(0, 4).map((x) => x.th) });
+      check('SocialAPI.getGamePhotoUrls: one batch per page (ttl 600); a failed path shows the camera placeholder', JSON.stringify(await P.evaluate(() => window.__batch)) === '[[3,600]]' && cb[1].th.startsWith('img:/__v30photo/batch-') && cb[2].th === 'ph', { b: await P.evaluate(() => window.__batch), th: cb.slice(0, 4).map((x) => x.th) });
       await P.evaluate(() => { window.SocialAPI.listFeedGames = async () => ({ ok: false, error: 'not_signed_in', terminal: true }); });
       await P.click('[data-fd="refresh"]'); await L.sleep(700);
       check('listFeedGames terminal -> error state (cards stay, banner, Retry)', /Could not load posted games/.test(await panelText(P)) && (await cards(P)).length === 10);

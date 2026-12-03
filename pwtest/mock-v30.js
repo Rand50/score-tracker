@@ -50,7 +50,9 @@
       if (sessionStorage.getItem('__v30_feed_okfalse')) return { data: { ok: false, error: 'internal_error', message: 'Try again.' }, error: null };
       const x = ctx(); const v = ld();
       if (!x.u) return { data: { ok: false, error: 'not_signed_in', message: 'Sign in first.' }, error: null };
-      const all = x.d.games.filter((g) => g.is_posted && (g.created_by === x.u || x.players(g).some((pid) => pid !== x.u && x.friends(pid, x.u))))
+      // v30.1 contract (3c88a3a): include own posted games + is_mine (boolean, always present). sessionStorage.__v30_feed_rollback = the v30 body (no is_mine, own posts hidden).
+      const rollback = !!sessionStorage.getItem('__v30_feed_rollback');
+      const all = x.d.games.filter((g) => g.is_posted && (rollback ? g.created_by !== x.u : true) && (g.created_by === x.u || x.players(g).some((pid) => pid !== x.u && x.friends(pid, x.u))))
         .sort((a, b) => (a.posted_at < b.posted_at ? 1 : a.posted_at > b.posted_at ? -1 : (a.id < b.id ? 1 : -1)));
       let rest = all; if (args.p_before_posted_at) rest = all.filter((r) => r.posted_at < args.p_before_posted_at || (r.posted_at === args.p_before_posted_at && r.id < args.p_before_id));
       const lim = Math.min(Math.max(args.p_limit || 20, 1), 50); const page = rest.slice(0, lim); const more = rest.length > lim;
@@ -59,7 +61,9 @@
         const via = mine || isF ? null : (x.parts(g.id).filter((p) => p.user_id && p.user_id !== x.u && x.friends(p.user_id, x.u)).map((p) => p.display_name).sort()[0] || null);
         let ex = n && n.note ? n.note : null, tr = false; if (ex && ex.length > 200) { ex = ex.slice(0, 200).replace(/\s+\S*$/, ''); tr = true; }
         delete s.note; delete s.photo_path; delete s.recorder_id; delete s.can_edit;
-        return Object.assign(s, { is_mine: mine, recorder_is_friend: isF, via_friend_name: via, note_excerpt: ex, note_truncated: tr });
+        const item = Object.assign(s, { recorder_is_friend: isF, via_friend_name: via, note_excerpt: ex, note_truncated: tr });
+        if (!rollback) item.is_mine = mine; // always present on v30.1; omitted on rollback (client treats missing as false)
+        return item;
       });
       return { data: { ok: true, games, next_cursor: more ? { posted_at: page[page.length - 1].posted_at, id: page[page.length - 1].id } : null }, error: null };
     }
