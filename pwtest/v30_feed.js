@@ -105,6 +105,15 @@ const audit = (sel) => { const bad = []; document.querySelectorAll(sel + ' butto
       check('card: no posted / note / photo marks and no "Shared by" in the Feed', c.every((x) => x.marks === 0 && !x.shared));
       check('card: one tap target with a full label', /^You posted Catan, /.test(c[0].aria) && /^Dee posted Nertz, .*won by Dee, with your friend Zach\. Has a note and photo\. Open details$/.test(c[1].aria) && /You played\. Open details$/.test(c[2].aria) && await P.evaluate(() => [...document.querySelectorAll('.v30-fd-card')].every((k) => !k.querySelector('button, a, [role=button]'))), [c[0].aria, c[1].aria]);
       check('status line reads "Updated h:mm AM/PM"; Refresh is there', /^Updated \d{1,2}:\d{2} (AM|PM)$/.test(await P.textContent('.v30-fd-status')) && await P.isVisible('[data-fd="refresh"]'));
+      const typo = await P.evaluate(() => {
+        const b = document.querySelector('[data-fd="refresh"]');
+        const t = (b && b.querySelector('span')) || b;
+        const cs = t ? getComputedStyle(t) : {};
+        const bcs = b ? getComputedStyle(b) : {};
+        const r = b ? b.getBoundingClientRect() : {};
+        return { size: cs.fontSize, weight: String(cs.fontWeight), family: cs.fontFamily, btnFamily: bcs.fontFamily, h: r.height, lh: cs.lineHeight };
+      });
+      check('Refresh label is computed 12px/600, height >= 44px, family still the .soc-refresh-btn stack', typo.size === '12px' && typo.weight === '600' && typo.h >= 43.5 && typo.family === typo.btnFamily && /apple-system|BlinkMacSystemFont|system-ui|sans-serif/i.test(typo.family), typo);
       // pages
       await P.click('[data-fd="more"]'); await L.sleep(700);
       c = await cards(P); const fc = await calls(P, 'list_feed_games'); const last = fc[fc.length - 1][1];

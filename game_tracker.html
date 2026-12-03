@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0c0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"> <!-- kept on purpose (v26.2.1): only black-translucent lets each game's background run under the status bar; iOS 26/27 then blurs the top ~112px, so every interactive element starts below that line (--tt-sat-c in v262_controls.css) -->
-<meta name="score-tracker-build" content="v34-feed-own-posts-2026-12-02">
+<meta name="score-tracker-build" content="v35-feed-own-posts-2026-12-02">
 <meta name="apple-mobile-web-app-title" content="TallyIt">
 <title>TallyIt — Score Tracker</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
@@ -13223,7 +13223,7 @@ body.theme-spoons { --ls-surf: #fff9ee; --ls-ink: #4a2c14; --ls-muted: #7a5a3e; 
 .v30-fd-ic { width: 16px; height: 16px; flex: none; }
 .v30-fd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
 .v30-fd-status { margin: 0; font-size: 14px; line-height: 1.35; color: var(--muted, #94a3b8); min-width: 0; }
-.v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; border-radius: 12px; font: 600 12px/1 inherit; } /* 12px/600 label; 12px radius (the shared Refresh pill is 999px / 0.76rem) */
+.v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; border-radius: 12px; font-size: 12px; font-weight: 600; line-height: 1; } /* 12px/600 label; 12px radius (the shared Refresh pill is 999px / 0.76rem). Longhands: `font: … inherit` is invalid and was dropped. */
 .v30-fd-by-mine, .v30-fd-mine { font-size: 14px; font-weight: 400; color: var(--v27-cm); } /* quiet "You posted"; not a chip, not bold like a friend's name */
 .v30-fd .v30-fd-ft { font-size: 12px; } /* History footer style on the 12px scale */
 .v30-fd .v30-fd-refresh[aria-disabled="true"] { opacity: 0.5; cursor: default; }
@@ -13263,7 +13263,7 @@ body.theme-spoons { --ls-surf: #fff9ee; --ls-ink: #4a2c14; --ls-muted: #7a5a3e; 
 </style>
 </head>
 <body>
-<!-- Build: v34-feed-own-posts-2026-12-02 -->
+<!-- Build: v35-feed-own-posts-2026-12-02 -->
 
 <!-- Login: starts hidden until getSession() resolves -->
 <section id="login-view" class="auth-hidden" hidden aria-label="Sign in to TallyIt">
@@ -13380,7 +13380,7 @@ body.theme-spoons { --ls-surf: #fff9ee; --ls-ink: #4a2c14; --ls-muted: #7a5a3e; 
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7"/></svg>
             <span>Delete account</span><span class="ad-entry-note" hidden>Not available yet</span>
           </button>
-          <div id="tt-build-stamp" class="v20-hmenu-stamp" role="note" aria-label="App build">Build v34-feed-own-posts-2026-12-02</div>
+          <div id="tt-build-stamp" class="v20-hmenu-stamp" role="note" aria-label="App build">Build v35-feed-own-posts-2026-12-02</div>
         </div>
       </div>
     </div>
