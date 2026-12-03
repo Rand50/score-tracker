@@ -82,7 +82,12 @@
         list.forEach((r) => {
           const keys = st.onConflict ? st.onConflict.split(',') : null;
           const ex = st.op === 'upsert' ? rows.find(x => keys.every(k => x[k] === r[k])) : null;
-          if (ex) { Object.assign(ex, r); out.push(ex); } else { const row = { ...DEFAULTS[table](), ...r }; rows.push(row); out.push(row); }
+          if (ex) { Object.assign(ex, r); out.push(ex); } else {
+            const row = { ...DEFAULTS[table](), ...r };
+            // v30 server trigger _v30_games_guard_posted on INSERT: posted_at is server-set (now() when is_posted, else null); the client cannot pick it
+            if (table === 'games' && Object.prototype.hasOwnProperty.call(r, 'is_posted')) { row.is_posted = !!r.is_posted; row.posted_at = row.is_posted ? new Date().toISOString() : null; }
+            rows.push(row); out.push(row);
+          }
         });
       } else {
         let sel = rows.filter(r => visible(d, table, r, me)).filter(r => st.filters.every(f => f(r)));
