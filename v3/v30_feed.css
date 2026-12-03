@@ -9,7 +9,7 @@
 .v30-fd-ic { width: 16px; height: 16px; flex: none; }
 .v30-fd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; }
 .v30-fd-status { margin: 0; font-size: 14px; line-height: 1.35; color: var(--muted, #94a3b8); min-width: 0; }
-.v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; border-radius: 12px; font: 600 12px/1 inherit; } /* 12px/600 label; 12px radius (the shared Refresh pill is 999px / 0.76rem) */
+.v30-fd .v30-fd-refresh { display: inline-flex; min-height: 44px; border-radius: 12px; font-size: 12px; font-weight: 600; line-height: 1; } /* 12px/600 label; 12px radius (the shared Refresh pill is 999px / 0.76rem). Longhands: `font: … inherit` is invalid and was dropped. */
 .v30-fd-by-mine, .v30-fd-mine { font-size: 14px; font-weight: 400; color: var(--v27-cm); } /* quiet "You posted"; not a chip, not bold like a friend's name */
 .v30-fd .v30-fd-ft { font-size: 12px; } /* History footer style on the 12px scale */
 .v30-fd .v30-fd-refresh[aria-disabled="true"] { opacity: 0.5; cursor: default; }
