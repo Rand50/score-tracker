@@ -574,6 +574,8 @@
       const f = FLAGS.get(sid) || {}; f.is_posted = p; FLAGS.set(sid, f);
       const fl = failedFor(sid, d.localId); if (fl) pend.put(fl.localId, null);
       syncStatus();
+      // own posts live in the Feed: unpost drops the card from the Feed cache now; a re-post is picked up on the next refresh
+      if (!p) { try { const Fd = global.TallyItV30Feed; if (Fd && typeof Fd.dropOwn === 'function') Fd.dropOwn(sid); } catch (_) {} }
     } else root.__v30Err = true;
     if (lastDet && lastDet.root === root) decorateDetail(root, d);
     const b = $('.v30-vbtn', root); if (b) { try { b.focus({ preventScroll: true }); } catch (_) {} }

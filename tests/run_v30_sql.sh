@@ -10,6 +10,7 @@
 #    session_preload_libraries = pg-safeupdate (SAFEUPDATE_SO, else tests/build_safeupdate.sh) and
 #    every scenario file runs as that role (the files SET ROLE authenticated where policies matter),
 #    so any DELETE/UPDATE without WHERE fails with 21000 as it does live.
+#  supabase_v30_1_feed_own_posts.sql (Feed shows own posts) is applied 3x after v30 when present in the tree.
 #  supabase_v29_1_safeupdate_fix.sql is applied after v29 when present in the tree (it is required
 #    for the v29 scenarios to pass under safeupdate).
 set -e
@@ -57,6 +58,14 @@ mkdb() { # $1 db name, $2 = v29|v30
       eval "FP$i=\$($PQ -d $1 -tAc \"\$FP\")"
     done
     [ "$FP1" = "$FP2" ] && [ "$FP2" = "$FP3" ] || { echo "FAIL: v30 re-apply changed the schema in $1"; exit 1; }
+    # v30.1 (Friends Feed shows own posts) replaces list_feed_games only; applied 3x when present in the tree.
+    if [ -f supabase_v30_1_feed_own_posts.sql ]; then
+      for i in 1 2 3; do
+        $PQ -d $1 -f supabase_v30_1_feed_own_posts.sql >/dev/null 2>$O/v30_1_apply_err.txt || { cat $O/v30_1_apply_err.txt; echo "v30.1 apply #$i failed in $1"; exit 1; }
+        eval "GP$i=\$($PQ -d $1 -tAc \"\$FP\")"
+      done
+      [ "$GP1" = "$GP2" ] && [ "$GP2" = "$GP3" ] || { echo "FAIL: v30.1 re-apply changed the schema in $1"; exit 1; }
+    fi
   fi
 }
 count() { echo "PASS=$(grep -cE "^(psql:.*NOTICE:  )?PASS: " $1) FAIL=$(grep -cE "^(psql:.*NOTICE:  )?FAIL: " $1)"; }
