@@ -41,24 +41,25 @@
         thumb_path: ok && n ? n.thumb_path : null, can_edit: g.created_by === x.u, note_updated_at: ok && n ? n.updated_at : null };
     }
     function syncFlags(gid, n) { const d = sdb(); const g = (d.games || []).find((r) => r.id === gid); if (g) { g.has_note = !!(n && n.note); g.has_photo = !!(n && n.photo_path); saveSdb(d); } }
-    // list_feed_games: posted, not recorded by me, and a friend played or recorded it (my own seat alone does not count, Manager
-    // 2026-12-01); via_friend_name null when the recorder is my friend; newest posted_at first, ties by id; keyset cursor
+    // list_feed_games: posted, and either I recorded it (is_mine) or a friend played or recorded it (my own seat alone does not
+    // count). is_mine is the own-post flag (STM-40; field mapping lives in TallyItV30Feed.pure.isMine). via_friend_name null when
+    // the recorder is my friend or the card is mine; newest posted_at first, ties by id; keyset cursor
     async function feed(args) {
       window.__v30calls.push(['list_feed_games', JSON.parse(JSON.stringify(args))]);
       if (sessionStorage.getItem('__v30_feed_fail') || (args.p_before_posted_at && sessionStorage.getItem('__v30_feed_more_fail'))) return { data: null, error: { code: '', message: 'TypeError: Failed to fetch' } };
       if (sessionStorage.getItem('__v30_feed_okfalse')) return { data: { ok: false, error: 'internal_error', message: 'Try again.' }, error: null };
       const x = ctx(); const v = ld();
       if (!x.u) return { data: { ok: false, error: 'not_signed_in', message: 'Sign in first.' }, error: null };
-      const all = x.d.games.filter((g) => g.is_posted && g.created_by !== x.u && x.players(g).some((pid) => pid !== x.u && x.friends(pid, x.u)))
+      const all = x.d.games.filter((g) => g.is_posted && (g.created_by === x.u || x.players(g).some((pid) => pid !== x.u && x.friends(pid, x.u))))
         .sort((a, b) => (a.posted_at < b.posted_at ? 1 : a.posted_at > b.posted_at ? -1 : (a.id < b.id ? 1 : -1)));
       let rest = all; if (args.p_before_posted_at) rest = all.filter((r) => r.posted_at < args.p_before_posted_at || (r.posted_at === args.p_before_posted_at && r.id < args.p_before_id));
       const lim = Math.min(Math.max(args.p_limit || 20, 1), 50); const page = rest.slice(0, lim); const more = rest.length > lim;
       const games = page.map((g) => {
-        const n = v.notes[g.id]; const s = summary(x, g, n); const isF = x.friends(g.created_by, x.u);
-        const via = isF ? null : (x.parts(g.id).filter((p) => p.user_id && p.user_id !== x.u && x.friends(p.user_id, x.u)).map((p) => p.display_name).sort()[0] || null);
+        const n = v.notes[g.id]; const s = summary(x, g, n); const mine = g.created_by === x.u; const isF = !mine && x.friends(g.created_by, x.u);
+        const via = mine || isF ? null : (x.parts(g.id).filter((p) => p.user_id && p.user_id !== x.u && x.friends(p.user_id, x.u)).map((p) => p.display_name).sort()[0] || null);
         let ex = n && n.note ? n.note : null, tr = false; if (ex && ex.length > 200) { ex = ex.slice(0, 200).replace(/\s+\S*$/, ''); tr = true; }
         delete s.note; delete s.photo_path; delete s.recorder_id; delete s.can_edit;
-        return Object.assign(s, { recorder_is_friend: isF, via_friend_name: via, note_excerpt: ex, note_truncated: tr });
+        return Object.assign(s, { is_mine: mine, recorder_is_friend: isF, via_friend_name: via, note_excerpt: ex, note_truncated: tr });
       });
       return { data: { ok: true, games, next_cursor: more ? { posted_at: page[page.length - 1].posted_at, id: page[page.length - 1].id } : null }, error: null };
     }
