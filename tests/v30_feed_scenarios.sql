@@ -84,8 +84,8 @@ insert into public.game_notes (game_id, author_id, note, photo_path, thumb_path)
   pg_temp.g(1) || '/11111111-1111-4111-8111-111111111111.webp', pg_temp.g(1) || '/22222222-2222-4222-8222-222222222222.webp'),
  (pg_temp.g(2), pg_temp.u('Dee'), 'Short note', null, null);
 
--- membership oracle: page through the whole feed (limit 7) and compare with the Manager's rule
--- (posted AND not own AND (recorder is an accepted friend OR a live seat is an accepted friend));
+-- membership oracle: page through the whole feed (limit 7) and compare with the v30.1 rule (Rand 2026-12-02)
+-- (posted AND (own OR recorder is an accepted friend OR a live seat is an accepted friend));
 -- every feed game must also pass _v30_can_view_game_note (superset)
 create or replace function pg_temp.feed_ids(p_uid uuid, p_limit int default 7) returns uuid[] language plpgsql as $$
 declare r jsonb; acc uuid[] := '{}'; c_at timestamptz; c_id uuid; i int := 0;
@@ -106,8 +106,9 @@ declare v uuid[];
 begin
   perform pg_temp.as_user(p_uid);
   select coalesce(array_agg(g.id order by g.posted_at desc, g.id desc), '{}') into v from public.games g
-   where g.is_posted and g.created_by is distinct from p_uid
-     and (public._v24_are_friends(p_uid, g.created_by)
+   where g.is_posted
+     and (g.created_by = p_uid
+          or public._v24_are_friends(p_uid, g.created_by)
           or exists (select 1 from public.game_participants gp
                       where gp.game_id = g.id and gp.user_id is not null and gp.deleted_at is null
                         and public._v24_are_friends(p_uid, gp.user_id)));
@@ -127,16 +128,16 @@ begin
   return bad;
 end $$;
 
-select pg_temp.chk('M1 oracle: for every caller, paged feed = (posted AND not own AND friend recorded or friend seat), same order, no gaps/dups; every item passes can_view'
+select pg_temp.chk('M1 oracle: for every caller, paged feed = (posted AND (own OR friend recorded OR friend seat)), same order, no gaps/dups; every item passes can_view'
   || coalesce(' mismatch: ' || nullif(pg_temp.oracle_all(), ''), ''), pg_temp.oracle_all() = '');
 
 select pg_temp.as_user(:'UMA');
 create temp table f as select pg_temp.feed_ids(:'UMA') ids;
-select pg_temp.chk('E1 own recorded game excluded (F5)', not (select pg_temp.g(5) = any(ids) from f));
+select pg_temp.chk('E1 (v30.1: was "own recorded game excluded") own posted game F5 is listed, once', (select (select count(*) from unnest(ids) x where x = pg_temp.g(5)) = 1 from f));
 select pg_temp.chk('E2 unposted (F4), pending friend (F6), declined/stranger (F7), group-only (F8), deleted seat (F9), stranger with guests (F14) excluded',
   not (select ids && array[pg_temp.g(4), pg_temp.g(6), pg_temp.g(7), pg_temp.g(8), pg_temp.g(9), pg_temp.g(14)] from f));
-select pg_temp.chk('E3 included: F1, F2 (non-friend recorder, friend played), F3, F11, F12, F13 and Bo''s 60',
-  (select ids @> array[pg_temp.g(1), pg_temp.g(2), pg_temp.g(3), pg_temp.g(11), pg_temp.g(12), pg_temp.g(13)] and cardinality(ids) = 66 from f));
+select pg_temp.chk('E3 included: F1, F2 (non-friend recorder, friend played), F3, F5 (own, v30.1), F11, F12, F13 and Bo''s 60',
+  (select ids @> array[pg_temp.g(1), pg_temp.g(2), pg_temp.g(3), pg_temp.g(5), pg_temp.g(11), pg_temp.g(12), pg_temp.g(13)] and cardinality(ids) = 67 from f));
 select pg_temp.chk('E3b F10: Uma sat in it but no accepted friend recorded or played -> hidden, although she can view it',
   not (select pg_temp.g(10) = any(ids) from f) and public._v30_can_view_game_note(pg_temp.g(10), :'UMA'));
 select pg_temp.chk('E4 one row per game (F3 has two friends) and no duplicates anywhere',
