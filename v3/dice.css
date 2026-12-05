@@ -449,7 +449,8 @@ body.theme-catan #die-2 .pip {
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: var(--dm-accent);
   color: var(--dm-accent-ink);
-  font: 700 0.94rem inherit;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
   touch-action: manipulation;
@@ -500,7 +501,8 @@ body.theme-catan #die-2 .pip {
   border: 1px solid var(--dm-border);
   background: var(--dm-surface);
   color: var(--dm-text);
-  font: 700 0.92rem inherit;
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   touch-action: manipulation;
@@ -740,7 +742,8 @@ body.theme-catan #die-2 .pip {
   border: 1px solid var(--dm-border);
   background: var(--dm-surface);
   color: var(--dm-text);
-  font: 600 0.82rem inherit;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
   transition: background .15s ease, opacity .15s ease, transform .08s ease;
