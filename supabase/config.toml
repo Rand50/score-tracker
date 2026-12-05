@@ -12,3 +12,12 @@ project_id = "lezfdnqqfejqyxqwlcfg"
 
 [functions.delete-account]
 verify_jwt = true
+
+# v31 sweep-game-photos (Release & QA deploys at ship time; needs Rand's own words).
+# verify_jwt = false on purpose: the gateway check would accept ANY signed-in user's JWT, so it adds no
+# protection for a service job, and pg_cron would have to carry a JWT. The function itself requires the
+# x-sweep-secret header (SWEEP_GAME_PHOTOS_SECRET, constant-time compare) before any DB/Storage call and
+# ignores Authorization entirely. Deploy:
+#   supabase functions deploy sweep-game-photos --no-verify-jwt --project-ref lezfdnqqfejqyxqwlcfg
+[functions.sweep-game-photos]
+verify_jwt = false

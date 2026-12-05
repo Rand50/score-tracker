@@ -21,4 +21,11 @@ const known = (o) => hasFix && o.f === 'supabase_v29_account_deletion.sql' && /d
 const unexpected = offenders.filter((o) => !known(o));
 t('no unqualified DELETE/UPDATE in function bodies (v29 history excepted when v29.1 exists)', () => assert.deepStrictEqual(unexpected, []));
 t('v29.1 file itself is clean and redefines _v29_anonymize_user', () => { const s = fs.readFileSync(path.join(root, 'supabase_v29_1_safeupdate_fix.sql'), 'utf8'); assert.strictEqual(scan(s).length, 0); assert.ok(/delete from _v29_games where true;/.test(s)); });
+t('v31 photo sweep SQL files (helpers, rollback, cron, cron rollback) are scanned and fully clean', () => {
+  const v31 = files.filter((f) => /^supabase_v31_photo_sweep/.test(f));
+  if (!v31.length) return; // older trees
+  assert.deepStrictEqual(v31.sort(), ['supabase_v31_photo_sweep.sql', 'supabase_v31_photo_sweep_cron.sql', 'supabase_v31_photo_sweep_cron_rollback.sql', 'supabase_v31_photo_sweep_rollback.sql']);
+  for (const f of v31) assert.deepStrictEqual(scan(fs.readFileSync(path.join(root, f), 'utf8')), [], f);
+  assert.ok(/delete from public\.game_photo_trash where path = any \(p_paths\);/.test(fs.readFileSync(path.join(root, 'supabase_v31_photo_sweep.sql'), 'utf8')));
+});
 console.log(`safeupdate_scan tests: ${n} passed`);
