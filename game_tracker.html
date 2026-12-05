@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0c0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"> <!-- kept on purpose (v26.2.1): only black-translucent lets each game's background run under the status bar; iOS 26/27 then blurs the top ~112px, so every interactive element starts below that line (--tt-sat-c in v262_controls.css) -->
-<meta name="score-tracker-build" content="v35-feed-own-posts-2026-12-02">
+<meta name="score-tracker-build" content="v36-polish-2026-12-04">
 <meta name="apple-mobile-web-app-title" content="TallyIt">
 <title>TallyIt — Score Tracker</title>
 <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
@@ -1325,6 +1325,12 @@ body.theme-carcassonne .bottom-nav button .icon svg { visibility: hidden; }
 }
 
 
+@media (prefers-reduced-motion: reduce) {
+  .soc-refresh-btn.is-loading svg { animation: none; opacity: 0.45; }
+  .soc-refresh-btn.is-loading { color: #8b909c; border-style: dashed; }
+}
+
+
 .soc-state-banner {
   display: flex;
   align-items: center;
@@ -1355,7 +1361,8 @@ body.theme-carcassonne .bottom-nav button .icon svg { visibility: hidden; }
   color: #f4f4f6;
   border-radius: 8px;
   padding: 0.28rem 0.6rem;
-  font: 600 0.74rem inherit;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   flex: 0 0 auto;
 }
@@ -2709,7 +2716,8 @@ body.theme-catan #die-2 .pip {
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: var(--dm-accent);
   color: var(--dm-accent-ink);
-  font: 700 0.94rem inherit;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
   touch-action: manipulation;
@@ -2760,7 +2768,8 @@ body.theme-catan #die-2 .pip {
   border: 1px solid var(--dm-border);
   background: var(--dm-surface);
   color: var(--dm-text);
-  font: 700 0.92rem inherit;
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   touch-action: manipulation;
@@ -3000,7 +3009,8 @@ body.theme-catan #die-2 .pip {
   border: 1px solid var(--dm-border);
   background: var(--dm-surface);
   color: var(--dm-text);
-  font: 600 0.82rem inherit;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
   transition: background .15s ease, opacity .15s ease, transform .08s ease;
@@ -7857,17 +7867,12 @@ body.theme-spoons .sp-defs { position: absolute; width: 0; height: 0; overflow: 
 body.theme-spoons .sp-ico { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
 
+
 body.theme-spoons .sp-topbar {
-  position: sticky; top: 0; z-index: 20;
+  position: relative;
   width: min(100vw, 560px); margin-left: calc(50% - min(100vw, 560px) / 2);
   padding: calc(12px + var(--tt-sat-c)) 14px 10px; box-sizing: border-box;
-  background-color: var(--sp-oak-2);
-  background-image:
-    repeating-linear-gradient(90deg, rgba(110, 69, 32, 0.00) 0 38px, rgba(110, 69, 32, 0.10) 38px 40px, rgba(110, 69, 32, 0.00) 40px 93px, rgba(255, 233, 196, 0.10) 93px 95px),
-    repeating-linear-gradient(0deg, rgba(110, 69, 32, 0.07) 0 1px, transparent 1px 7px),
-    linear-gradient(180deg, var(--sp-oak-1) 0%, var(--sp-oak-2) 62%, var(--sp-oak-3) 100%);
-  border-bottom: 2px solid var(--sp-oak-edge);
-  box-shadow: 0 3px 0 rgba(255, 244, 222, 0.7), 0 8px 14px rgba(94, 56, 24, 0.25);
+  background: none; border: 0; box-shadow: none;
 }
 body.theme-spoons .sp-topbar-in { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; max-width: 560px; margin: 0 auto; }
 body.theme-spoons .sp-top-actions { display: flex; align-items: center; gap: 8px; }
@@ -12079,7 +12084,7 @@ body.theme-flip7 .v26-hist-col > .v26-hist-sec > .v26-hist-sec-h .v26-hist-hint 
 body.theme-seven-wonders .v26-hist-sheet {
   --v26-bg: #eadbc0; --v26-bg2: #f3e8d1; --v26-surface: #f8f0df; --v26-surface2: #e8d8b7; --v26-text: #382515; --v26-muted: #84684c;
   --v26-border: rgba(56, 37, 21, 0.16); --v26-accent: #9e4822; --v26-accent-ink: #fff7ea; --v26-win: #b8841e; --v26-win-soft: rgba(201, 151, 70, 0.18);
-  --v26-neg: #a62b22; --v26-bar: #382515; --v26-input: #fffaf0; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #a62b22; --v26-bar: #382515; --v26-input: #fffaf0;
 }
 body.theme-seven-wonders .v26-hist-bar, body.theme-seven-wonders .v26-hist-foot { color: #f8f0df; }
 body.theme-seven-wonders .v26-hist-bar .v26-hist-iconbtn { background: rgba(248, 240, 223, 0.08); border-color: rgba(248, 240, 223, 0.2); color: #f8f0df; }
@@ -12098,7 +12103,7 @@ body.theme-carcassonne .v26-hist-col > .v26-hist-sec > .v26-hist-sec-h, body.the
 body.theme-catan .v26-hist-sheet {
   --v26-bg: #24160b; --v26-bg2: #3a2412; --v26-surface: #f4e6c4; --v26-surface2: #e6d2a3; --v26-text: #3b2814; --v26-muted: #6a4d2a;
   --v26-border: rgba(59, 40, 20, 0.2); --v26-accent: #8a3418; --v26-accent-ink: #fff4dc; --v26-win: #c99a3e; --v26-win-soft: rgba(201, 154, 62, 0.22);
-  --v26-neg: #8a3418; --v26-bar: #2b1a0d; --v26-input: #fffaf0; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #8a3418; --v26-bar: #2b1a0d; --v26-input: #fffaf0;
 }
 body.theme-catan .v26-hist-bar, body.theme-catan .v26-hist-foot { color: #f0cf7a; }
 body.theme-catan .v26-hist-bar .v26-hist-iconbtn { background: rgba(240, 207, 122, 0.08); border-color: rgba(240, 207, 122, 0.25); color: #f0cf7a; }
@@ -12109,7 +12114,7 @@ body.theme-catan .v26-hist-col > .v26-hist-sec > .v26-hist-sec-h .v26-hist-hint 
 body.theme-ohhell .v26-hist-sheet {
   --v26-bg: #f5f0e6; --v26-bg2: #f5f0e6; --v26-surface: #fcf9f3; --v26-surface2: #efe8da; --v26-text: #1f1c18; --v26-muted: #555a53;
   --v26-border: rgba(62, 77, 68, 0.2); --v26-accent: #115539; --v26-accent-ink: #ffffff; --v26-win: #9a7b1c; --v26-win-soft: rgba(17, 85, 57, 0.08);
-  --v26-neg: #9a1b22; --v26-bar: #0b3e29; --v26-input: #ffffff; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #9a1b22; --v26-bar: #0b3e29; --v26-input: #ffffff;
 }
 body.theme-ohhell .v26-hist-bar, body.theme-ohhell .v26-hist-foot { color: #faf7f0; }
 body.theme-ohhell .v26-hist-bar .v26-hist-iconbtn { background: rgba(250, 247, 240, 0.08); border-color: rgba(250, 247, 240, 0.22); color: #faf7f0; }
@@ -12119,7 +12124,7 @@ body.theme-ohhell .v26-hist-foot .v26-hist-btn-ghost { color: #faf7f0; border-co
 body.theme-hearts .v26-hist-sheet {
   --v26-bg: #f5f0e6; --v26-bg2: #f5f0e6; --v26-surface: #fcf9f3; --v26-surface2: #efe7da; --v26-text: #1f1c18; --v26-muted: #5c554c;
   --v26-border: rgba(79, 74, 68, 0.2); --v26-accent: #9a1b22; --v26-accent-ink: #ffffff; --v26-win: #9a1b22; --v26-win-soft: rgba(154, 27, 34, 0.07);
-  --v26-neg: #2d6a4f; --v26-bar: #7b1118; --v26-input: #ffffff; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #2d6a4f; --v26-bar: #7b1118; --v26-input: #ffffff;
 }
 body.theme-hearts .v26-hist-bar, body.theme-hearts .v26-hist-foot { color: #faf7f0; }
 body.theme-hearts .v26-hist-bar .v26-hist-iconbtn { background: rgba(250, 247, 240, 0.08); border-color: rgba(250, 247, 240, 0.22); color: #faf7f0; }
@@ -12130,7 +12135,7 @@ body.theme-hearts .v26-hist-st.is-winner .v26-hist-place { color: #ffffff; }
 body.theme-nertz .v26-hist-sheet {
   --v26-bg: #071222; --v26-bg2: #0c1d36; --v26-surface: #0c1d36; --v26-surface2: #12284a; --v26-text: #faf3e1; --v26-muted: #b9ad8f;
   --v26-border: rgba(230, 198, 119, 0.2); --v26-accent: #e6c677; --v26-accent-ink: #0f1b2d; --v26-win: #e6c677; --v26-win-soft: rgba(230, 198, 119, 0.12);
-  --v26-neg: #ff7a7a; --v26-bar: #071222; --v26-input: #081529; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #ff7a7a; --v26-bar: #071222; --v26-input: #081529;
 }
 
 body.theme-rummikub .v26-hist-sheet {
@@ -12157,7 +12162,7 @@ body.theme-qwirkle .v26-hist-foot .v26-hist-btn-ghost { color: #ffffff; border-c
 body.theme-spoons .v26-hist-sheet {
   --v26-bg: #fbf3e4; --v26-bg2: #fff9ee; --v26-surface: #fff9ee; --v26-surface2: #f3e6cf; --v26-text: #4a2c14; --v26-muted: #7a5a3e;
   --v26-border: rgba(110, 69, 32, 0.2); --v26-accent: #b6322c; --v26-accent-ink: #ffffff; --v26-win: #b57d43; --v26-win-soft: rgba(214, 164, 104, 0.18);
-  --v26-neg: #b6322c; --v26-bar: #8f5c2c; --v26-input: #ffffff; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #b6322c; --v26-bar: #8f5c2c; --v26-input: #ffffff;
 }
 body.theme-spoons .v26-hist-sheet { background-image: linear-gradient(90deg, rgba(182, 50, 44, 0.05) 50%, transparent 50%), linear-gradient(rgba(182, 50, 44, 0.05) 50%, transparent 50%); background-size: 24px 24px; }
 body.theme-spoons .v26-hist-bar, body.theme-spoons .v26-hist-foot { color: #fff9ee; }
@@ -12857,7 +12862,7 @@ body.theme-spoons .bottom-nav { --tt-nav-bg: #fff9ee; --tt-nav-fg: #4a2c14; --tt
 .tt-dlg-card { --tt-dlg-acc: #d4a853; --tt-dlg-acc-ink: #14161b; position: relative; width: 100%; max-width: 420px; box-sizing: border-box; margin: 0; background: #14161b; color: #f2f3f5; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 18px 18px 16px;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
 .tt-dlg-msg { margin: 0 0 16px; font-size: 16px; font-weight: 600; line-height: 1.4; }
-.tt-dlg-input { display: block; width: 100%; box-sizing: border-box; height: 48px; margin: 0 0 16px; padding: 0 14px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: #0c0d10; color: #f2f3f5; font: 500 16px/1 inherit; }
+.tt-dlg-input { display: block; width: 100%; box-sizing: border-box; height: 48px; margin: 0 0 16px; padding: 0 14px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,0.22); background: #0c0d10; color: #f2f3f5; font-size: 16px; font-weight: 500; line-height: 1; }
 .tt-dlg-input[hidden] { display: none; }
 .tt-dlg-input:focus { outline: none; border-color: var(--tt-dlg-acc); }
 .tt-dlg-actions { display: flex; gap: 10px; }
@@ -12996,9 +13001,10 @@ html.v262-ctl-on { scroll-padding-bottom: calc(var(--v262-dock-h, 0px) + var(--v
 #ad-modal[hidden] { display: none !important; }
 .ad-scrim { position: absolute; inset: 0; background: rgba(8,10,14,0.62); }
 .ad-card { position: relative; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; box-sizing: border-box;
-  background: #14161b; color: #f2f3f5; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 20px 18px 0;
+  background: #14161b; color: #f2f3f5; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 0 18px 0;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
-.ad-title { margin: 0 0 8px; font-size: 19px; font-weight: 700; letter-spacing: 0; outline: none; }
+/* v36: the title is pinned like the actions bar: with the keyboard open the card scrolls between the two and the title stays fully visible */
+.ad-title { position: sticky; top: 0; z-index: 1; margin: 0 -18px 8px; padding: 20px 18px 8px; background: #14161b; border-radius: 18px 18px 0 0; font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: 0; outline: none; }
 .ad-body { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: #b4bac4; }
 .ad-note { margin: 0 0 12px; font-size: 15px; line-height: 1.4; color: #f2f3f5; }
 .ad-note[hidden], .ad-err[hidden], #ad-confirm-step[hidden], #ad-reauth-step[hidden], .ad-btn[hidden] { display: none !important; }
@@ -13263,7 +13269,7 @@ body.theme-spoons { --ls-surf: #fff9ee; --ls-ink: #4a2c14; --ls-muted: #7a5a3e; 
 </style>
 </head>
 <body>
-<!-- Build: v35-feed-own-posts-2026-12-02 -->
+<!-- Build: v36-polish-2026-12-04 -->
 
 <!-- Login: starts hidden until getSession() resolves -->
 <section id="login-view" class="auth-hidden" hidden aria-label="Sign in to TallyIt">
@@ -13380,7 +13386,7 @@ body.theme-spoons { --ls-surf: #fff9ee; --ls-ink: #4a2c14; --ls-muted: #7a5a3e; 
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7"/><path d="M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7"/></svg>
             <span>Delete account</span><span class="ad-entry-note" hidden>Not available yet</span>
           </button>
-          <div id="tt-build-stamp" class="v20-hmenu-stamp" role="note" aria-label="App build">Build v35-feed-own-posts-2026-12-02</div>
+          <div id="tt-build-stamp" class="v20-hmenu-stamp" role="note" aria-label="App build">Build v36-polish-2026-12-04</div>
         </div>
       </div>
     </div>

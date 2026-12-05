@@ -54,18 +54,14 @@ body.theme-spoons .sp-defs { position: absolute; width: 0; height: 0; overflow: 
 /* Icons: 1.75px stroke, currentColor */
 body.theme-spoons .sp-ico { width: 20px; height: 20px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- Oak header bar ---------- */
+/* ---------- Header row (Play, End) ---------- */
+/* v36: no solid band. The gingham on body runs edge to edge through the status bar; the bar is just the row of Play / End pills.
+   Not sticky, no fill, no border or shadow (DESIGN_GUIDE section 2). The first control still sits at 12px + --tt-sat-c (112px on iPhone). */
 body.theme-spoons .sp-topbar {
-  position: sticky; top: 0; z-index: 20;
+  position: relative;
   width: min(100vw, 560px); margin-left: calc(50% - min(100vw, 560px) / 2);
   padding: calc(12px + var(--tt-sat-c)) 14px 10px; box-sizing: border-box;
-  background-color: var(--sp-oak-2);
-  background-image:
-    repeating-linear-gradient(90deg, rgba(110, 69, 32, 0.00) 0 38px, rgba(110, 69, 32, 0.10) 38px 40px, rgba(110, 69, 32, 0.00) 40px 93px, rgba(255, 233, 196, 0.10) 93px 95px),
-    repeating-linear-gradient(0deg, rgba(110, 69, 32, 0.07) 0 1px, transparent 1px 7px),
-    linear-gradient(180deg, var(--sp-oak-1) 0%, var(--sp-oak-2) 62%, var(--sp-oak-3) 100%);
-  border-bottom: 2px solid var(--sp-oak-edge);
-  box-shadow: 0 3px 0 rgba(255, 244, 222, 0.7), 0 8px 14px rgba(94, 56, 24, 0.25);
+  background: none; border: 0; box-shadow: none;
 }
 body.theme-spoons .sp-topbar-in { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; max-width: 560px; margin: 0 auto; }
 body.theme-spoons .sp-top-actions { display: flex; align-items: center; gap: 8px; }

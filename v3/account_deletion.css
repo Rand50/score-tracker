@@ -24,9 +24,10 @@
 #ad-modal[hidden] { display: none !important; }
 .ad-scrim { position: absolute; inset: 0; background: rgba(8,10,14,0.62); }
 .ad-card { position: relative; width: 100%; max-width: 440px; max-height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; box-sizing: border-box;
-  background: #14161b; color: #f2f3f5; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 20px 18px 0;
+  background: #14161b; color: #f2f3f5; border: 1px solid rgba(255,255,255,0.14); border-radius: 18px; padding: 0 18px 0;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
-.ad-title { margin: 0 0 8px; font-size: 19px; font-weight: 700; letter-spacing: 0; outline: none; }
+/* v36: the title is pinned like the actions bar: with the keyboard open the card scrolls between the two and the title stays fully visible */
+.ad-title { position: sticky; top: 0; z-index: 1; margin: 0 -18px 8px; padding: 20px 18px 8px; background: #14161b; border-radius: 18px 18px 0 0; font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: 0; outline: none; }
 .ad-body { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: #b4bac4; }
 .ad-note { margin: 0 0 12px; font-size: 15px; line-height: 1.4; color: #f2f3f5; }
 .ad-note[hidden], .ad-err[hidden], #ad-confirm-step[hidden], #ad-reauth-step[hidden], .ad-btn[hidden] { display: none !important; }

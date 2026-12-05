@@ -113,12 +113,13 @@ Every game uses these components as they are. A theme may reskin them (section 4
 - **Type scale (v30 screens: Log sheet note and photo, History Note and Friends cards, Friends Feed):** four sizes, **12 / 14 / 16 / 18px**, and three weights, 400 / 600 / 700. **12px is the smallest text anywhere** (the same as the nav tab label): sheet subtitle, the posting hint, the "N left" counter, "Posted by", the Feed end line, the full-screen viewer's section labels. **14px** is secondary text and small buttons: error and status lines, the poster line in the Feed, "You played in this game", Replace and Remove, empty-state copy. **16px** is body text and inputs: the note, card text, names, sheet buttons (inputs are never under 16px so iOS does not zoom). **18px** is titles. No half sizes and no rem values in v30 CSS. Dock buttons (15px) and nav tabs (12px) keep their own sizes.
 - **Radius (v30):** only 12px and 16px, as above; no 6px or 11px (skeleton bars and art use 12px).
 - **Icon sizes:** 16px (dock), 18px (`.tt-gi` in controls), 20px (icon buttons), 22px (nav). Every stroked icon is 1.75px.
+- **Control type (v36):** write size and weight as longhands, `font-size` and `font-weight`. `font: 600 14px inherit` is invalid (`inherit` is a CSS-wide keyword, not a family), so the browser drops the whole declaration and the control falls back to 13.33px / 400. Dice sheet: Roll Dice 16px / 700, number buttons 14px / 700, foot buttons 14px / 600. Friends Retry 12px / 600. Themed dialog input 16px / 500. The History detail sheet uses the app font for its title, game name, winner and scores in every theme (no serif fallback).
 - **Controls** inherit the screen's typeface: `:where(button, input, select, textarea) { font-family: inherit; }`.
-- **Motion:** the page transition is a 280ms fade that paints the destination colour first. Micro-interactions run 150–300ms. Under `prefers-reduced-motion` everything drops to 1ms, and nothing loops.
+- **Motion:** the page transition is a 280ms fade that paints the destination colour first. Micro-interactions run 150–300ms. Under `prefers-reduced-motion` everything drops to 1ms, and nothing loops. The Refresh icon (Friends and Feed) does not spin: while loading it dims to 45%, the button turns dashed and grey, `aria-busy` is set and the Feed status reads "Updating…".
 
 ### 1.10 Build stamp in the header menu
 
-- The last row of the three-dot header menu reads `Build <BUILD>`, for example `Build v35-feed-own-posts-2026-12-02`. It is `#tt-build-stamp.v20-hmenu-stamp` in `v3/shell.html`; the build script fills `__BUILD__` from `BUILD` in `v3/build.py`, which must equal `CACHE_NAME` in `sw.js`.
+- The last row of the three-dot header menu reads `Build <BUILD>`, for example `Build v36-polish-2026-12-04`. It is `#tt-build-stamp.v20-hmenu-stamp` in `v3/shell.html`; the build script fills `__BUILD__` from `BUILD` in `v3/build.py`, which must equal `CACHE_NAME` in `sw.js`.
 - It is plain text, not a control: `role="note"`, `aria-label="App build"`, not a tap target, selectable so it can be copied into a bug report. 12px, muted text colour, a 1px top divider, `overflow-wrap: anywhere` so a long build name wraps instead of widening the menu (no sideways scroll at 402).
 - While a newer build is waiting, `v3/auto_update.js` sets the text to `Build <BUILD>. Update ready: applies when you are idle.` and `data-update="ready"`. It never adds a banner, toast or badge (§5 rule 19).
 - It is the only place the build is shown in the UI. Release & QA checks it at every sweep size after a deploy: it must equal the live `CACHE_NAME`.
@@ -130,7 +131,7 @@ Every game uses these components as they are. A theme may reskin them (section 4
 <img src="design-guide/iphone-402-carcassonne-top.svg" width="300" alt="Carcassonne on iPhone 402: art runs through the status bar, banner at y=168">
 
 - **One source.** `--tt-sat` and `--tt-sab` (`v3/v262_controls.css`) are the only status-bar and home-indicator values. `build.py` rewrites every `env(safe-area-inset-*)` in shipped CSS to them, so never write a one-off `env()`.
-- **Edge to edge.** The game's background (art, felt, wood, sky) runs through the status bar and home-indicator zones. There is **no solid status-bar band** on any screen, with no exceptions: no fixed or sticky opaque element that touches the top edge and spans at least 80% of the width (the harness `band()` check). Spoons currently breaks this rule; see [Known issues](#8-known-issues).
+- **Edge to edge.** The game's background (art, felt, wood, sky) runs through the status bar and home-indicator zones. There is **no solid status-bar band** on any screen, with no exceptions: no fixed or sticky opaque element that touches the top edge and spans at least 80% of the width (the harness `band()` check). Spoons follows it too (v36): `.sp-topbar` is not sticky and has no fill, border or shadow, so the gingham shows through the status bar, and the row still reserves 12px + `--tt-sat-c` (112px on iPhone) above the first control.
 - **The ~112px blur line.** iOS 26/27 blurs the top ~112px of a black-translucent Home Screen app. On a phone (top inset over 30px), `--tt-sat-c` becomes 100px. With the screen's own ~12px base offset, content therefore starts at ~112px. On iPad (inset 24) and desktop (inset 0) the offset stays at the real inset.
 - **Rule:** on iPhone, every interactive control sits **at or below 112px** (inclusive: a control whose top is exactly 112px passes). Measured topmost control on iPhone 402, all passing:
   - Flip 7: 112 (exactly on the line: passes)
@@ -266,11 +267,9 @@ Use with the tallyit-add-game skill and `docs/TEAM.md` → *Adding a game*.
 
 These are bugs to fix, not exceptions to the rules above.
 
-| Screen | Issue | Rule broken | Status |
-| --- | --- | --- | --- |
-| Spoons score screen | `.sp-topbar` is a solid status-bar band: 402 × 124 on iPhone 402, `rgb(181, 125, 67)`, touching the top edge | §2 no solid status-bar band (absolute) | To be fixed; on the backlog |
+None open. (v36 fixed the last one: the Spoons status-bar band.)
 
-Do not copy this pattern into a new game. Remove the row here when the fix ships.
+If a new bug breaks a rule above, add a row here (screen, issue, rule broken, status) and remove it when the fix ships.
 
 ---
 

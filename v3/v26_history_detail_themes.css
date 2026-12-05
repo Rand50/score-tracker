@@ -15,7 +15,7 @@ body.theme-flip7 .v26-hist-col > .v26-hist-sec > .v26-hist-sec-h .v26-hist-hint 
 body.theme-seven-wonders .v26-hist-sheet {
   --v26-bg: #eadbc0; --v26-bg2: #f3e8d1; --v26-surface: #f8f0df; --v26-surface2: #e8d8b7; --v26-text: #382515; --v26-muted: #84684c;
   --v26-border: rgba(56, 37, 21, 0.16); --v26-accent: #9e4822; --v26-accent-ink: #fff7ea; --v26-win: #b8841e; --v26-win-soft: rgba(201, 151, 70, 0.18);
-  --v26-neg: #a62b22; --v26-bar: #382515; --v26-input: #fffaf0; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #a62b22; --v26-bar: #382515; --v26-input: #fffaf0;
 }
 body.theme-seven-wonders .v26-hist-bar, body.theme-seven-wonders .v26-hist-foot { color: #f8f0df; }
 body.theme-seven-wonders .v26-hist-bar .v26-hist-iconbtn { background: rgba(248, 240, 223, 0.08); border-color: rgba(248, 240, 223, 0.2); color: #f8f0df; }
@@ -34,7 +34,7 @@ body.theme-carcassonne .v26-hist-col > .v26-hist-sec > .v26-hist-sec-h, body.the
 body.theme-catan .v26-hist-sheet {
   --v26-bg: #24160b; --v26-bg2: #3a2412; --v26-surface: #f4e6c4; --v26-surface2: #e6d2a3; --v26-text: #3b2814; --v26-muted: #6a4d2a;
   --v26-border: rgba(59, 40, 20, 0.2); --v26-accent: #8a3418; --v26-accent-ink: #fff4dc; --v26-win: #c99a3e; --v26-win-soft: rgba(201, 154, 62, 0.22);
-  --v26-neg: #8a3418; --v26-bar: #2b1a0d; --v26-input: #fffaf0; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #8a3418; --v26-bar: #2b1a0d; --v26-input: #fffaf0;
 }
 body.theme-catan .v26-hist-bar, body.theme-catan .v26-hist-foot { color: #f0cf7a; }
 body.theme-catan .v26-hist-bar .v26-hist-iconbtn { background: rgba(240, 207, 122, 0.08); border-color: rgba(240, 207, 122, 0.25); color: #f0cf7a; }
@@ -45,7 +45,7 @@ body.theme-catan .v26-hist-col > .v26-hist-sec > .v26-hist-sec-h .v26-hist-hint 
 body.theme-ohhell .v26-hist-sheet {
   --v26-bg: #f5f0e6; --v26-bg2: #f5f0e6; --v26-surface: #fcf9f3; --v26-surface2: #efe8da; --v26-text: #1f1c18; --v26-muted: #555a53;
   --v26-border: rgba(62, 77, 68, 0.2); --v26-accent: #115539; --v26-accent-ink: #ffffff; --v26-win: #9a7b1c; --v26-win-soft: rgba(17, 85, 57, 0.08);
-  --v26-neg: #9a1b22; --v26-bar: #0b3e29; --v26-input: #ffffff; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #9a1b22; --v26-bar: #0b3e29; --v26-input: #ffffff;
 }
 body.theme-ohhell .v26-hist-bar, body.theme-ohhell .v26-hist-foot { color: #faf7f0; }
 body.theme-ohhell .v26-hist-bar .v26-hist-iconbtn { background: rgba(250, 247, 240, 0.08); border-color: rgba(250, 247, 240, 0.22); color: #faf7f0; }
@@ -55,7 +55,7 @@ body.theme-ohhell .v26-hist-foot .v26-hist-btn-ghost { color: #faf7f0; border-co
 body.theme-hearts .v26-hist-sheet {
   --v26-bg: #f5f0e6; --v26-bg2: #f5f0e6; --v26-surface: #fcf9f3; --v26-surface2: #efe7da; --v26-text: #1f1c18; --v26-muted: #5c554c;
   --v26-border: rgba(79, 74, 68, 0.2); --v26-accent: #9a1b22; --v26-accent-ink: #ffffff; --v26-win: #9a1b22; --v26-win-soft: rgba(154, 27, 34, 0.07);
-  --v26-neg: #2d6a4f; --v26-bar: #7b1118; --v26-input: #ffffff; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #2d6a4f; --v26-bar: #7b1118; --v26-input: #ffffff;
 }
 body.theme-hearts .v26-hist-bar, body.theme-hearts .v26-hist-foot { color: #faf7f0; }
 body.theme-hearts .v26-hist-bar .v26-hist-iconbtn { background: rgba(250, 247, 240, 0.08); border-color: rgba(250, 247, 240, 0.22); color: #faf7f0; }
@@ -66,7 +66,7 @@ body.theme-hearts .v26-hist-st.is-winner .v26-hist-place { color: #ffffff; }
 body.theme-nertz .v26-hist-sheet {
   --v26-bg: #071222; --v26-bg2: #0c1d36; --v26-surface: #0c1d36; --v26-surface2: #12284a; --v26-text: #faf3e1; --v26-muted: #b9ad8f;
   --v26-border: rgba(230, 198, 119, 0.2); --v26-accent: #e6c677; --v26-accent-ink: #0f1b2d; --v26-win: #e6c677; --v26-win-soft: rgba(230, 198, 119, 0.12);
-  --v26-neg: #ff7a7a; --v26-bar: #071222; --v26-input: #081529; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #ff7a7a; --v26-bar: #071222; --v26-input: #081529;
 }
 
 body.theme-rummikub .v26-hist-sheet {
@@ -93,7 +93,7 @@ body.theme-qwirkle .v26-hist-foot .v26-hist-btn-ghost { color: #ffffff; border-c
 body.theme-spoons .v26-hist-sheet {
   --v26-bg: #fbf3e4; --v26-bg2: #fff9ee; --v26-surface: #fff9ee; --v26-surface2: #f3e6cf; --v26-text: #4a2c14; --v26-muted: #7a5a3e;
   --v26-border: rgba(110, 69, 32, 0.2); --v26-accent: #b6322c; --v26-accent-ink: #ffffff; --v26-win: #b57d43; --v26-win-soft: rgba(214, 164, 104, 0.18);
-  --v26-neg: #b6322c; --v26-bar: #8f5c2c; --v26-input: #ffffff; --v26-head-font: Georgia, 'Times New Roman', serif;
+  --v26-neg: #b6322c; --v26-bar: #8f5c2c; --v26-input: #ffffff;
 }
 body.theme-spoons .v26-hist-sheet { background-image: linear-gradient(90deg, rgba(182, 50, 44, 0.05) 50%, transparent 50%), linear-gradient(rgba(182, 50, 44, 0.05) 50%, transparent 50%); background-size: 24px 24px; }
 body.theme-spoons .v26-hist-bar, body.theme-spoons .v26-hist-foot { color: #fff9ee; }
