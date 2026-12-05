@@ -56,6 +56,13 @@
   to { transform: rotate(360deg); }
 }
 
+/* v36: reduced motion = no spin. Loading still shows without motion: the icon dims and the button reads as busy
+   (the status line says "Updating..." and aria-busy is set). */
+@media (prefers-reduced-motion: reduce) {
+  .soc-refresh-btn.is-loading svg { animation: none; opacity: 0.45; }
+  .soc-refresh-btn.is-loading { color: #8b909c; border-style: dashed; }
+}
+
 /* Status Banners (Loading / Error) */
 .soc-state-banner {
   display: flex;
@@ -87,7 +94,8 @@
   color: #f4f4f6;
   border-radius: 8px;
   padding: 0.28rem 0.6rem;
-  font: 600 0.74rem inherit;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   flex: 0 0 auto;
 }
